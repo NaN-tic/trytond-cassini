@@ -155,9 +155,9 @@ class TestURLActionsShare(WebTestCase):
         window_menu = page.locator('details.vs-window-menu')
         window_menu.locator('summary').click()
         window_items = window_menu.locator('[role="menuitem"]')
-        expect(window_items.first).to_have_text('Share tab')
-        expect(window_items.nth(1)).to_have_text('Switch view')
-        share = window_items.first
+        expect(window_items.first).to_have_text('Switch view')
+        expect(window_items.last).to_have_text('Close tab')
+        share = window_menu.get_by_role('menuitem', name='Share tab')
         share.click()
         page.wait_for_function('window.cassiniSharedTab !== undefined')
         shared = page.evaluate('window.cassiniSharedTab')

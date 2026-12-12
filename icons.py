@@ -15,21 +15,27 @@ CUSTOM_ICONS = {
     }
 
 
-def icon(name, label=None, cls='vs-icon'):
+def icon(name, label=None, cls='vs-icon', icon_ids=None):
     """Return the same SVG icon asset used by Sao."""
     source = CUSTOM_ICONS.get(name)
     icon_name = 'tryton-' + name
     if source is None:
         source = ICON_ROOT + name + '.svg'
         if not os.path.isfile(os.path.join(SAO_ICON_PATH, icon_name + '.svg')):
-            Icon = Pool().get('ir.ui.icon')
-            icons = Icon.search([('name', '=', icon_name)], limit=1)
-            if not icons and name != icon_name:
-                icons = Icon.search([('name', '=', name)], limit=1)
-            if icons:
-                data = base64.b64encode(
-                    icons[0].icon.encode('utf-8')).decode('ascii')
-                source = 'data:image/svg+xml;base64,' + data
+            if icon_ids is not None:
+                icon_id = icon_ids.get(icon_name) or icon_ids.get(name)
+                if icon_id:
+                    source = Pool().get('cassini.menu.icon').url(
+                        icon_id=icon_id)
+            else:
+                Icon = Pool().get('ir.ui.icon')
+                icons = Icon.search([('name', '=', icon_name)], limit=1)
+                if not icons and name != icon_name:
+                    icons = Icon.search([('name', '=', name)], limit=1)
+                if icons:
+                    data = base64.b64encode(
+                        icons[0].icon.encode('utf-8')).decode('ascii')
+                    source = 'data:image/svg+xml;base64,' + data
     return img(
         src=source,
         alt=label or '',

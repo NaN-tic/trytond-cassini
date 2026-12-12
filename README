@@ -11,8 +11,8 @@ Reloading a browser therefore reconstructs the complete interface.
 Client capabilities
 -------------------
 
-The client provides Tryton authentication (including authentication
-challenges), logout, the user menu, global search and server-persistent user
+The client supports Tryton login challenges, WebAuthn registration and
+authentication, logout, a user menu, global search and persistent user
 preferences. Tryton actions open as persistent tabs. Supported action types
 include window actions, wizards, reports and URLs.
 
@@ -62,9 +62,20 @@ The help panel follows the accordion, layout and icon set from
 documentation, updates and support tickets. The assistant supports persisted
 and NaN-specific conversations, Markdown responses, confirmation requests,
 file, clipboard and drag-and-drop attachments, screenshots, screen recordings,
-speech recognition, text-to-speech and conversation artifacts. Enter sends a
-message while Shift+Enter inserts a line break. Remote assistance uses the same
-confirmation flow and lazily initializes Surfly only after it is accepted.
+speech recognition, text-to-speech and conversation artifacts. Each conversation
+has its own notification preference. Enter sends a message and Shift+Enter
+inserts a line break. Send during voice capture to submit the transcript
+directly. The microphone button stops capture for review. Up to 30 files can
+be sent together, subject to the artifact size limit. Remote assistance loads
+Surfly only after the user accepts the confirmation request.
+
+Assistant replies support fenced Markdown blocks. Use ``mermaid`` for diagrams,
+``chart`` for Plotly JSON (including value and error cards) and ``tabulator``
+for sortable, filterable tables. A table takes a JSON object with ``columns``
+(title and field) and ``data`` (rows with scalar values). Field names are
+literal keys. The browser loads each library on demand and keeps the source
+visible if rendering fails.
+
 When ``nantic_connection`` is activated, the assistant talks directly to
 ``nantic.chat.conversation`` and sends the active model, current record,
 selection, domain, context, company and language. The conversation identifier,
@@ -87,22 +98,54 @@ preferences. The route map is built once per database/site prefix instead of
 being rebuilt on every HTMX request; Tryton's own invalidated caches remain
 the authority for views, fields, toolbars and access rules.
 
-Every response includes ``Server-Timing`` and ``X-Cassini-Ms``. The
+Each Voyager response includes ``Server-Timing`` and ``X-Cassini-Ms``. The
 Playwright warm-action regression test rejects a cached tab opening that takes
-50 ms or more, while keeping roughly 7 ms as the optimisation target.
+75 ms or more, while keeping roughly 7 ms as the optimisation target.
 
 Endpoints normally return the smallest affected Dominate fragment. Related
 fragments use HTMX out-of-band swaps. Multi-fragment screen and field responses
 are streamed with buffering disabled, so an already rendered fragment can
-leave the server while later fragments are being prepared. The included
-JavaScript fallback implements the required HTMX subset for environments where
-the CDN is unavailable.
+leave the server while later fragments are being prepared. Cassini serves HTMX
+locally and only loads the application scripts after login. The vendored
+htmx.org 2.0.7 distribution in ``static/htmx.min.js`` is based on upstream
+SHA-256
+``60231ae6ba9db3825eb15a261122d5f55921c4d53b66bf637dc18b4ee27c79f9``.
+Script tags and dynamic expression evaluation are disabled and the dynamic
+code paths removed. Keep these changes when updating the library.
 
 Voyager endpoint URLs may carry typed component values in their query string.
 The client binds those values before rendering, which keeps row buttons,
 open-row navigation, optional columns, selections and configured exports
-consistent for both HTMX and the JavaScript fallback. All components rendered
+consistent across partial updates. All components rendered
 during one HTTP request reuse the same locked state engine.
+
+Wide read-only trees initially load 32 to 100 rows depending on column
+count. Scrolling fetches up to 100 more at a time. Editable and hierarchical
+trees retain their original batch size. Forms keep the main view definition
+in the workspace and resolve relation views through Tryton's view cache.
+When opening one record, independent function fields confined to inactive
+notebook pages are read together on the first page change. Fields used by
+the initial display or by other field definitions are loaded immediately.
+
+The sidebar reads menu roots and children of expanded branches in one
+batch on each opening and reload. The browser caches registered Tryton
+menu icons privately for five minutes. Menu entries, permissions and
+favorites are resolved on the server when rebuilding the sidebar.
+Restoring a workspace reads the current status bar without fetching the
+full set of login preferences or running startup actions again.
+
+Closing a clean tab hides it immediately. The server confirms a background
+close with HTTP 204 only if the active screen still matches the browser.
+Closing the active tab loads the replacement workspace. Pending edits still
+require confirmation. The sidebar can change without disturbing the editor.
+
+On returning to a visible page and every 30 seconds, idle clients revalidate
+the current clean form or first tree page. Changed views and records replace
+the screen, unchanged screens return HTTP 204. Dirty records, open dialogs,
+search drafts and extended lazy trees defer refresh. Office chat polls every
+five seconds when visible. Updates use polling.
+Static URLs include a digest of Cassini code, translations and assets. A changed
+response version schedules an automatic reload when the client is idle.
 
 Reusable infrastructure
 -----------------------

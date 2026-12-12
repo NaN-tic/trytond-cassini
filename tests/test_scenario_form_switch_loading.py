@@ -90,3 +90,64 @@ class TestFormSwitchLoading(WebTestCase):
             name.press('Control+ArrowDown')
         expect(page.locator('[data-field="name"] input')).to_have_value(
             'Cassini Form Loading B')
+
+        with Transaction().start(self.database, 1) as transaction:
+            Group = Pool().get('res.group')
+            group, = Group.search([('name', '=', 'Cassini Form Loading B')])
+            Group.write([group], {'name': 'Changed in another session'})
+            transaction.commit()
+        expect(page.locator('.htmx-request')).to_have_count(0)
+        expect(page.locator('#active-panel > .vs-screen')).to_have_attribute(
+            'data-initial-focus', 'false')
+        with page.expect_response(
+                lambda response: response.url.endswith('/reload')) as refresh:
+            page.evaluate('''() => {
+                document.activeElement.blur();
+                document.dispatchEvent(new Event("visibilitychange"));
+            }''')
+        self.assertEqual(refresh.value.status, 200)
+        expect(name).to_have_value('Changed in another session')
+        expect(page.locator('.htmx-request')).to_have_count(0)
+        expect(page.locator('#active-panel > .vs-screen')).to_have_attribute(
+            'data-initial-focus', 'false')
+        with page.expect_response(
+                lambda response: response.url.endswith('/reload')) as refresh:
+            page.evaluate('''() => {
+                document.activeElement.blur();
+                document.dispatchEvent(new Event("visibilitychange"));
+            }''')
+        self.assertEqual(refresh.value.status, 204)
+
+        # Saving and refreshing a single form must keep its neighbours.
+        previous = page.get_by_role('button', name='Previous record', exact=True)
+        following = page.get_by_role('button', name='Next record', exact=True)
+        previous.click()
+        expect(name).to_have_value('Cassini Form Loading A')
+        name.press('Control+A')
+        with page.expect_response(
+                lambda response: '/field/name' in response.url):
+            name.press_sequentially('Edited group')
+        page.get_by_role('button', name='Save', exact=True).click()
+        expect(page.get_by_role('button', name='Save', exact=True)).to_be_disabled()
+        expect(following).to_be_enabled()
+        following.click()
+        expect(name).to_have_value('Changed in another session')
+        with page.expect_response(
+                lambda response: response.url.endswith('/reload')):
+            page.get_by_role('button', name='Reload/Undo', exact=True).click()
+        expect(name).to_have_value('Changed in another session')
+        previous.click()
+        expect(name).to_have_value('Edited group')
+        following.click()
+        expect(name).to_have_value('Changed in another session')
+
+        page.get_by_role('button', name='New', exact=True).click()
+        expect(name).to_have_value('')
+        with page.expect_response(
+                lambda response: '/field/name' in response.url):
+            name.press_sequentially('Discard me')
+        page.get_by_role('button', name='Reload/Undo', exact=True).click()
+        page.get_by_role('button', name='Continue', exact=True).click()
+        expect(name).to_have_value('Changed in another session')
+        previous.click()
+        expect(name).to_have_value('Edited group')

@@ -66,7 +66,10 @@ class TestTreeFeatures(WebTestCase):
                         'data': (
                             '<tree sequence="sequence">'
                             '<field name="name"/>'
-                            '<field name="sequence"/>'
+                            '<field name="sequence" optional="0" '
+                            'string="Main sequence"/>'
+                            '<field name="sequence" optional="1" '
+                            'string="Extra sequence"/>'
                             '</tree>'),
                         }])
             action, = ActionWindow.create([{
@@ -269,7 +272,9 @@ class TestTreeFeatures(WebTestCase):
         with page.expect_response(
                 lambda response: response.url.endswith('/tree/move')):
             parent.locator('[data-tree-drag-handle]').drag_to(
-                sibling.locator('[data-tree-drag-handle]'))
+                sibling, target_position={
+                    'x': 20, 'y': sibling.bounding_box()['height'] - 2,
+                    })
         expect(rows.nth(0).locator(
                 'input[value="Tree Sibling"]')).to_be_visible()
         page.get_by_role('button', name='Save', exact=True).click()
@@ -287,6 +292,21 @@ class TestTreeFeatures(WebTestCase):
         expect(flat_rows).to_have_count(2)
         expect(flat_rows.nth(0).locator(
             'text=Tree Sibling')).to_be_visible()
+        panel = page.locator('.vs-active-panel')
+        panel.locator('[aria-label="Columns"]').click()
+        options = panel.locator('.vs-column-option')
+        main = options.filter(has_text='Main sequence').get_by_role('checkbox')
+        extra = options.filter(has_text='Extra sequence').get_by_role('checkbox')
+        expect(main).to_be_checked()
+        expect(extra).not_to_be_checked()
+        extra.check()
+        expect(panel.locator('col[data-column-occurrence="2"]')).to_have_count(1)
+        main.uncheck()
+        expect(panel.locator('col[data-column-occurrence="1"]')).to_have_count(1)
+        expect(extra).to_be_checked()
+        page.reload()
+        expect(panel.locator('col[data-column-occurrence="2"]')).to_have_count(1)
+        expect(panel.locator('col[data-column-occurrence="1"]')).to_have_count(1)
         flat_sibling = flat_rows.filter(has_text='Tree Sibling')
         flat_parent = flat_rows.filter(has_text='Tree Parent')
         flat_parent_box = flat_parent.bounding_box()

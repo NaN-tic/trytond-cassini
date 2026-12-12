@@ -1,4 +1,3 @@
-import base64
 import codecs
 import csv
 import encodings.aliases
@@ -9,10 +8,12 @@ import re
 import uuid
 from datetime import date, datetime, time
 from functools import wraps
+from types import SimpleNamespace
 from urllib.parse import quote, urlsplit
 from xml.etree import ElementTree
 
 import dominate
+import trytond.config as config
 from dominate.tags import (
     a, article, aside, br, button, details, div, form, h1, h2, h3, h4,
     header, img, input_, kbd, label, li, link, main, meta, nav, option, p,
@@ -21,6 +22,7 @@ from dominate.tags import table as table_tag
 from dominate.tags import tbody as tbody_tag
 from dominate.tags import tfoot as tfoot_tag
 from dominate.util import container, raw
+from sql.conditionals import Coalesce, NullIf
 from trytond.exceptions import (
     LoginException, RateLimitException, TrytonException, UserWarning)
 from trytond.model import fields
@@ -37,15 +39,18 @@ from .engine import CassiniEngine, decode_shared_tab, menu_action_url
 from .icons import fullscreen_icon, icon, theme_icon
 from .i18n import javascript_translations
 from .state import (
-    Fragment, FragmentResponse, current_request, decode_value, encode_value,
+    CLIENT_VERSION, Fragment, FragmentResponse, current_request, decode_value,
+    encode_value,
     normalize_htmx_markup, render_state_component)
 from .views import (
-    ViewRenderer, WorkspaceRenderer, form_accesskey, parse_architecture)
+    ViewRenderer, WorkspaceRenderer, form_accesskey, help_updates,
+    parse_architecture)
 from .website import cassini_session_id
-from .widgets import HierarchyWidget, WidgetRenderer, dom_id
+from .widgets import HierarchyWidget, WidgetRenderer, binary_filename, dom_id
 
 APP_TYPE = 'cassini'
 STATIC = '/cassini-static'
+DASHBOARD_SHARE = re.compile(r'dashboard-([1-9][0-9]{0,17})')
 HELP_ICONS = '/cassini-help-icons/'
 CSV_ENCODINGS = tuple(sorted({
         name.replace('_', '-')
@@ -181,17 +186,16 @@ def field_layout_attributes(view, name):
     return {}
 
 
-def form_state_fields(view):
-    """Return form fields and those carrying a non-empty states PYSON."""
-    root = parse_architecture(view)
-    field_names = list(dict.fromkeys(
-            node.attrib['name']
-            for node in root.iter('field')
-            if node.attrib.get('name') in view.get('fields', {})))
+def form_state_fields(view, root):
+    """Index the first occurrence of each field in a single traversal."""
+    attributes_by_name = {}
+    for node in root.iter('field'):
+        name = node.attrib.get('name')
+        if name in view.get('fields', {}):
+            attributes_by_name.setdefault(name, node.attrib)
     state_fields = set()
-    for name in field_names:
+    for name, attributes in attributes_by_name.items():
         definition = view['fields'][name]
-        attributes = field_attributes(view, name)
         states = (
             definition.get('states')
             if definition.get('states') is not None
@@ -203,7 +207,7 @@ def form_state_fields(view):
                 pass
         if states:
             state_fields.add(name)
-    return field_names, state_fields
+    return attributes_by_name, state_fields
 
 
 def relation_source(engine, tab_id, record_key, field_name):
@@ -252,7 +256,13 @@ def relation_source(engine, tab_id, record_key, field_name):
             return (
                 tab, record, view, renderer, Pool().get(tab['model']), field,
                 'record')
-        if tab.get('kind') == 'wizard':
+        if record_key == 'context' and tab.get('context_form'):
+            tab = tab['context_form']
+            view = decode_value(tab['view'])
+            record = tab['record']
+            endpoint = 'context'
+            editable = True
+        elif tab.get('kind') == 'wizard':
             if record_key != 'wizard':
                 raise ValueError(_('Unknown record'))
             tab['model'] = view.get('model')
@@ -319,6 +329,8 @@ def update_relation_source(
             on_change_value.append(item)
     if endpoint == 'preferences':
         engine.update_preference(view, field_name, on_change_value)
+    elif endpoint == 'context':
+        engine.update_context_field(tab_id, field_name, on_change_value)
     elif endpoint == 'wizard':
         engine.update_wizard_field(tab_id, field_name, on_change_value)
     else:
@@ -344,12 +356,39 @@ def screen_response(engine, tab, all_out_of_band=False):
 
 
 def toolbar_state_fragments(interface, tab):
+    if tab.get('relation_modal'):
+        return []
     window_heading, toolbar_actions = ViewRenderer(interface).toolbar(
         tab, state_only=True)
     return [
         Fragment('toolbar-heading-state-' + tab['id'], window_heading),
         Fragment('toolbar-actions-state-' + tab['id'], toolbar_actions),
         ]
+
+
+def tree_selection_response(interface, tab):
+    # Row clicks and checkboxes update the selection locally. Preserve the
+    # table, its scroll position and any active editable cells.
+    renderer = ViewRenderer(interface)
+    view = decode_value(tab.get('view', {}))
+    root = parse_architecture(view)
+    _all_columns, columns, multiple_buttons = renderer.tree_columns(tab, root)
+    fragments = toolbar_state_fragments(interface, tab)
+    if multiple_buttons:
+        fragments.append(Fragment(
+                'tree-multiple-actions-' + tab['id'],
+                renderer.tree_multiple_actions(tab, view, multiple_buttons)))
+    if any(
+            node.tag == 'field'
+            and str(node.attrib.get('sum', '0')).lower()
+            in {'1', 'true', 'yes'}
+            for node in columns):
+        total_row = renderer.tree_total_row(
+            tab, view, columns, out_of_band=True)
+        fragments.append(Fragment(
+                '', '<template>%s</template>'
+                % normalize_htmx_markup(total_row.render())))
+    return FragmentResponse.response(fragments, stream=True)
 
 
 def screen_and_close_modal_response(engine, tab):
@@ -392,6 +431,9 @@ def workspace_response(
 
 def active_workspace_url(engine):
     active = engine.interface.active_tab
+    if active and active['kind'] == 'dashboard' and not active.get('context'):
+        return Pool().get('cassini.share.tab').url(
+            payload='dashboard-%d' % active['dashboard'])
     if active:
         return Pool().get('cassini.activate.tab').url(
             tab=active['id'])
@@ -1173,7 +1215,10 @@ class CassiniEndpoint(CassiniComponent, Endpoint):
                 else:
                     value = raw_value
                 kwargs[name] = value
-        super().__init__(*args, **kwargs)
+        # A tab UUID in Voyager's path would invalidate Tryton's context
+        # caches on every navigation. The request keeps the original URL.
+        with Transaction().set_context(path='/cassini'):
+            super().__init__(*args, **kwargs)
 
 
 class Asset(CassiniEndpoint):
@@ -1200,7 +1245,8 @@ class PageLayout(CassiniComponent):
     'Cassini Page Layout'
     __name__ = 'cassini.page.layout'
 
-    def render_page(self, content, page_title='Tryton', theme='light'):
+    def render_page(
+            self, content, page_title='Tryton', theme='light', login=False):
         language = Transaction().language or 'en'
         document = dominate.document(title=page_title, lang=language)
         document['data-theme'] = (
@@ -1208,41 +1254,43 @@ class PageLayout(CassiniComponent):
         document['class'] = 'dark' if theme == 'dark' else ''
         with document.head:
             meta(charset='utf-8')
+            meta(name='cassini-version', content=CLIENT_VERSION)
             meta(
                 name='viewport',
                 content='width=device-width, initial-scale=1')
             meta(name='color-scheme', content='light dark')
-            meta(
-                name='cassini-translations',
-                content=json.dumps(
-                    javascript_translations(), ensure_ascii=False))
-            script(raw(
-                """(function () {
-                    const url = new URL(window.location.href);
-                    if (url.searchParams.has('_cassini_reload')) {
-                        url.searchParams.delete('_cassini_reload');
-                        window.history.replaceState(
-                            window.history.state, '',
-                            url.pathname + url.search + url.hash);
-                    }
-                }());"""))
+            if not login:
+                meta(
+                    name='cassini-translations',
+                    content=json.dumps(
+                        javascript_translations(), ensure_ascii=False))
+                script(raw(
+                    """(function () {
+                        const url = new URL(window.location.href);
+                        if (url.searchParams.has('_cassini_reload')) {
+                            url.searchParams.delete('_cassini_reload');
+                            window.history.replaceState(
+                                window.history.state, '',
+                                url.pathname + url.search + url.hash);
+                        }
+                    }());"""))
             link(
                 rel='icon', type='image/png',
                 href='/cassini-icons/tryton-icon.png')
-            link(rel='stylesheet', href=STATIC + '/tailwind-output.css')
-            link(rel='stylesheet', href=STATIC + '/app.css')
+            link(rel='stylesheet',
+                href=STATIC + '/tailwind-output.css?v=' + CLIENT_VERSION)
+            link(rel='stylesheet',
+                href=STATIC + '/app.css?v=' + CLIENT_VERSION)
             link(
                 rel='manifest',
                 href=Pool().get('cassini.asset').url(
                     name='manifest.json'))
-            script(
-                src='https://cdn.jsdelivr.net/npm/htmx.org@2.0.7/'
-                    'dist/htmx.min.js')
-            script(
-                src='https://cdnjs.cloudflare.com/ajax/libs/showdown/'
-                    '2.1.0/showdown.min.js',
-                defer=True)
-            script(src=STATIC + '/app.js', defer=True)
+            htmx = STATIC + '/htmx.min.js?v=' + CLIENT_VERSION
+            if login:
+                link(rel='prefetch', href=htmx, **{'as': 'script'})
+            else:
+                script(src=htmx, defer=True)
+                script(src=STATIC + '/app.js?v=' + CLIENT_VERSION, defer=True)
         document.body['class'] = 'vs-body'
         # Every Cassini mutation updates the same persistent workspace
         # document.  Keep browser requests in order as well as taking the
@@ -1265,8 +1313,7 @@ class Index(CassiniEndpoint):
         if self.session.system_user:
             Shell = Pool().get('cassini.shell')
             return redirect(Shell.url())
-        LoginPage = Pool().get('cassini.login.page')
-        return redirect(LoginPage.url())
+        return Pool().get('cassini.login.page')(render=False).render()
 
 
 class LoginForm(CassiniComponent):
@@ -1306,19 +1353,43 @@ class LoginForm(CassiniComponent):
                         input_(
                             type='hidden', name='password',
                             value=self.password or '')
-                        label(
-                            self.challenge_message or self.challenge,
-                            html_for='login-challenge', cls='vs-label')
-                        input_(
-                            id='login-challenge',
-                            name=self.challenge,
-                            type=(
-                                'password'
-                                if self.challenge_type == 'password'
-                                else 'text'),
-                            autocomplete='one-time-code',
-                            required=True, autofocus=True,
-                            cls='vs-input')
+                        if self.challenge_type in {
+                                'webauthn', 'webauthn_registration'}:
+                            challenge = json.loads(self.challenge_message)
+                            p(challenge.get('prompt') or 'WebAuthn')
+                            img(src=challenge['qr_url'], alt='WebAuthn QR',
+                                width=260, style='max-width:100%')
+                            input_(type='hidden', name=self.challenge,
+                                id='webauthn',
+                                data_token=challenge['desktop_token'],
+                                data_base='/%s/authentication/webauthn/desktop/'
+                                % quote(Transaction().database.name, safe=''))
+                            p(_('WebAuthn could not complete. Try again.'),
+                                role='alert', hidden=True)
+                            button(_('Use this browser'), type='button',
+                                cls='vs-button', data_authenticator='browser')
+                            button(_('Use USB security key'), type='button',
+                                cls='vs-button', data_authenticator='usb')
+                            a(_('Cancel'), href=Pool().get(
+                                'cassini.login.page').url(), id='cancel-login')
+                            script(src=STATIC + '/webauthn.js?v='
+                                + CLIENT_VERSION,
+                                defer=True)
+                            return page
+                        else:
+                            label(
+                                self.challenge_message or self.challenge,
+                                html_for='login-challenge', cls='vs-label')
+                            input_(
+                                id='login-challenge',
+                                name=self.challenge,
+                                type=(
+                                    'password'
+                                    if self.challenge_type == 'password'
+                                    else 'text'),
+                                autocomplete='one-time-code',
+                                required=True, autofocus=True,
+                                cls='vs-input')
                     else:
                         label(
                             _('User'), html_for='username',
@@ -1353,7 +1424,8 @@ class LoginPage(CassiniEndpoint):
         PageLayout = pool.get('cassini.page.layout')
         LoginForm = pool.get('cassini.login.form')
         layout = PageLayout(render=False)
-        return layout.render_page(LoginForm().tag(), 'Sign in — Tryton')
+        return layout.render_page(
+            LoginForm().tag(), 'Sign in — Tryton', login=True)
 
 
 class ShareLogin(CassiniEndpoint):
@@ -1365,7 +1437,8 @@ class ShareLogin(CassiniEndpoint):
 
     @handle_endpoint_errors
     def render(self):
-        decode_shared_tab(self.payload)
+        if not DASHBOARD_SHARE.fullmatch(self.payload):
+            decode_shared_tab(self.payload)
         ShareTab = Pool().get('cassini.share.tab')
         target = ShareTab.url(payload=self.payload)
         if self.session.system_user:
@@ -1375,7 +1448,7 @@ class ShareLogin(CassiniEndpoint):
         LoginForm = pool.get('cassini.login.form')
         layout = PageLayout(render=False)
         return layout.render_page(
-            LoginForm(next=target).tag(), 'Sign in — Tryton')
+            LoginForm(next=target).tag(), 'Sign in — Tryton', login=True)
 
 
 class Login(CassiniEndpoint):
@@ -1414,7 +1487,7 @@ class Login(CassiniEndpoint):
                     username=self.username,
                     password=self.password,
                     next=(target if self.next else None)).tag(),
-                'Verify sign in — Tryton')
+                'Verify sign in — Tryton', login=True)
         except RateLimitException:
             PageLayout = Pool().get('cassini.page.layout')
             LoginForm = Pool().get('cassini.login.form')
@@ -1424,7 +1497,7 @@ class Login(CassiniEndpoint):
                     error='Too many sign-in attempts. Try again later.',
                     username=self.username,
                     next=(target if self.next else None)).tag(),
-                'Sign in — Tryton')
+                'Sign in — Tryton', login=True)
         if not user_id:
             PageLayout = Pool().get('cassini.page.layout')
             LoginForm = Pool().get('cassini.login.form')
@@ -1433,7 +1506,7 @@ class Login(CassiniEndpoint):
                 LoginForm(
                     error='The user or password is incorrect.',
                     next=(target if self.next else None)).tag(),
-                'Sign in — Tryton')
+                'Sign in — Tryton', login=True)
         with Transaction().set_user(user_id):
             token = Session.new()
         self.session.session_id = cassini_session_id(
@@ -1536,14 +1609,193 @@ class Shell(CassiniEndpoint):
                             hx_swap='outerHTML')
         return host
 
-    def render_app(self):
+    def sidebar(self, shell_state):
         Menu = Pool().get('cassini.menu')
-        GlobalSearch = Pool().get('cassini.global.search')
+        HelpPanel = Pool().get('cassini.help.panel')
+        panel_state = shell_state['panel']
+        with div(id='sidebar-host', data_panel=panel_state,
+                style='display:contents') as host:
+            if panel_state == 'menu':
+                aside(
+                    Menu().tag(), id='main-menu',
+                    cls='vs-sidebar', data_panel_kind='menu',
+                    style='width: %dpx' % (
+                        shell_state['menu_width']))
+            elif panel_state == 'help':
+                aside(
+                    HelpPanel().tag(),
+                    id='help-sidebar',
+                    cls='vs-sidebar vs-help-sidebar',
+                    data_panel_kind='help',
+                    style='width: %dpx' % (
+                        shell_state['help_width']))
+        return host
+
+    def sidebar_response(self, state):
+        fragments = [Fragment('sidebar-host', self.sidebar(state))]
+        if not self.engine.interface.active_tab:
+            renderer = WorkspaceRenderer(self.engine.interface)
+            fragments.append(Fragment('welcome-hints', renderer.welcome_hints(
+                        bool(optional_model('nantic.chat.conversation')))))
+        return FragmentResponse.response(fragments)
+
+    def user_menu(self, shell_state, user_preferences=None):
         Preferences = Pool().get('cassini.preferences')
         Logout = Pool().get('cassini.logout')
         ShellControl = Pool().get('cassini.shell.control')
         Demo = Pool().get('cassini.demo')
-        HelpPanel = Pool().get('cassini.help.panel')
+        if user_preferences is None:
+            user_status = Pool().get('res.user')(Transaction().user).status_bar
+        else:
+            user_status = user_preferences.get('status_bar')
+        user_status = user_status or self.session.system_user.rec_name
+        with div(
+                id='user-menu-host',
+                cls='vs-user-menu-host',
+                data_theme=shell_state.get('theme', 'light'),
+                data_dismissible_popup_container='true') as host:
+            with button(
+                    type='button',
+                    cls='vs-user-menu-trigger',
+                    aria_label=_('User menu'),
+                    aria_expanded=str(bool(shell_state.get(
+                            'user_menu'))).lower(),
+                    hx_post=ShellControl.url(action='user'),
+                    hx_target='#user-menu-host',
+                    hx_swap='outerHTML',
+                    hx_sync='#user-menu-host:queue all'):
+                notification_count = Pool().get(
+                    'res.notification').get_count()
+                if notification_count:
+                    span(
+                        str(notification_count),
+                        cls='vs-notification-badge')
+                span(
+                    user_status,
+                    cls='vs-user-name', title=user_status)
+                icon('arrow-down')
+            if shell_state.get('user_menu'):
+                with ul(
+                        cls='vs-user-menu',
+                        role='menu',
+                        aria_label=_('User and notifications'),
+                        data_dismissible_popup='remove'):
+                    notifications = Pool().get(
+                        'res.notification').get()
+                    if notifications:
+                        OpenNotification = Pool().get(
+                            'cassini.open.notification')
+                        for notification in notifications:
+                            with li(
+                                    cls=(
+                                        'vs-notification-item'
+                                        + (
+                                            ' vs-notification-'
+                                            'unread'
+                                            if notification.get(
+                                                'unread')
+                                            else '')),
+                                    role='none'):
+                                with button(
+                                        type='button',
+                                        role='menuitem',
+                                        hx_post=(
+                                            OpenNotification.url(
+                                                notification=(
+                                                    notification[
+                                                        'id']))),
+                                        hx_target='#cassini',
+                                        hx_swap='outerHTML'):
+                                    icon(
+                                        (notification.get('icon')
+                                         or
+                                         'tryton-notification')
+                                        .removeprefix(
+                                            'tryton-'))
+                                    with div():
+                                        span(
+                                            notification.get(
+                                                'label') or
+                                            _(
+                                                'Notification'),
+                                            cls=(
+                                                'vs-notification-'
+                                                'label'))
+                                        span(
+                                            notification.get(
+                                                'description')
+                                            or '',
+                                            cls=(
+                                                'vs-notification-'
+                                                'description'))
+                    else:
+                        li(
+                            _('No notifications at this time'),
+                            cls='vs-user-menu-empty',
+                            role='none')
+                    with li(
+                            cls='vs-user-menu-actions',
+                            role='none'):
+                        with button(
+                                type='button',
+                                title=_('All notifications'),
+                                aria_label=_('All notifications'),
+                                role='menuitem',
+                                hx_post=Pool().get(
+                                    'cassini.open.'
+                                    'notifications').url(),
+                                hx_target='#cassini',
+                                hx_swap='outerHTML'):
+                            icon('notification')
+                        with a(
+                                href=Demo.url(),
+                                title=_('Demo'),
+                                aria_label=_('Demo'),
+                                role='menuitem'):
+                            icon('public')
+                        with button(
+                                type='button',
+                                title=_('Preferences'),
+                                aria_label=_('Preferences'),
+                                role='menuitem',
+                                data_dismiss_popup_client='true',
+                                hx_get=Preferences.url(),
+                                hx_target='#modal',
+                                hx_swap='innerHTML'):
+                            icon('launch')
+                        with button(
+                                type='button',
+                                title=_('Switch light/dark mode'),
+                                aria_label=(
+                                    _('Switch light/dark mode')),
+                                role='menuitem',
+                                hx_post=ShellControl.url(
+                                    action='theme'),
+                                hx_target='#user-menu-host',
+                                hx_swap='outerHTML'):
+                            theme_icon(
+                                shell_state.get(
+                                    'theme') != 'dark')
+                        with a(
+                                href=Logout.url(),
+                                title=_('Logout'),
+                                aria_label=_('Logout'),
+                                role='menuitem',
+                                cls='vs-logout-action'):
+                            icon('exit')
+                button(
+                    type='button', hidden=True,
+                    data_dismissible_popup_sync='true',
+                    hx_post=ShellControl.url(
+                        action='user-close'),
+                    hx_swap='none',
+                    hx_sync='#user-menu-host:queue all')
+        return host
+
+    def render_app(self):
+        GlobalSearch = Pool().get('cassini.global.search')
+        Preferences = Pool().get('cassini.preferences')
+        ShellControl = Pool().get('cassini.shell.control')
         assistant_available = bool(optional_model(
                 'nantic.chat.conversation'))
         new_shell_state = (
@@ -1555,12 +1807,14 @@ class Shell(CassiniEndpoint):
                 'menu_width': 272,
                 'help_width': 272,
                 })
-        user_preferences = Pool().get('res.user').get_preferences(False)
-        self.engine.start_user_actions(
-            user_preferences.get('actions', []))
-        user_status = (
-            user_preferences.get('status_bar')
-            or self.session.system_user.rec_name)
+        user_preferences = None
+        if 'startup_actions' not in self.engine.interface.data:
+            user_preferences = Pool().get('res.user').get_preferences(False)
+            self.engine.start_user_actions(
+                user_preferences.get('actions', []))
+        active = self.engine.interface.active_tab
+        if active and active.get('client_version') != CLIENT_VERSION:
+            self.engine.refresh_visible(active)
         migrated_shell_state = False
         if shell_state.get('panel') not in {'none', 'menu', 'help'}:
             shell_state['panel'] = (
@@ -1601,6 +1855,7 @@ class Shell(CassiniEndpoint):
                     'vs-panel-%s') % panel_state,
                 data_theme=shell_state.get('theme', 'light'),
                 data_panel=panel_state,
+                data_shell_url=type(self).url(),
                 data_menu_width=shell_state['menu_width'],
                 data_help_width=shell_state['help_width'],
                 data_panel_width_url=ShellControl.url(
@@ -1633,7 +1888,7 @@ class Shell(CassiniEndpoint):
                                         state
                                         if assistant_available
                                         else 'panel')),
-                                    hx_target='#cassini',
+                                    hx_target='#sidebar-host',
                                     hx_swap='outerHTML'):
                                 if state == 'none':
                                     fullscreen_icon()
@@ -1656,164 +1911,10 @@ class Shell(CassiniEndpoint):
                     header_primary.add(GlobalSearch().tag())
                 WorkspaceRenderer(self.engine.interface).tabs()
                 with nav(cls='vs-user-nav', aria_label=_('User')):
-                    with div(
-                            id='user-menu-host',
-                            cls='vs-user-menu-host',
-                            data_dismissible_popup_container='true'):
-                        with button(
-                                type='button',
-                                cls='vs-user-menu-trigger',
-                                aria_label=_('User menu'),
-                                aria_expanded=str(bool(shell_state.get(
-                                        'user_menu'))).lower(),
-                                hx_post=ShellControl.url(action='user'),
-                                hx_target='#cassini',
-                                hx_swap='outerHTML',
-                                hx_sync='#user-menu-host:queue all'):
-                            notification_count = Pool().get(
-                                'res.notification').get_count()
-                            if notification_count:
-                                span(
-                                    str(notification_count),
-                                    cls='vs-notification-badge')
-                            span(
-                                user_status,
-                                cls='vs-user-name', title=user_status)
-                            icon('arrow-down')
-                        if shell_state.get('user_menu'):
-                            with ul(
-                                    cls='vs-user-menu',
-                                    role='menu',
-                                    aria_label=_('User and notifications'),
-                                    data_dismissible_popup='remove'):
-                                notifications = Pool().get(
-                                    'res.notification').get()
-                                if notifications:
-                                    OpenNotification = Pool().get(
-                                        'cassini.open.notification')
-                                    for notification in notifications:
-                                        with li(
-                                                cls=(
-                                                    'vs-notification-item'
-                                                    + (
-                                                        ' vs-notification-'
-                                                        'unread'
-                                                        if notification.get(
-                                                            'unread')
-                                                        else '')),
-                                                role='none'):
-                                            with button(
-                                                    type='button',
-                                                    role='menuitem',
-                                                    hx_post=(
-                                                        OpenNotification.url(
-                                                            notification=(
-                                                                notification[
-                                                                    'id']))),
-                                                    hx_target='#cassini',
-                                                    hx_swap='outerHTML',
-                                                    hx_push_url='true'):
-                                                icon(
-                                                    (notification.get('icon')
-                                                     or
-                                                     'tryton-notification')
-                                                    .removeprefix(
-                                                        'tryton-'))
-                                                with div():
-                                                    span(
-                                                        notification.get(
-                                                            'label') or
-                                                        _(
-                                                            'Notification'),
-                                                        cls=(
-                                                            'vs-notification-'
-                                                            'label'))
-                                                    span(
-                                                        notification.get(
-                                                            'description')
-                                                        or '',
-                                                        cls=(
-                                                            'vs-notification-'
-                                                            'description'))
-                                else:
-                                    li(
-                                        _('No notifications at this time'),
-                                        cls='vs-user-menu-empty',
-                                        role='none')
-                                with li(
-                                        cls='vs-user-menu-actions',
-                                        role='none'):
-                                    with button(
-                                            type='button',
-                                            title=_('All notifications'),
-                                            aria_label=_('All notifications'),
-                                            role='menuitem',
-                                            hx_post=Pool().get(
-                                                'cassini.open.'
-                                                'notifications').url(),
-                                            hx_target='#cassini',
-                                            hx_swap='outerHTML',
-                                            hx_push_url='true'):
-                                        icon('notification')
-                                    with a(
-                                            href=Demo.url(),
-                                            title=_('Demo'),
-                                            aria_label=_('Demo'),
-                                            role='menuitem'):
-                                        icon('public')
-                                    with button(
-                                            type='button',
-                                            title=_('Preferences'),
-                                            aria_label=_('Preferences'),
-                                            role='menuitem',
-                                            data_dismiss_popup_client='true',
-                                            hx_get=Preferences.url(),
-                                            hx_target='#modal',
-                                            hx_swap='innerHTML'):
-                                        icon('launch')
-                                    with button(
-                                            type='button',
-                                            title=_('Switch light/dark mode'),
-                                            aria_label=(
-                                                _('Switch light/dark mode')),
-                                            role='menuitem',
-                                            hx_post=ShellControl.url(
-                                                action='theme'),
-                                            hx_target='#cassini',
-                                            hx_swap='outerHTML'):
-                                        theme_icon(
-                                            shell_state.get(
-                                                'theme') != 'dark')
-                                    with a(
-                                            href=Logout.url(),
-                                            title=_('Logout'),
-                                            aria_label=_('Logout'),
-                                            role='menuitem',
-                                            cls='vs-logout-action'):
-                                        icon('exit')
-                            button(
-                                type='button', hidden=True,
-                                data_dismissible_popup_sync='true',
-                                hx_post=ShellControl.url(
-                                    action='user-close'),
-                                hx_swap='none',
-                                hx_sync='#user-menu-host:queue all')
+                    self.user_menu(shell_state, user_preferences)
             with div(cls='vs-shell-layout'):
                 with div(cls='vs-layout'):
-                    if panel_state == 'menu':
-                        aside(
-                            Menu().tag(), id='main-menu',
-                            cls='vs-sidebar', data_panel_kind='menu',
-                            style='width: %dpx' % (
-                                shell_state['menu_width']))
-                    elif panel_state == 'help':
-                        aside(
-                            HelpPanel().tag(),
-                            id='help-sidebar',
-                            cls='vs-sidebar vs-help-sidebar',
-                            data_panel_kind='help',
-                            style='width: %dpx' % (
-                                shell_state['help_width']))
+                    self.sidebar(shell_state)
                     main(
                         WorkspaceRenderer(
                             self.engine.interface).render(
@@ -1932,7 +2033,9 @@ class ShellControl(CassiniEndpoint):
         if self.action in {'user-close', 'width'}:
             return Response('', status=204)
         Shell = Pool().get('cassini.shell')
-        return Shell(render=False).render_app()
+        if self.action in {'panel', 'menu', 'help', 'none', 'fullscreen'}:
+            return Shell(render=False).sidebar_response(state)
+        return Shell(render=False).user_menu(state)
 
 
 class OpenNotification(CassiniEndpoint):
@@ -2090,7 +2193,9 @@ class HelpPanel(CassiniEndpoint):
             migrated_state = True
         if new_state or migrated_state:
             self.engine.save()
-        conversation = self.conversation(state.get('conversation'))
+        conversation = None
+        if state.get('section') == 'assistant':
+            conversation = self.conversation(state.get('conversation'))
         with section(
                 id='help-panel', cls='vs-help-panel',
                 data_speech_url=Pool().get(
@@ -2202,20 +2307,18 @@ class HelpPanel(CassiniEndpoint):
                     aria_label=_('Conversations'),
                     hx_post=HelpResource.url(resource='conversations'),
                     hx_target='#workspace',
-                    hx_swap='outerHTML',
-                    hx_push_url='true'):
+                    hx_swap='outerHTML'):
                 icon('history')
             with button(
                     type='button',
                     cls=(
                         'vs-help-heading-button '
                         'vs-help-heading-separated'),
-                    title=_('NaNs and goblins'),
-                    aria_label=_('NaNs and goblins'),
+                    title=_('NaNs and elves'),
+                    aria_label=_('NaNs and elves'),
                     hx_post=HelpResource.url(resource='agents'),
                     hx_target='#workspace',
-                    hx_swap='outerHTML',
-                    hx_push_url='true'):
+                    hx_swap='outerHTML'):
                 img(
                     src=HELP_ICONS + 'goblin.svg',
                     alt='', aria_hidden='true', cls='vs-icon')
@@ -2249,15 +2352,6 @@ class HelpPanel(CassiniEndpoint):
                                 alt='', aria_hidden='true', cls='vs-icon')
                         else:
                             icon('search')
-            with button(
-                    type='button',
-                    cls=(
-                        'vs-help-heading-button '
-                        'vs-help-heading-separated'),
-                    title=_('Keyboard shortcuts'),
-                    aria_label=_('Keyboard shortcuts'),
-                    data_shortcut_help='true'):
-                kbd('F1', cls='vs-shortcut-key-icon', aria_hidden='true')
         elif identifier == 'updates':
             HelpUpdates = Pool().get('cassini.help.updates')
             HelpResource = Pool().get('cassini.help.resource')
@@ -2294,8 +2388,7 @@ class HelpPanel(CassiniEndpoint):
                         aria_label=_('All updates'),
                         hx_post=HelpResource.url(resource='updates'),
                         hx_target='#workspace',
-                        hx_swap='outerHTML',
-                        hx_push_url='true'):
+                        hx_swap='outerHTML'):
                     icon('history')
         else:
             with div(cls='vs-help-heading-group'):
@@ -2328,57 +2421,145 @@ class HelpPanel(CassiniEndpoint):
                 cls='vs-notice')
         self.chat(conversation, state, bool(Conversation))
 
+    @staticmethod
+    def chat_revision(conversation):
+        # Appending a message or changing execution_state does not always
+        # update the conversation's write_date.
+        revision = (
+            conversation.get_client_revision(),
+            conversation.get_last_message_id(),
+            conversation.execution_state,
+            conversation.stop_requested,
+            conversation.error,
+            max((a.id for a in conversation.artifacts), default=0),
+            )
+        return ':'.join(map(str, revision))
+
+    def chat_heading(self, conversation, state):
+        Conversation = Pool().get('nantic.chat.conversation')
+        OpenResource = Pool().get('cassini.open.resource')
+        ChatRequest = Pool().get('cassini.chat.request')
+        agent = conversation.get_agent_info() if conversation else None
+        if not agent and state.get('nan'):
+            Agent = optional_model('nantic.agent')
+            agents = Agent and Agent.search([
+                    ('id', '=', int(state['nan'])),
+                    ('visible', '=', True),
+                    ], limit=1)
+            if agents:
+                agent = {'id': agents[0].id, 'name': agents[0].name}
+        title = (conversation and conversation.title) or _('New conversation')
+        notify = (conversation.notify if conversation
+            else Conversation.default_notify()) or 'never'
+        choices = Conversation.fields_get(['notify'])['notify']['selection']
+        with div(cls='vs-nan-conversation-pill'):
+            if agent:
+                with button(
+                        type='button', cls='vs-conversation-link',
+                        hx_post=OpenResource.url(
+                            model='nantic.agent', record=agent['id']),
+                        hx_target='#workspace', hx_swap='outerHTML'):
+                    strong(agent['name'])
+                raw(': ')
+            if conversation:
+                a(title, href=conversation.__href__, target='_self',
+                    cls='vs-conversation-link vs-conversation-title',
+                    hx_post=OpenResource.url(
+                        model='nantic.chat.conversation',
+                        record=conversation.id),
+                    hx_target='#workspace', hx_swap='outerHTML')
+            else:
+                span(title, cls='vs-conversation-title')
+            with span(cls='vs-assistant-notify', data_notify=notify):
+                raw('<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" '
+                    'stroke="currentColor" stroke-width="1.7" '
+                    'stroke-linecap="round" stroke-linejoin="round">'
+                    '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18'
+                    'c0-2-3-2-3-9M10 21h4"/>'
+                    '<path class="vs-notify-muted" d="m3 3 18 18"/></svg>')
+                # Before the first message the preference travels with the
+                # form. Existing conversations save it independently.
+                with select(
+                        name='notify', cls='vs-chat-notify',
+                        aria_label=_('Notifications'), title=dict(choices)[notify],
+                        form=None if conversation else 'chat-form',
+                        hx_post=ChatRequest.url(response='notify',
+                            conversation=conversation.identifier)
+                        if conversation else None,
+                        hx_swap='none'):
+                    for value, label_ in choices:
+                        option(label_, value=value, selected=notify == value or None)
+        source = conversation and conversation.get_source_record_info()
+        if source and source['rec_name']:
+            with div(cls='vs-nan-conversation-pill'):
+                a(': '.join(filter(None, [
+                            source['model_name'], source['rec_name']])),
+                    cls='vs-conversation-link', href=source['link'],
+                    target='_self', hx_post=OpenResource.url(
+                        model=source['model'], record=source['id']),
+                    hx_target='#workspace', hx_swap='outerHTML')
+
     def chat(self, conversation, state, enabled):
         ChatRequest = Pool().get('cassini.chat.request')
         ChatRefresh = Pool().get('cassini.chat.refresh')
         HelpResource = Pool().get('cassini.help.resource')
+        working = (conversation and conversation.execution_state
+            and conversation.execution_state != 'wait_confirmation'
+            and not conversation.stop_requested and not conversation.error)
+        bus_url = None
+        if conversation and config.getboolean('bus', 'allow_subscribe'):
+            host = config.get('bus', 'url_host', default='') or ''
+            bus_url = '%s/%s/bus' % (
+                host.rstrip('/'), quote(Transaction().database.name, safe=''))
         with section(
                 id='assistant-chat',
                 cls='vs-chat',
-                data_chat_poll_url=(
-                    ChatRefresh.url()
-                    if conversation and conversation.execution_state
-                    else None)):
+                data_conversation=(
+                    conversation.identifier if conversation else None),
+                data_latest_artifact=(
+                    max((file.id for file in conversation.artifacts), default=0)
+                    if conversation else 0),
+                data_chat_revision=(
+                    self.chat_revision(conversation) if conversation else None),
+                data_chat_bus_url=bus_url,
+                data_chat_channel=conversation.bus_channel if bus_url else None,
+                data_chat_working='true' if working else None,
+                data_chat_poll_url=ChatRefresh.url() if conversation else None
+                ) as chat:
             with div(
                     id='chat-output',
                     cls='vs-chat-messages',
                     aria_live='polite'):
-                Agent = optional_model('nantic.agent')
-                if Agent and state.get('nan'):
-                    agents = Agent.search([
-                            ('id', '=', int(state['nan'])),
-                            ('visible', '=', True),
-                            ], limit=1)
-                    if agents:
-                        with div(cls='vs-nan-conversation-pill'):
-                            strong(agents[0].name)
+                if enabled:
+                    self.chat_heading(conversation, state)
                 if conversation:
-                    for message in reversed(list(
-                            reversed(conversation.messages))[-50:]):
-                        if message.type not in {
-                                'user', 'assistant', 'developer'}:
-                            continue
-                        with article(
-                                cls='vs-chat-message vs-chat-'
-                                + message.type,
-                                aria_label=(
-                                    _('You')
-                                    if message.type == 'user'
-                                    else _('Assistant'))):
-                            div(
-                                message.content or '',
-                                cls='vs-chat-content',
-                                data_chat_markdown='true')
-                            if message.attachments:
-                                with ul(cls='vs-chat-attachments'):
-                                    for attachment in message.attachments:
-                                        li(attachment.name)
+                    Message = Pool().get('nantic.chat.message')
+                    context = Message.get_format_context(
+                        conversation.messages[-50:])
+                    for message in context['messages']:
+                        for item in message._format(context):
+                            with article(
+                                    cls='vs-chat-message vs-chat-'
+                                    + item['type'],
+                                    aria_label=(
+                                        _('You') if item['type'] == 'user'
+                                        else _('Assistant'))):
+                                div(item['content'] or '',
+                                    cls='vs-chat-content',
+                                    data_chat_markdown='true')
+                                if item.get('attachments'):
+                                    with ul(cls='vs-chat-attachments'):
+                                        for file in item['attachments']:
+                                            with li():
+                                                a(file['name'],
+                                                    href=file['url'],
+                                                    download=file['name'])
                 else:
                     p(
                         _('Start a conversation. The active model, record, '
                         'selection, domain and language are sent as context.'),
                         cls='vs-muted')
-                if conversation and conversation.execution_state:
+                if working:
                     div(
                         cls='vs-chat-working',
                         role='status',
@@ -2399,7 +2580,7 @@ class HelpPanel(CassiniEndpoint):
                             hx_target='#help-panel',
                             hx_swap='outerHTML')
             with form(
-                    cls='vs-chat-form',
+                    id='chat-form', cls='vs-chat-form',
                     enctype='multipart/form-data',
                     hx_post=ChatRequest.url(),
                     hx_encoding='multipart/form-data',
@@ -2461,11 +2642,14 @@ class HelpPanel(CassiniEndpoint):
                                 aria_label=_('Conversation artifacts'),
                                 disabled=(
                                     not enabled or not conversation or None),
+                                data_chat_artifacts='true',
                                 hx_post=HelpResource.url(
-                                    resource='artifacts'),
+                                    resource='artifacts',
+                                    conversation=(
+                                        conversation.identifier
+                                        if conversation else '')),
                                 hx_target='#workspace',
-                                hx_swap='outerHTML',
-                                hx_push_url='true'):
+                                hx_swap='outerHTML'):
                             img(
                                 src=HELP_ICONS + 'artifacts.svg',
                                 alt='', aria_hidden='true', cls='vs-icon')
@@ -2489,6 +2673,61 @@ class HelpPanel(CassiniEndpoint):
                             img(
                                 src=HELP_ICONS + 'send.svg',
                                 alt='', aria_hidden='true', cls='vs-icon')
+                        with button(
+                                type='button',
+                                cls='vs-chat-action vs-chat-stop',
+                                title=_('Stop'), aria_label=_('Stop'),
+                                hx_post=ChatRequest.url(response='stop'),
+                                hx_params='none', hx_disabled_elt='this',
+                                hx_target='#help-panel', hx_swap='outerHTML'):
+                            img(
+                                src=HELP_ICONS + 'stop.svg',
+                                alt='', aria_hidden='true', cls='vs-icon')
+        return chat
+
+    @staticmethod
+    def documentation_groups(manual, model):
+        # Read translated paragraphs in bulk. Traversing the One2Many and
+        # its parent headings repeatedly loads large sets of ORM records.
+        Paragraph = Pool().get('nantic_connection.documentation.paragraph')
+        names = ['id', 'nantic_id', 'placeholders', 'parent_heading',
+            'heading_path', 'nearest_heading']
+        # Keep field permissions and record rules on the bulk query.
+        Paragraph._before_read([], names + ['document', 'sequence', 'content'])
+        visible = Paragraph.search(
+            [('document', '=', manual.id)], order=[], query=True)
+        table, join, translated = Paragraph.content._get_translation_column(
+            Paragraph, 'content')
+        content = Coalesce(NullIf(translated, ''), table.content)
+        cursor = Transaction().connection.cursor()
+        cursor.execute(*join.select(
+                *(getattr(table, name) for name in names), content,
+                where=table.id.in_(visible),
+                order_by=[table.sequence, table.id]))
+        columns = names + ['content']
+        by_id = {row[0]: SimpleNamespace(**dict(zip(columns, row)))
+            for row in cursor}
+        paragraphs = list(by_id.values())
+        for paragraph in paragraphs:
+            paragraph.parent_heading = by_id.get(paragraph.parent_heading)
+
+        Documentation = type(manual)
+        matched = {}
+        if model:
+            selected = [paragraph for paragraph in paragraphs
+                if model in Documentation._get_placeholder_models(
+                    paragraph.placeholders)]
+            if not selected:
+                return []
+            matched = Documentation._matched_paragraph_ids_by_key(selected)
+        # Populate the outline with the full manual before filtering so
+        # contextual titles retain their original section numbers.
+        Documentation._document_outline(manual, paragraphs)
+        if model:
+            paragraphs = Documentation._include_selected_heading_groups(
+                paragraphs, selected)
+        return Documentation._group_paragraphs_by_heading(
+            manual, paragraphs, matched)
 
     def documentation_section(self, state):
         Documentation = optional_model('nantic_connection.documentation')
@@ -2521,21 +2760,48 @@ class HelpPanel(CassiniEndpoint):
                 'installed.'),
                 cls='vs-notice')
             return
+        manual_url = '/%s/documentation/' % quote(
+            Transaction().database.name, safe='')
         model = (
             self.engine.interface.active_tab.get('model')
             if self.engine.interface.active_tab else None)
         query = state.get('documentation_query') or ''
-        documents = (
-            Documentation.search_help_documents(
-                query, model=model, limit=20)
-            if search_mode and query
-            else [] if search_mode
-            else Documentation.get_help_documents(model)[:20])
         selected = state.get('documentation')
+        documents = []
+        if search_mode:
+            if query:
+                documents = Documentation.search_help_documents(
+                    query, model=model, limit=20)
+        else:
+            # The document index contains the union of paragraph placeholders.
+            # Let Tryton narrow the candidates before checking exact matches
+            # and grouping paragraphs in the user's language.
+            Documentation._before_read([], ['paragraphs', 'placeholders'])
+            domain = [('active', '=', True)]
+            if model:
+                domain.append(('placeholders', 'like', f'%{model}%'))
+            for manual in Documentation.search(domain, order=[
+                        ('request_nantic_id', 'ASC'), ('type.name', 'ASC')]):
+                groups = self.documentation_groups(manual, model)
+                for index, group in enumerate(groups, 1):
+                    card = Documentation._build_group_data(
+                        manual, group, index, model=model)
+                    documents.append(card)
+                    if selected == card['id']:
+                        card['content_html'] = Documentation._render_voyager_html(
+                            group['paragraphs'])
+                        break
+                    if len(documents) == 20:
+                        break
+                if len(documents) == 20 or (
+                        documents and documents[-1]['id'] == selected):
+                    break
         document = next((
                 item for item in documents
                 if str(item.get('id')) == str(selected)), None)
         if document:
+            a(_('Full manual'), href=manual_url, target='_blank',
+                rel='noopener', cls='vs-help-document-back')
             with article(cls='vs-help-document'):
                 with button(
                         _('Back'), type='button',
@@ -2557,11 +2823,8 @@ class HelpPanel(CassiniEndpoint):
                 else:
                     p(document.get('content') or document.get('excerpt') or '')
             return
-        if search_mode and not query:
-            return
-        if not documents:
+        if not documents and (not search_mode or query):
             p(_('No documentation found.'), cls='vs-muted')
-            return
         with div(cls='vs-help-document-list'):
             for document in documents:
                 with button(
@@ -2578,6 +2841,11 @@ class HelpPanel(CassiniEndpoint):
                     span(
                         document.get('excerpt') or '',
                         cls='vs-muted')
+        with div(cls='vs-help-document-links'):
+            a(_('Full manual'), href=manual_url, target='_blank',
+                rel='noopener')
+            a(_('Shortcuts'), href='#', data_shortcut_help='true',
+                aria_haspopup='dialog')
 
     def updates_section(self, state):
         Notification = optional_model('nantic_connection.notification')
@@ -2589,14 +2857,9 @@ class HelpPanel(CassiniEndpoint):
                 cls='vs-notice')
             return
         tab = self.engine.interface.active_tab
-        view = decode_value(tab.get('view', {})) if tab else {}
-        view_ids = [view['view_id']] if view.get('view_id') else []
-        notifications = Notification.get_notifications(
-            view_ids, [], state.get('updates_filter') or 'unread')
-        selected = next((
-                update for update in notifications
-                if str(update.get('id')) == str(state.get('update'))), None)
-        if selected:
+        filter_ = state.get('updates_filter') or 'unread'
+        notifications = help_updates(tab, filter_, update=state.get('update'))
+        if state.get('update') and notifications:
             with button(
                     _('Back'), type='button',
                     cls='vs-help-document-back',
@@ -2604,13 +2867,11 @@ class HelpPanel(CassiniEndpoint):
                     hx_target='#help-panel',
                     hx_swap='outerHTML'):
                 pass
-            content = selected.get('notification_html')
-            if isinstance(content, (bytes, bytearray)):
-                content = bytes(content).decode('utf-8')
-            elif isinstance(content, list):
-                content = bytes(content).decode('utf-8')
-            div(raw(content or ''), cls='vs-help-update-content')
+            content = notifications[0].get_notification_html()
+            div(raw(content.decode('utf-8')), cls='vs-help-update-content')
             return
+        if state.get('update'):
+            notifications = help_updates(tab, filter_)
         if not notifications:
             p(_('No updates available.'), cls='vs-muted')
             return
@@ -2619,15 +2880,15 @@ class HelpPanel(CassiniEndpoint):
                 with button(
                         type='button',
                         cls='vs-help-update%s' % (
-                            '' if update.get('has_read')
+                            '' if update.has_read
                             else ' vs-help-update-unread'),
                         hx_post=HelpUpdates.url(
-                            update=update['id']),
+                            update=update.id),
                         hx_target='#help-panel',
                         hx_swap='outerHTML'):
-                    strong(update.get('subject') or _('Update'))
+                    strong(update.subject or _('Update'))
                     span(
-                        str(update.get('datetime') or ''),
+                        str(update.datetime or ''),
                         cls='vs-muted')
 
     def tickets_section(self):
@@ -2659,8 +2920,7 @@ class HelpPanel(CassiniEndpoint):
                 cls='vs-button vs-button-primary',
                 hx_post=HelpResource.url(resource='tickets'),
                 hx_target='#workspace',
-                hx_swap='outerHTML',
-                hx_push_url='true'):
+                hx_swap='outerHTML'):
             pass
 
 
@@ -2698,6 +2958,8 @@ class ChatRequest(CassiniEndpoint):
 
     content = fields.Text('Content')
     response = fields.Char('Response')
+    notify = fields.Char('Notify')
+    conversation = fields.Char('Conversation')
 
     @handle_endpoint_errors
     def render(self):
@@ -2705,16 +2967,54 @@ class ChatRequest(CassiniEndpoint):
         if not Conversation:
             raise ValueError('nantic_connection is not installed')
         state = self.engine.interface.component('assistant', {})
+        from_search = self.response == 'global-search'
+        if from_search:
+            if len((self.content or '').split()) < 2:
+                return Response('', status=204)
+            state.update(section='assistant', conversation=None, nan=None)
         identifier = state.get('conversation') or str(uuid.uuid4())
         conversations = Conversation.search([
                 ('identifier', '=', identifier),
                 ('create_uid', '=', Transaction().user),
                 ], limit=1)
+        if self.response == 'notify':
+            if not conversations or identifier != self.conversation:
+                raise ValueError(_('Unknown conversation'))
+            if self.notify not in dict(Conversation.notify.selection):
+                return Response('', status=400)
+            Conversation.write(conversations, {'notify': self.notify})
+            return Response('', status=204)
+        if self.response == 'stop':
+            if not conversations:
+                raise ValueError(_('Unknown conversation'))
+            Conversation.stop(conversations)
+            return Pool().get('cassini.help.panel')().tag()
+        uploads = [file for file in current_request().files.getlist(
+                'attachments') if file.filename]
+        if len(uploads) > 30:
+            raise ValueError(_('A maximum of 30 attachments is allowed.'))
+        if not (self.content or '').strip() and not uploads and not self.response:
+            return Response('', status=204)
+        agent = None
         if conversations:
             conversation, = conversations
         else:
             conversation = Conversation(identifier=identifier)
+            if self.notify in dict(Conversation.notify.selection):
+                conversation.notify = self.notify
+            if state.get('nan'):
+                from trytond.modules.nantic_connection.routes import (
+                    get_requested_nan)
+                agent = get_requested_nan({
+                        'metadata': {'nan_agent': state['nan']}}, Pool())
+                if agent:
+                    conversation.origin = agent
+                    conversation.title = agent.name
+                    if agent.llm:
+                        conversation.llm = agent.llm
             conversation.save()
+            if agent:
+                conversation.add_nan_context(agent)
         tab = self.engine.interface.active_tab or {}
         selected = [
             tab.get('records', {}).get(key, {}).get('id')
@@ -2735,34 +3035,48 @@ class ChatRequest(CassiniEndpoint):
             }
         if state.get('nan'):
             metadata['nan_agent'] = int(state['nan'])
-        attachments = []
-        request = current_request()
-        for uploaded in request.files.getlist('attachments')[:5]:
-            data = uploaded.read()
-            if not data:
-                continue
-            mimetype = (
-                uploaded.mimetype
-                or mimetypes.guess_type(uploaded.filename or '')[0]
-                or 'application/octet-stream')
-            attachments.append({
-                    'name': uploaded.filename or 'attachment',
-                    'data': 'data:%s;base64,%s' % (
-                        mimetype,
-                        base64.b64encode(data).decode('ascii')),
-                    })
+        if agent:
+            metadata['nantic_agent'] = {'id': agent.id, 'name': agent.name}
+        artifacts = []
+        if uploads:
+            from trytond.modules.nantic_connection.chat_tools import (
+                Artifact as ArtifactTool)
+            Artifact = Pool().get('nantic.chat.artifact')
+            remaining = ArtifactTool.max_size
+            for uploaded in uploads:
+                data = uploaded.stream.read(remaining + 1)
+                remaining -= len(data)
+                if remaining < 0:
+                    Transaction().rollback()
+                    raise ValueError(_('Attachments are too large.'))
+                name = uploaded.filename.replace('\\', '/').split('/')[-1]
+                artifacts.append(Artifact(
+                        conversation=conversation,
+                        name=name.strip()[:255] or 'attachment',
+                        mimetype=(uploaded.mimetype
+                            or mimetypes.guess_type(name)[0]
+                            or 'application/octet-stream'),
+                        data=data))
+            Artifact.save(artifacts)
         body = {
             'conversation': identifier,
-            'content': self.content or '',
+            'content': self.content if (self.content or '').strip() else
+                '\n'.join(artifact.name for artifact in artifacts),
             'type': 'text',
-            'attachments': attachments,
+            'artifacts': [artifact.id for artifact in artifacts],
             'metadata': metadata,
             }
-        if self.response:
+        if self.response in {'accepted', 'denied'}:
             body['response'] = self.response
         conversation.mark_assistant_messages_as_read()
         conversation.queue_request(body)
         state['conversation'] = identifier
+        if from_search:
+            shell = self.engine.interface.component('shell')
+            shell['panel'] = 'help'
+            self.engine.save()
+            return Pool().get('cassini.shell')(
+                render=False).sidebar_response(shell)
         self.engine.save()
         return Pool().get('cassini.help.panel')().tag()
 
@@ -2773,7 +3087,16 @@ class ChatRefresh(CassiniEndpoint):
     _url = '/help/chat/refresh'
 
     def render(self):
-        return Pool().get('cassini.help.panel')().tag()
+        panel = Pool().get('cassini.help.panel')(render=False)
+        state = self.engine.interface.component('assistant')
+        conversation = panel.conversation(state.get('conversation'))
+        headers = current_request().headers
+        if (not conversation or state.get('section') != 'assistant'
+                or headers.get('X-Cassini-Conversation') != conversation.identifier
+                or headers.get('X-Cassini-Chat-Revision')
+                == panel.chat_revision(conversation)):
+            return Response('', status=204)
+        return html_response(panel.chat(conversation, state, True))
 
 
 class ChatNew(CassiniEndpoint):
@@ -2910,11 +3233,11 @@ class HelpUpdates(CassiniEndpoint):
             state['update'] = self.update or None
             Notification = optional_model('nantic_connection.notification')
             if Notification and self.update:
-                records = Notification.search([
-                        ('id', '=', int(self.update)),
-                        ], limit=1)
-                if records:
-                    Notification.set_has_read(records, None, True)
+                records = help_updates(self.engine.interface.active_tab,
+                    state.get('updates_filter'), update=self.update)
+                if not records:
+                    raise ValueError(_('Unknown notification'))
+                Notification.set_has_read(records, None, True)
         self.engine.save()
         return Pool().get('cassini.help.panel')().tag()
 
@@ -2946,17 +3269,8 @@ class WizardHelp(CassiniEndpoint):
             Notification = optional_model('nantic_connection.notification')
             if not Notification or not self.update:
                 raise ValueError(_('Unknown notification'))
-            view = decode_value(tab.get('view', {}))
-            view_ids = [view['view_id']] if view.get('view_id') else []
-            notifications = Notification.get_notifications(
-                view_ids, [tab.get('wizard_name')], 'all')
-            if str(self.update) not in {
-                    str(notification.get('id'))
-                    for notification in notifications}:
-                raise ValueError(_('Unknown notification'))
-            records = Notification.search([
-                    ('id', '=', int(self.update)),
-                    ], limit=1)
+            records = help_updates(tab, 'all',
+                wizard=tab['wizard_name'], update=self.update)
             if not records:
                 raise ValueError(_('Unknown notification'))
             Notification.set_has_read(records, None, True)
@@ -2975,6 +3289,7 @@ class HelpResource(CassiniEndpoint):
     _url = '/help/resource/<string:resource>'
 
     resource = fields.Char('Resource')
+    conversation = fields.Char('Conversation')
 
     @handle_endpoint_errors
     def render(self):
@@ -3000,6 +3315,9 @@ class HelpResource(CassiniEndpoint):
                     state.get('conversation'))
             if not conversation:
                 raise ValueError(_('Start or select a conversation first'))
+            if (self.conversation
+                    and self.conversation != conversation.identifier):
+                return Response('', status=204)
             domain = [['conversation', '=', conversation.id]]
         ActionWindow = Pool().get('ir.action.act_window')
         action_windows = ActionWindow.search([
@@ -3013,10 +3331,34 @@ class HelpResource(CassiniEndpoint):
         action = action_windows[0].action.get_action_value()
         if domain is not None:
             action['pyson_domain'] = json.dumps(domain)
+        previous = {tab['id'] for tab in self.engine.interface.tabs}
         tab = self.engine.open_action(action)
+        if (self.resource == 'artifacts' and tab['id'] in previous
+                and not has_unsaved_changes(tab)):
+            self.engine.reload_tab(tab['id'])
         return workspace_response(self.engine, {
                     'HX-Push-Url': Pool().get(
                         'cassini.activate.tab').url(tab=tab['id'])})
+
+
+class MenuIcon(CassiniEndpoint):
+    'Cassini Menu Icon'
+    __name__ = 'cassini.menu.icon'
+    _url = '/menu/icon/<int:icon_id>'
+    _method = ['GET']
+
+    icon_id = fields.Integer('Icon')
+
+    def render(self):
+        Icon = Pool().get('ir.ui.icon')
+        if self.icon_id not in {id_ for id_, _name in Icon.list_icons()}:
+            return Response('', status=404)
+        return Response(Icon(self.icon_id).icon, content_type='image/svg+xml',
+            headers={
+                'Cache-Control': 'private, max-age=300',
+                'Content-Security-Policy': "default-src 'none'; sandbox",
+                'X-Content-Type-Options': 'nosniff',
+                })
 
 
 class Menu(CassiniEndpoint):
@@ -3028,64 +3370,83 @@ class Menu(CassiniEndpoint):
         login = self.require_user()
         if login:
             return login
+        return self.menu_tree()
+
+    def menu_tree(self, parent=None, depth=0):
         MenuModel = Pool().get('ir.ui.menu')
-        roots = MenuModel.search(
-            [('parent', '=', None)], order=[('sequence', 'ASC')])
-        new_menu_state = (
-            'menu' not in self.engine.interface.data['components'])
-        state = self.engine.interface.component('menu', {
-                'expanded': [],
-                })
-        expanded = {
-            int(menu_id) for menu_id in state.get('expanded', [])
-            }
+        state = self.engine.interface.component('menu', {'expanded': []})
+        expanded = {int(menu_id) for menu_id in state.get('expanded', [])}
+        # Only read the requested subtree. A previously expanded child
+        # can still be open when its parent is restored after a reload.
+        roots = MenuModel.search([('parent', '=', parent)],
+            order=[('sequence', 'ASC')] if parent is None else None)
+        ids = [root.id for root in roots]
+        by_id = {}
+        while ids:
+            entries = MenuModel.read(ids, [
+                    'childs', 'name', 'icon', 'action_keywords', 'action'])
+            by_id.update((entry['id'], entry) for entry in entries)
+            ids = [child for entry in entries if entry['id'] in expanded
+                for child in entry['childs'] if child not in by_id]
+        icon_ids = {name: id_ for id_, name in
+            Pool().get('ir.ui.icon').list_icons()}
         Favorite = Pool().get('ir.ui.menu.favorite')
         favorite_ids = {
             favorite[0] for favorite in Favorite.get()
             }
-        if new_menu_state:
-            self.engine.save()
-        with nav(
-                id='menu-tree', cls='vs-menu vs-hierarchy',
-                aria_label=_('Tryton menu')) as menu:
-            with ul(cls='vs-menu-list'):
-                for root in roots:
-                    self.menu_item(
-                        root, expanded, favorite_ids, 0)
+        if parent is None:
+            menu = nav(id='menu-tree', cls='vs-menu vs-hierarchy',
+                aria_label=_('Tryton menu'))
+            items = menu.add(ul(cls='vs-menu-list'))
+        else:
+            menu = items = HierarchyWidget.children([])
+            items['id'] = 'menu-children-%s' % parent
+        with items:
+            for root in roots:
+                self.menu_item(by_id[root.id], expanded, favorite_ids,
+                    depth, by_id, icon_ids)
         return menu
 
-    def menu_item(self, menu, expanded_ids, favorite_ids, depth):
+    def menu_item(self, menu, expanded_ids, favorite_ids, depth,
+            by_id, icon_ids):
         OpenMenu = Pool().get('cassini.open.menu')
         ToggleMenuItem = Pool().get('cassini.toggle.menu.item')
         ToggleMenuFavorite = Pool().get(
             'cassini.toggle.menu.favorite')
-        children = list(menu.childs)
-        expanded = menu.id in expanded_ids
+        menu_id = menu['id']
+        label = menu['name']
+        children = menu['childs']
+        expanded = menu_id in expanded_ids
+        children_id = 'menu-children-%s' % menu_id
         with li(
                 cls='vs-menu-item%s' % (
                     ' vs-menu-item-expanded' if expanded else ''),
-                data_menu=menu.id) as item:
+                data_menu=menu_id) as item:
             toggle = None
             if children:
+                toggle_attrs = {
+                    'aria_expanded': str(expanded).lower(),
+                    'aria_controls': children_id,
+                    'hx_post': ToggleMenuItem.url(menu=menu_id),
+                    'hx_target': '#' + children_id,
+                    'hx_swap': 'outerHTML',
+                    'hx_sync': '#menu-tree:queue all',
+                    }
+                title = ('Collapse ' if expanded else 'Expand ') + label
                 toggle = button(
                     type='button',
                     cls='vs-hierarchy-toggle vs-menu-toggle',
-                    title=(
-                        'Collapse ' + menu.name
-                        if expanded else 'Expand ' + menu.name),
-                    aria_label=(
-                        'Collapse ' + menu.name
-                        if expanded else 'Expand ' + menu.name),
-                    aria_expanded=str(expanded).lower(),
-                    hx_post=ToggleMenuItem.url(menu=menu.id),
-                    hx_target='#menu-tree',
-                    hx_swap='outerHTML')
-                toggle.add(icon(
-                        'arrow-down' if expanded else 'arrow-right'))
+                    title=title, aria_label=title, data_menu_label=label,
+                    **toggle_attrs)
+                toggle.add(icon('arrow-right'))
             with div(cls='vs-tree-content') as content:
-                if menu.action_keywords:
+                if menu['action_keywords']:
                     with div(cls='vs-menu-entry'):
-                        action_url = menu_action_url(menu)
+                        action_url = None
+                        action = menu['action'] or ''
+                        if action.startswith('ir.action.url,'):
+                            action_url = Pool().get('ir.action.url')(
+                                int(action.split(',')[1])).url
                         action_tag = (
                             a(
                                 href=action_url,
@@ -3094,20 +3455,20 @@ class Menu(CassiniEndpoint):
                             if action_url else
                             button(
                                 type='button',
-                                hx_post=OpenMenu.url(menu=menu.id),
+                                hx_post=OpenMenu.url(menu=menu_id),
                                 hx_target='#workspace',
-                                hx_swap='outerHTML',
-                                hx_push_url='true'))
+                                hx_swap='outerHTML'))
                         action_tag['class'] = 'vs-menu-action vs-value'
-                        action_tag['title'] = menu.name
+                        action_tag['title'] = label
                         with action_tag:
                             with span(cls='vs-menu-item-label'):
-                                if menu.icon:
+                                if menu['icon']:
                                     icon(
-                                        menu.icon.removeprefix('tryton-'),
-                                        cls='vs-icon vs-menu-item-icon')
-                                span(menu.name)
-                        favorite = menu.id in favorite_ids
+                                        menu['icon'].removeprefix('tryton-'),
+                                        cls='vs-icon vs-menu-item-icon',
+                                        icon_ids=icon_ids)
+                                span(label)
+                        favorite = menu_id in favorite_ids
                         with button(
                                 type='button',
                                 cls='vs-menu-favorite',
@@ -3117,12 +3478,12 @@ class Menu(CassiniEndpoint):
                                     else _('Add to favorites')),
                                 aria_label=(
                                     _('Remove %(menu)s from favorites') % {
-                                        'menu': menu.name}
+                                        'menu': label}
                                     if favorite
                                     else _('Add %(menu)s to favorites') % {
-                                        'menu': menu.name}),
+                                        'menu': label}),
                                 hx_post=ToggleMenuFavorite.url(
-                                    menu=menu.id,
+                                    menu=menu_id,
                                     action='unset' if favorite else 'set'),
                                 hx_target='#menu-tree',
                                 hx_swap='outerHTML'):
@@ -3132,37 +3493,42 @@ class Menu(CassiniEndpoint):
                     with button(
                             type='button',
                             cls='vs-menu-group vs-value',
-                            title=menu.name,
-                            aria_expanded=str(expanded).lower(),
-                            hx_post=ToggleMenuItem.url(menu=menu.id),
-                            hx_target='#menu-tree',
-                            hx_swap='outerHTML'):
+                            title=label,
+                            **toggle_attrs):
                         with span(cls='vs-menu-item-label'):
-                            if menu.icon:
+                            if menu['icon']:
                                 icon(
-                                    menu.icon.removeprefix('tryton-'),
-                                    cls='vs-icon vs-menu-item-icon')
-                            span(menu.name)
+                                    menu['icon'].removeprefix('tryton-'),
+                                    cls='vs-icon vs-menu-item-icon',
+                                    icon_ids=icon_ids)
+                            span(label)
                 else:
                     with span(
                             cls='vs-menu-group vs-value',
-                            title=menu.name):
+                            title=label):
                         with span(cls='vs-menu-item-label'):
-                            if menu.icon:
+                            if menu['icon']:
                                 icon(
-                                    menu.icon.removeprefix('tryton-'),
-                                    cls='vs-icon vs-menu-item-icon')
-                            span(menu.name)
+                                    menu['icon'].removeprefix('tryton-'),
+                                    cls='vs-icon vs-menu-item-icon',
+                                    icon_ids=icon_ids)
+                            span(label)
             item.add(HierarchyWidget.row(
                     content, toggle, depth, expanded,
                     extra_class='vs-menu-row'))
-            if children and expanded:
+            if children:
                 child_list = HierarchyWidget.children([])
+                child_list['id'] = children_id
                 item.add(child_list)
+                if not expanded:
+                    child_list['hidden'] = 'hidden'
+                    return item
                 with child_list:
                     for child in children:
-                        self.menu_item(
-                            child, expanded_ids, favorite_ids, depth + 1)
+                        if child in by_id:
+                            self.menu_item(
+                                by_id[child], expanded_ids, favorite_ids,
+                                depth + 1, by_id, icon_ids)
         return item
 
 
@@ -3182,12 +3548,22 @@ class ToggleMenuItem(CassiniEndpoint):
                 'expanded': [],
                 })
         expanded = state.setdefault('expanded', [])
-        if self.menu in expanded:
-            expanded.remove(self.menu)
-        else:
+        request = current_request()
+        mode = request.headers.get('X-Cassini-Branch') if request else None
+        opening = mode != 'close' if mode else self.menu not in expanded
+        if opening and self.menu not in expanded:
             expanded.append(self.menu)
+        elif not opening and self.menu in expanded:
+            expanded.remove(self.menu)
         self.engine.save()
-        return Pool().get('cassini.menu')().tag()
+        Menu = Pool().get('cassini.menu')
+        if not mode:
+            return Menu().tag()
+        if mode in {'close', 'restore'}:
+            return Response('', status=204)
+        depth = min(100, max(1, request.headers.get(
+                    'X-Cassini-Depth', 1, type=int)))
+        return html_response(Menu(render=False).menu_tree(self.menu, depth))
 
 
 class ToggleMenuFavorite(CassiniEndpoint):
@@ -3466,8 +3842,7 @@ class GlobalSearch(CassiniEndpoint):
                                     type='button',
                                     hx_post=endpoint,
                                     hx_target='#workspace',
-                                    hx_swap='outerHTML',
-                                    hx_push_url='true'))
+                                    hx_swap='outerHTML'))
                             result['class'] = 'vs-search-result'
                             result['data-global-search-result'] = 'true'
                             with result:
@@ -3519,8 +3894,7 @@ class GlobalSearch(CassiniEndpoint):
                                     type='button',
                                     hx_post=OpenMenu.url(menu=menu_id),
                                     hx_target='#workspace',
-                                    hx_swap='outerHTML',
-                                    hx_push_url='true'))
+                                    hx_swap='outerHTML'))
                             favorite['class'] = 'vs-popup-item'
                             favorite['role'] = 'menuitem'
                             with favorite:
@@ -3547,7 +3921,7 @@ class GlobalSearch(CassiniEndpoint):
                     hx_preserve='true',
                     data_global_search_input='true',
                     data_global_search_assistant=(
-                        'true'
+                        Pool().get('cassini.chat.request').url()
                         if optional_model('nantic.chat.conversation')
                         else None),
                     hx_include='this')
@@ -3725,9 +4099,19 @@ class ShareTab(CassiniEndpoint):
         if not self.session.system_user:
             ShareLogin = Pool().get('cassini.share.login')
             return redirect(ShareLogin.url(payload=self.payload))
-        values = decode_shared_tab(self.payload)
         engine = self.engine
-        engine.open_shared_window(values)
+        dashboard = DASHBOARD_SHARE.fullmatch(self.payload)
+        if dashboard:
+            if not optional_model('babi.dashboard'):
+                raise ValueError(_('Unknown dashboard'))
+            from trytond.transaction import check_access
+            with check_access():
+                engine.open_action({
+                        'type': 'babi.action.dashboard',
+                        'dashboard': int(dashboard[1]),
+                        })
+        else:
+            engine.open_shared_window(decode_shared_tab(self.payload))
         if not is_htmx_request():
             return Pool().get('cassini.shell')().tag()
         return workspace_response(engine, {
@@ -3921,13 +4305,19 @@ class ActivateTab(CassiniEndpoint):
         if login:
             return login
         engine = self.engine
+        # A history entry or bookmark can outlive its tab. Never return
+        # an HTMX notice in place of a full page or recreate a closed tab.
+        if not engine.interface.get_tab(self.tab):
+            if is_htmx_request():
+                return workspace_response(engine, {
+                        'HX-Replace-Url': active_workspace_url(engine)})
+            return redirect(active_workspace_url(engine))
         engine.activate_tab(self.tab)
         if not is_htmx_request():
             Shell = Pool().get('cassini.shell')
             return Shell().tag()
         return workspace_response(engine, {
-                'HX-Push-Url': Pool().get(
-                    'cassini.activate.tab').url(tab=self.tab)})
+                'HX-Push-Url': active_workspace_url(engine)})
 
 
 class CloseTab(CassiniEndpoint):
@@ -3947,9 +4337,16 @@ class CloseTab(CassiniEndpoint):
         if has_unsaved_changes(tab):
             return unsaved_changes_response(
                 engine, tab, 'close-tab')
+        active = engine.interface.active_tab
         engine.close_tab(self.tab)
+        if (active and active is engine.interface.active_tab
+                and is_htmx_request()
+                and current_request().headers.get('X-Cassini-Owner')
+                == 'screen-' + active['id']):
+            return Response('', status=204, headers={
+                    'X-Cassini-Closed': self.tab})
         return workspace_response(engine, {
-                'HX-Push-Url': active_workspace_url(engine)})
+                'HX-Replace-Url': active_workspace_url(engine)})
 
 
 class ResolveUnsavedChanges(CassiniEndpoint):
@@ -3983,7 +4380,7 @@ class ResolveUnsavedChanges(CassiniEndpoint):
         headers = {}
         if self.action == 'close-tab':
             engine.close_tab(self.tab)
-            headers['HX-Push-Url'] = active_workspace_url(engine)
+            headers['HX-Replace-Url'] = active_workspace_url(engine)
         elif self.action == 'open-preferences':
             engine.close_tab(self.tab)
             Preferences = Pool().get('cassini.preferences')
@@ -4111,9 +4508,15 @@ class SearchDraft(CassiniEndpoint):
 
     tab = fields.Char('Tab')
     query = fields.Char('Query')
+    applied = fields.Char('Applied Search')
 
     @handle_endpoint_errors
     def render(self):
+        # A debounced draft may arrive after a new search or filter has
+        # already replaced the input that scheduled it.
+        tab = self.engine.interface.get_tab(self.tab)
+        if not tab or (self.applied or '') != (tab.get('search') or ''):
+            return Response('', status=204)
         tab = self.engine.update_search_draft(
             self.tab, self.query or '')
         renderer = ViewRenderer(self.engine.interface)
@@ -4545,11 +4948,16 @@ class SelectRecord(CassiniEndpoint):
         self.engine.select_record(
             self.tab, self.record,
             None if self.row else bool(self.selected),
-            selection=selection, current=self.current)
+            selection=selection, current=self.current, persist=not self.open)
         if self.silent and not self.open:
             return Response('', status=204)
         if self.open:
             tab = self.engine.interface.get_tab(self.tab)
+            if decode_value(tab.get('context', {})).get('open_chat_on_activate'):
+                self.engine.client_action(tab, 'nantic.action.chat')
+                if tab.get('record_chat'):
+                    self.engine.save()
+                    return screen_response(self.engine, tab)
             view = decode_value(tab.get('view', {}))
             root = ElementTree.fromstring(
                 view.get('arch') or '<tree/>')
@@ -4560,6 +4968,7 @@ class SelectRecord(CassiniEndpoint):
                 actions = ActionKeyword.get_keyword(
                     'tree_open', (tab['model'], record_id))
                 if actions:
+                    self.engine.save()
                     self.engine.open_action(actions[0], {
                             'model': tab['model'],
                             'id': record_id,
@@ -4570,31 +4979,65 @@ class SelectRecord(CassiniEndpoint):
                                 self.engine)})
             if 'form' in tab.get('view_types', []):
                 self.engine.switch_view(self.tab, 'form')
+            else:
+                self.engine.save()
         tab = self.engine.interface.get_tab(self.tab)
-        if self.row and not self.open:
-            # The row and its checkbox are updated immediately in the
-            # browser.  Replace the toolbar and totals without replacing the
-            # tree, so editable inputs keep their focus while the record
-            # position is refreshed from the authoritative server state.
-            renderer = ViewRenderer(self.engine.interface)
-            view = decode_value(tab.get('view', {}))
-            root = parse_architecture(view)
-            _all_columns, columns, _multiple_buttons = (
-                renderer.tree_columns(tab, root))
-            fragments = toolbar_state_fragments(
-                self.engine.interface, tab)
-            if any(
-                    node.tag == 'field'
-                    and str(node.attrib.get('sum', '0')).lower()
-                    in {'1', 'true', 'yes'}
-                    for node in columns):
-                total_row = renderer.tree_total_row(
-                    tab, view, columns, out_of_band=True)
-                fragments.append(Fragment(
-                        '', '<template>%s</template>'
-                        % normalize_htmx_markup(total_row.render())))
-            return FragmentResponse.response(fragments, stream=True)
+        if not self.open and (self.row or current_request().headers.get(
+                    'HX-Target') == 'toolbar-heading-state-' + tab['id']):
+            return tree_selection_response(self.engine.interface, tab)
         return screen_response(self.engine, tab)
+
+
+class RecordChat(CassiniEndpoint):
+    'Internal messages for a saved record'
+    __name__ = 'cassini.record.chat'
+    _url = '/tab/<string:tab>/chat/<int:record>/<string:action>'
+
+    tab = fields.Char('Tab')
+    record = fields.Integer('Record')
+    action = fields.Char('Action')
+    content = fields.Text('Content')
+
+    @handle_endpoint_errors
+    def render(self):
+        engine = self.engine
+        tab = engine._tab(self.tab, kind='window')
+        if (tab is not engine.interface.active_tab
+                or tab.get('record_chat') != self.record
+                or current_request().method != 'POST'):
+            return Response('', status=204)
+        if self.action == 'close':
+            tab.pop('record_chat')
+            engine.save()
+            return screen_response(engine, tab)
+        Channel = Pool().get('ir.chat.channel')
+        resource = '%s,%s' % (tab['model'], self.record)
+        if self.action == 'post':
+            if not (self.content or '').strip():
+                return Response('', status=204)
+            Channel.post(resource, self.content.strip(), audience='internal')
+        elif self.action == 'seen' and tab['model'] == 'office.chat':
+            Pool().get('office.chat').mark_read(
+                [self.record], int(self.content))
+            return Response('', status=204)
+        elif self.action != 'read':
+            return Response('', status=400)
+        previous = current_request().headers.get('X-Cassini-Last-Message')
+        if self.action == 'read' and previous:
+            # Checking only new IDs avoids formatting the entire history
+            # (including avatar URLs) every five seconds.
+            if not Channel.get(resource, after=int(previous)):
+                return Response('', status=204)
+        messages = Channel.get(resource)
+        last_id = max((item['id'] for item in messages), default=0)
+        with div(data_last_message=last_id, data_seen_url=(
+                type(self).url(tab=self.tab, record=self.record, action='seen')
+                if tab['model'] == 'office.chat' and last_id else None)) as log:
+            for item in sorted(messages, key=lambda message: message['id']):
+                with article():
+                    strong(item['author'] or '')
+                    p(item['content'])
+        return html_response(log, headers={'X-Cassini-Chat': self.action})
 
 
 class SelectAllRecords(CassiniEndpoint):
@@ -4607,8 +5050,10 @@ class SelectAllRecords(CassiniEndpoint):
 
     @handle_endpoint_errors
     def render(self):
-        self.engine.select_all(self.tab, bool(self.selected))
-        tab = self.engine.interface.get_tab(self.tab)
+        tab = self.engine.select_all(self.tab, bool(self.selected))
+        if current_request().headers.get(
+                'HX-Target') == 'toolbar-heading-state-' + tab['id']:
+            return tree_selection_response(self.engine.interface, tab)
         return screen_response(self.engine, tab)
 
 
@@ -4784,6 +5229,7 @@ class RelationSearch(CassiniEndpoint):
     field = fields.Char('Field')
     query = fields.Char('Query')
     value = fields.Char('Value')
+    operation = fields.Char('Operation')
     column = fields.Char('Column')
     item = fields.Char('Item')
     visible = fields.Boolean('Visible')
@@ -4814,7 +5260,11 @@ class RelationSearch(CassiniEndpoint):
                 raise ValueError(_('Choose a related record'))
             selected_ids.append(int(value))
 
-        if selected_ids:
+        choosing = self.operation in {'remove', 'delete'}
+        if choosing and (readonly or not relation_access['read']
+                or field._type not in {'one2many', 'many2many'}):
+            raise ValueError(_('Removing related records is not allowed'))
+        if selected_ids and not choosing:
             if readonly or not relation_access['read']:
                 raise ValueError(_('This relation field is read-only'))
             if field._type in {'many2one', 'one2one'}:
@@ -4872,6 +5322,10 @@ class RelationSearch(CassiniEndpoint):
                                 id='relation-modal',
                                 cls='vs-nested-modal-host')),
                         ], all_out_of_band=True)
+            if endpoint == 'context':
+                tab = self.engine.update_context_field(
+                    self.tab, self.field, relation_value)
+                return screen_and_close_modal_response(self.engine, tab)
             if endpoint == 'wizard':
                 (
                     tab, stored, _updated_view, _updated_renderer,
@@ -4925,26 +5379,39 @@ class RelationSearch(CassiniEndpoint):
             return screen_and_close_modal_response(self.engine, tab)
 
         query = (self.query or '').strip()
-        domain = renderer.relation_domain(definition)
-        if query:
-            record_ids = [
-                value['id']
-                for value in Relation.autocomplete(
-                    query, domain, 100)
-                if value.get('id')]
-            records = Relation.browse(record_ids)
-        else:
-            records = Relation.search(domain, limit=100)
+        existing = set()
         if field._type in {'one2many', 'many2many'}:
             values = decode_value(stored.get('values', {}))
             existing = {
                 item.get('id') if isinstance(item, dict) else int(item)
                 for item in (values.get(self.field) or [])
-                    if (isinstance(item, dict) and item.get('id'))
-                    or str(item).lstrip('-').isdigit()
-                    }
-            records = [
-                record for record in records if record.id not in existing]
+                if (isinstance(item, dict) and item.get('id'))
+                or str(item).lstrip('-').isdigit()}
+        if choosing:
+            domain = [('id', 'in', sorted(existing))]
+        else:
+            domain = renderer.relation_domain(definition)
+            if existing:
+                domain = [domain, ('id', 'not in', sorted(existing))]
+        if query:
+            record_ids = [
+                value['id']
+                for value in Relation.autocomplete(query, domain, 100)
+                if value.get('id')]
+            records = Relation.browse(record_ids)
+        else:
+            records = Relation.search(domain, limit=100)
+        selected = []
+        if choosing:
+            selection = set(stored.get('x2many', {}).get(
+                self.field, {}).get('selected', []))
+            if not query and len(records) == 100:
+                missing = existing.intersection(map(int, selection))
+                missing.difference_update(r.id for r in records)
+                if missing:
+                    records = list(records) + list(Relation.search([
+                                ('id', 'in', sorted(missing))]))
+            selected = [str(r.id) for r in records if str(r.id) in selection]
         context = {}
         screen_width = tab.get('screen_width')
         if screen_width:
@@ -4986,7 +5453,7 @@ class RelationSearch(CassiniEndpoint):
                 'column_visibility': {},
                 })
         if self.column:
-            if self.column not in Relation._fields:
+            if self.column.split(':', 1)[0] not in Relation._fields:
                 raise ValueError(_('Unknown relation column'))
             search_state.setdefault(
                 'column_visibility', {})[self.column] = bool(self.visible)
@@ -5005,7 +5472,7 @@ class RelationSearch(CassiniEndpoint):
         RelationSearch = Pool().get(
             'cassini.relation.search')
         create_allowed = (
-            endpoint != 'preferences'
+            not choosing and endpoint != 'preferences'
             and not readonly
             and relation_access['create']
             and str(attributes.get(
@@ -5021,24 +5488,34 @@ class RelationSearch(CassiniEndpoint):
             if endpoint == 'wizard'
             else '#screen-' + tab['id'])
         multiple = field._type in {'one2many', 'many2many'}
+        search_args = dict(tab=self.tab, record=self.record, field=self.field)
+        confirm = _('OK')
+        title = _('Search %(model)s')
+        if choosing:
+            title = (_('%(model)s to delete') if self.operation == 'delete'
+                else _('%(model)s to remove'))
+            search_args['operation'] = self.operation
+            selection_target = '#' + dom_id(
+                'field', self.tab, self.record, self.field)
+            submit_url = Pool().get('cassini.x2many.action').url(
+                tab=self.tab, record=self.record, field=self.field,
+                action=self.operation, mode='confirm')
+            confirm = _('Delete') if self.operation == 'delete' else _('Remove')
+        else:
+            submit_url = RelationSearch.url(**search_args)
         with div(cls='vs-modal-backdrop') as backdrop:
             with section(
                     role='dialog', aria_modal='true',
                     aria_labelledby='relation-search-title',
                     cls='vs-modal vs-relation-search-dialog'):
                 h2(
-                    _('Search %(model)s') % {
-                        'model': (
-                            definition.get('string')
-                            or definition['relation'])},
+                    title % {'model': definition.get('string')
+                        or definition['relation']},
                     id='relation-search-title')
                 with div(cls='vs-search-toolbar'):
                     with form(
                             cls='vs-search-form vs-relation-search-form',
-                            hx_get=RelationSearch.url(
-                                tab=self.tab,
-                                record=self.record,
-                                field=self.field),
+                            hx_get=RelationSearch.url(**search_args),
                             hx_target=modal_target,
                             hx_swap='innerHTML'):
                         input_(
@@ -5053,10 +5530,8 @@ class RelationSearch(CassiniEndpoint):
                             icon('search')
                 with form(
                         cls='vs-relation-selection-form',
-                        hx_post=RelationSearch.url(
-                            tab=self.tab,
-                            record=self.record,
-                            field=self.field),
+                        data_relation_operation=self.operation,
+                        hx_post=submit_url,
                         hx_target=selection_target,
                         hx_swap='outerHTML') as selection_form:
                     tree_tab = {
@@ -5065,7 +5540,7 @@ class RelationSearch(CassiniEndpoint):
                         'records': tree_records,
                         'record_order': [str(record.id) for record in records],
                         'current_record': None,
-                        'selected': [],
+                        'selected': selected,
                         'expanded': search_state.setdefault('expanded', []),
                         'column_visibility': search_state.setdefault(
                             'column_visibility', {}),
@@ -5077,10 +5552,7 @@ class RelationSearch(CassiniEndpoint):
                             'multiple': multiple,
                             'target': modal_target,
                             'url': RelationSearch.url(
-                                tab=self.tab,
-                                record=self.record,
-                                field=self.field,
-                                query=query),
+                                query=query, **search_args),
                             },
                         }
                     selection_form.add(
@@ -5105,9 +5577,9 @@ class RelationSearch(CassiniEndpoint):
                                 hx_target='#workspace',
                                 hx_swap='outerHTML')
                         button(
-                            _('OK'), type='submit',
+                            confirm, type='submit',
                             cls='vs-button vs-button-primary',
-                            disabled=True,
+                            disabled=not selected or None,
                             data_relation_search_confirm='true')
         return backdrop
 
@@ -5131,7 +5603,8 @@ class OpenRelationNew(CassiniEndpoint):
             parent, stored, view, renderer, Parent, field, endpoint,
             ) = relation_source(
                 self.engine, self.tab, self.record, self.field)
-        if endpoint not in {'record', 'wizard'}:
+        if (endpoint not in {'record', 'wizard', 'context'}
+                or endpoint == 'context' and field._type == 'one2many'):
             raise ValueError(
                 _('Create the related record from its own window'))
         definition = view['fields'][self.field]
@@ -5280,6 +5753,7 @@ class X2ManyAction(CassiniEndpoint):
     tab = fields.Char('Tab')
     record = fields.Char('Record')
     field = fields.Char('Field')
+    visible = fields.Boolean('Visible')
     action = fields.Char('Action')
     item = fields.Char('Item')
     target = fields.Char('Target')
@@ -5373,20 +5847,20 @@ class X2ManyAction(CassiniEndpoint):
 
         changed = {self.field}
         update_value = False
+        if self.selection is not None and self.action in {
+                'select', 'delete', 'remove'}:
+            try:
+                selected = json.loads(self.selection)
+            except (TypeError, ValueError):
+                raise ValueError(_('Unknown related record'))
+            if (not isinstance(selected, list)
+                    or any(str(key) not in keys for key in selected)):
+                raise ValueError(_('Unknown related record'))
+            selected = list(dict.fromkeys(str(key) for key in selected))
         if self.action == 'select':
             if self.item not in keys:
                 raise ValueError(_('Unknown related record'))
             if self.selection is not None:
-                try:
-                    selected = json.loads(self.selection)
-                except (TypeError, ValueError):
-                    raise ValueError(_('Unknown related record'))
-                if (
-                        not isinstance(selected, list)
-                        or any(str(key) not in keys for key in selected)):
-                    raise ValueError(_('Unknown related record'))
-                selected = list(dict.fromkeys(
-                        str(key) for key in selected))
                 current = (
                     self.current if self.current in keys else
                     selected[0] if selected else None)
@@ -5403,10 +5877,10 @@ class X2ManyAction(CassiniEndpoint):
             state['selected'] = selected
         elif self.action == 'column':
             Relation = Pool().get(definition['relation'])
-            if self.item not in Relation._fields:
+            if self.item.split(':', 1)[0] not in Relation._fields:
                 raise ValueError(_('Unknown relation column'))
             visibility = state.setdefault('column_visibility', {})
-            visibility[self.item] = not visibility.get(self.item, False)
+            visibility[self.item] = bool(self.visible)
         elif self.action == 'toggle':
             if self.item not in keys:
                 raise ValueError(_('Unknown related record'))
@@ -5427,16 +5901,35 @@ class X2ManyAction(CassiniEndpoint):
                 state['view'] = modes[
                     (modes.index(current_view) + 1) % len(modes)]
         elif self.action in {'delete', 'remove'}:
-            selected_keys = set(selected)
+            linked = {key for key, _value in active if key.isdigit()}
+            selected_keys = set(selected).intersection(k for k, _ in active)
+            if self.mode == 'confirm':
+                selected_keys = set(current_request().form.getlist('value'))
+                if not selected_keys or not selected_keys <= linked:
+                    raise ValueError(_('Unknown related record'))
+            else:
+                many = field._type == 'many2many'
+                if (relation_access['read'] and linked
+                        and (many or len(linked) == len(active))
+                        and (not selected_keys
+                            or len(selected_keys) >= (20 if many else 2))):
+                    state['selected'] = selected
+                    self.engine.save()
+                    search = Pool().get('cassini.relation.search')(
+                        render=False, tab=self.tab, record=self.record,
+                        field=self.field, operation=self.action)
+                    dialog = search.render()
+                    if isinstance(dialog, Response):
+                        return dialog
+                    return html_response(dialog, {
+                            'HX-Retarget': ('#relation-modal'
+                                if endpoint == 'preferences' else '#modal'),
+                            'HX-Reswap': 'innerHTML',
+                            })
             matches = [
                 (index, key, value)
                 for index, (key, value) in enumerate(active)
                 if key in selected_keys]
-            if not matches:
-                matches = [
-                    (index, key, value)
-                    for index, (key, value) in enumerate(active)
-                    if key == current]
             if matches:
                 first_index = matches[0][0]
                 for index, _key, _value in reversed(matches):
@@ -5445,6 +5938,12 @@ class X2ManyAction(CassiniEndpoint):
                     if isinstance(value, dict) and not value.get('id'):
                         continue
                     deleted.append(value)
+                    if field._type == 'one2many':
+                        detached = state.setdefault('detached', [])
+                        if self.action == 'remove' and _key not in detached:
+                            detached.append(_key)
+                        elif self.action == 'delete' and _key in detached:
+                            detached.remove(_key)
                 remaining_keys = [
                     WidgetRenderer.x2many_item_key(value, index)
                     for index, value in enumerate(relation_values)]
@@ -5583,6 +6082,11 @@ class X2ManyAction(CassiniEndpoint):
                 ) = update_relation_source(
                     self.engine, self.tab, self.record,
                     self.field, view, endpoint, relation_values)
+            if endpoint == 'context':
+                screen = self.engine.interface.get_tab(self.tab)
+                if self.mode == 'confirm':
+                    return screen_and_close_modal_response(self.engine, screen)
+                return screen_response(self.engine, screen, all_out_of_band=True)
             if endpoint == 'record':
                 stored_values = decode_value(stored.get('values', {}))
                 stored_values[self.field] = relation_values
@@ -5629,6 +6133,11 @@ class X2ManyAction(CassiniEndpoint):
         finally:
             if focus_state is not None:
                 focus_state.pop('_focus_record', None)
+        if self.mode == 'confirm' and self.action in {'delete', 'remove'}:
+            modal = 'relation-modal' if endpoint == 'preferences' else 'modal'
+            fragments.append(Fragment(modal, div(id=modal, cls=(
+                            'vs-nested-modal-host' if endpoint == 'preferences'
+                            else 'vs-modal-host'))))
         if endpoint == 'record':
             fragments.extend(toolbar_state_fragments(
                     self.engine.interface, tab))
@@ -5757,7 +6266,8 @@ class UpdateX2ManyField(CassiniEndpoint):
                 and (uploaded or clearing_binary)):
             setattr(
                 relation_instance, filename_field,
-                uploaded.filename if uploaded else None)
+                binary_filename(relation_definition, uploaded.filename)
+                if uploaded else None)
         relation_instance.on_change({self.child})
         dependent = self.engine._dependent_fields(
             relation_view, {self.child})
@@ -5769,7 +6279,8 @@ class UpdateX2ManyField(CassiniEndpoint):
             relation_instance, self.child)
         if filename_field in Relation._fields and (uploaded or clearing_binary):
             child_changes[filename_field] = (
-                uploaded.filename if uploaded else None)
+                binary_filename(relation_definition, uploaded.filename)
+                if uploaded else None)
 
         for index, relation_value in enumerate(relation_values):
             if WidgetRenderer.x2many_item_key(
@@ -5798,6 +6309,9 @@ class UpdateX2ManyField(CassiniEndpoint):
             ) = update_relation_source(
                 self.engine, self.tab, self.record,
                 self.field, view, endpoint, relation_values)
+        if endpoint == 'context':
+            return screen_response(self.engine,
+                self.engine.interface.get_tab(self.tab), all_out_of_band=True)
         if endpoint == 'record':
             stored_values = decode_value(stored.get('values', {}))
             stored_values[self.field] = relation_values
@@ -5839,11 +6353,12 @@ class UpdateX2ManyField(CassiniEndpoint):
             updated_renderer = WidgetRenderer(
                 relation_tab, updated_row, relation_view,
                 editable=True, endpoint='x2many')
-            field_names, state_fields = form_state_fields(relation_view)
+            field_names, state_fields = form_state_fields(
+                relation_view, parse_architecture(relation_view))
             changed_state_fields = set()
             for name in state_fields:
                 definition = relation_view['fields'][name]
-                attributes = field_attributes(relation_view, name)
+                attributes = field_names[name]
                 if child_renderer.states(
                         definition, attributes) != updated_renderer.states(
                             definition, attributes):
@@ -5899,7 +6414,18 @@ class UpdateField(CassiniEndpoint):
         request = current_request()
         uploaded = request.files.get('value') if request else None
         tab = self.engine.interface.get_tab(self.tab)
+        if self.record == 'context':
+            definition = tab['context_form']['view']['fields'][self.field]
+            value = (request.form.getlist('value')
+                if definition.get('type') in {
+                    'many2many', 'one2many', 'multiselection'}
+                else self.value)
+            tab = self.engine.update_context_field(self.tab, self.field, value)
+            return html_response(ViewRenderer(self.engine.interface).screen(tab))
         view = decode_value(tab['view'])
+        was_dirty = tab.get('dirty')
+        previous_current = tab.get('current_record')
+        record_dirty = bool(tab['records'][self.record].get('dirty'))
         previous_record = dict(tab['records'][self.record])
         previous_record['values'] = decode_value(
             previous_record.get('values', {}))
@@ -5915,7 +6441,7 @@ class UpdateField(CassiniEndpoint):
         if uploaded:
             stored, changed = self.engine.update_binary(
                 self.tab, self.record, self.field, uploaded.read(),
-                filename_field, uploaded.filename)
+                filename_field, binary_filename(definition, uploaded.filename))
         elif definition.get('type') == 'binary' and self.value == '':
             stored, changed = self.engine.update_binary(
                 self.tab, self.record, self.field, None, filename_field)
@@ -5930,15 +6456,14 @@ class UpdateField(CassiniEndpoint):
                 self.tab, self.record, self.field, raw_value,
                 attributes)
         tab = self.engine.interface.get_tab(self.tab)
-        view_definition = self.engine.interface.get_tab(self.tab)['view']
-        view_definition = decode_value(view_definition)
+        view_definition = view
         renderer = WidgetRenderer(tab, stored, view_definition)
         root = parse_architecture(view_definition)
-        field_names, state_fields = form_state_fields(view_definition)
+        field_names, state_fields = form_state_fields(view_definition, root)
         changed_state_fields = set()
         for name in state_fields:
             definition = view_definition['fields'][name]
-            attributes = field_attributes(view_definition, name)
+            attributes = field_names[name]
             if previous_renderer.states(
                     definition, attributes) != renderer.states(
                         definition, attributes):
@@ -6007,11 +6532,20 @@ class UpdateField(CassiniEndpoint):
                         cls='vs-notice vs-notice-' + level,
                         role='status')
             fragments.append(Fragment('notifications', host))
-        fragments.extend(toolbar_state_fragments(
-                self.engine.interface, tab))
-        fragments.append(Fragment(
-                'workspace-tabs',
-                WorkspaceRenderer(self.engine.interface).tabs()))
+        if (was_dirty != tab.get('dirty')
+                or previous_current != tab.get('current_record')
+                or record_dirty != bool(stored.get('dirty'))
+                or any(previous_renderer.states({}, node.attrib)
+                    != renderer.states({}, node.attrib)
+                    for node in root.iter('button') if node.get('states'))):
+            fragments.extend(toolbar_state_fragments(
+                    self.engine.interface, tab))
+        if not fragments:
+            return Response('', status=204)
+        if was_dirty != tab.get('dirty'):
+            fragments.append(Fragment(
+                    'workspace-tabs',
+                    WorkspaceRenderer(self.engine.interface).tabs()))
         return FragmentResponse.response(
             fragments,
             stream=len(fragments) > 2,
@@ -6196,9 +6730,19 @@ class ReloadTab(CassiniEndpoint):
 
     @handle_endpoint_errors
     def render(self):
-        self.engine.reload_tab(self.tab)
-        tab = self.engine.interface.get_tab(self.tab)
-        return screen_response(self.engine, tab)
+        engine = self.engine
+        if current_request().headers.get('X-Cassini-Refresh') == 'idle':
+            tab = engine.interface.active_tab
+            deferred = current_request().headers.get(
+                'X-Cassini-Deferred') == 'true'
+            if (not tab or tab['id'] != self.tab
+                    or not engine.refresh_visible(tab, deferred=deferred)):
+                return Response('', status=204)
+            screen = ViewRenderer(engine.interface).screen(tab)
+            screen['data-initial-focus'] = 'false'
+            return html_response(screen)
+        tab = engine.reload_tab(self.tab)
+        return screen_response(engine, tab)
 
 
 class RunButton(CassiniEndpoint):
@@ -7084,7 +7628,10 @@ class DownloadX2ManyBinary(CassiniEndpoint):
         if not filename and filename_field and row.get('id'):
             filename = getattr(Relation(row['id']), filename_field, None)
         return self.engine.binary_download_response(
-            content, filename or self.child, inline=self.inline)
+            content, binary_filename(
+                relation_definition, filename,
+                row['values'].get('rec_name') or self.child),
+            inline=self.inline)
 
 
 class StateComponent(CassiniEndpoint):
