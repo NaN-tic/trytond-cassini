@@ -1,11 +1,14 @@
 import base64
 import copy
+import hashlib
 import json
 import re
 import uuid
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
+from pathlib import Path
+from types import MappingProxyType
 
 from dominate.tags import div
 from trytond.cache import Cache
@@ -15,6 +18,15 @@ from trytond.modules.voyager.voyager import Component
 from trytond.transaction import Transaction
 from werkzeug.wrappers import Response
 
+# Use a content digest shared by all workers of the same deployment.
+_MODULE = Path(__file__).parent
+CLIENT_VERSION = hashlib.sha256(b''.join(
+        path.read_bytes() for path in [
+            *sorted(_MODULE.glob('*.py')),
+            *sorted((_MODULE / 'locale').glob('*.po')),
+            *sorted((_MODULE / 'static').glob('*.css')),
+            *sorted((_MODULE / 'static').glob('*.js')),
+            ])).hexdigest()[:16]
 STATE_VERSION = 1
 WORKSPACE_SESSION_UNIQUE = (
     'cassini.msg_a_cassini_session_can_only_have_one_workspace_4bb90d57')
@@ -32,6 +44,8 @@ def normalize_htmx_markup(markup):
 
 def encode_value(value):
     """Return a JSON-safe representation which preserves Tryton value types."""
+    if value is None or type(value) in (str, int, float, bool):
+        return value
     if isinstance(value, datetime):
         return {'__type__': 'datetime', 'value': value.isoformat()}
     if isinstance(value, date):
@@ -75,14 +89,14 @@ def encode_value(value):
 
 def decode_value(value):
     """Restore a value produced by :func:`encode_value`."""
-    if isinstance(value, list):
-        return [decode_value(item) for item in value]
+    if value is None or type(value) in (str, int, float, bool):
+        return value
     # fields.Dict freezes sequences as tuples when values leave its cache.
     # InterfaceState is intentionally mutable, so normalise those tuples at
     # the storage boundary. Explicit tuple values use the tagged form below.
-    if isinstance(value, tuple):
+    if isinstance(value, (tuple, list)):
         return [decode_value(item) for item in value]
-    if not isinstance(value, dict):
+    if not isinstance(value, (dict, MappingProxyType)):
         return value
     type_ = value.get('__type__')
     if type_ == 'datetime':
@@ -130,11 +144,17 @@ class InterfaceState:
     """
 
     def __init__(self, data=None):
-        self.data = copy.deepcopy(data or empty_state())
+        self.data = data if data is not None else empty_state()
         self.data.setdefault('version', STATE_VERSION)
         self.data.setdefault('tabs', [])
         self.data.setdefault('components', {})
         self.data.setdefault('active_tab', None)
+        for tab in self.tabs:
+            if tab.get('kind') == 'window':
+                for record in tab.get('records', {}).values():
+                    if ('baseline' in record and record['baseline'] is None
+                            and isinstance(record.get('values'), dict)):
+                        record['baseline'] = record['values'].copy()
 
     @property
     def tabs(self):
@@ -255,7 +275,17 @@ class Workspace(ModelSQL, ModelView):
         return InterfaceState(decode_value(self.state))
 
     def store(self, interface):
-        self.state = encode_value(interface.data)
+        # A clean row's baseline is identical to its values. Store it
+        # once without dropping any of the rows loaded by a lazy tree.
+        data = encode_value(interface.data)
+        for tab in data['tabs']:
+            if tab.get('kind') == 'window':
+                for record in tab.get('records', {}).values():
+                    if (not record.get('dirty') and not record.get('new')
+                            and 'values' in record
+                            and record.get('baseline') == record['values']):
+                        record['baseline'] = None
+        self.state = data
         self.revision += 1
         self.save()
 
@@ -328,7 +358,7 @@ class Fragment:
             if out_of_band:
                 content['hx-swap-oob'] = '%s:#%s' % (
                     self.swap, self.target)
-            return normalize_htmx_markup(content.render())
+            return normalize_htmx_markup(content.render(pretty=False))
         return str(content)
 
 

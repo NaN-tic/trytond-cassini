@@ -101,14 +101,16 @@ class TestWebClient(WebTestCase):
         expect(page.get_by_text('Unsaved changes')).not_to_be_visible()
 
         global_search = page.get_by_label('Global search')
-        global_search_width = global_search.bounding_box()['width']
+        global_search_width = global_search.evaluate(
+            'input => input.getBoundingClientRect().width')
         global_search.focus()
         page.wait_for_function(
             '''width => document.querySelector(
                 '[data-global-search-input]').getBoundingClientRect().width
-                > width''', arg=global_search_width)
+                > width + 10''', arg=global_search_width)
+        expect(global_search).to_be_focused()
         self.assertGreater(
-            global_search.bounding_box()['width'], global_search_width)
+            global_search.bounding_box()['width'], global_search_width + 5)
         page.get_by_role('button', name='User menu').click()
         expect(page.locator('.vs-notification-badge')).to_have_text('1')
         expect(page.get_by_text(

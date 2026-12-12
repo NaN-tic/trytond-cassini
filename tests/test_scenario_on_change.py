@@ -61,18 +61,38 @@ class TestOnChange(WebTestCase):
         page.get_by_role('button', name='New', exact=True).click()
 
         expect(page.locator(
-                '[data-field="number_increment"] input')).to_have_value('1')
+                '[data-field="number_increment"] [data-numeric-display]')
+            ).to_have_value('1')
         expect(page.locator(
-                '[data-field="padding"] input')).to_have_value('0')
+                '[data-field="padding"] [data-numeric-display]')
+            ).to_have_value('0')
         prefix = page.locator('[data-field="prefix"] input')
         with page.expect_response(
-                lambda response: '/field/prefix' in response.url):
+                lambda response: '/field/prefix' in response.url) as change:
             prefix.press_sequentially('INV-')
+        markup = change.value.text()
+        self.assertIn('data-field="preview"', markup)
+        self.assertNotIn('id="workspace-tabs"', markup)
+        self.assertNotIn('class="vs-screen"', markup)
         expect(page.locator(
                 '[data-field="preview"] input')).to_have_value('INV-1')
 
+        prefix.focus()
+        prefix.evaluate("field => field.setSelectionRange(1, 3, 'backward')")
         page.reload(wait_until='domcontentloaded')
+        expect(prefix).to_be_focused()
+        self.assertEqual(prefix.evaluate(
+                'field => [field.selectionStart, field.selectionEnd, '
+                'field.selectionDirection]'), [1, 3, 'backward'])
         expect(page.locator(
                 '[data-field="prefix"] input')).to_have_value('INV-')
         expect(page.locator(
                 '[data-field="preview"] input')).to_have_value('INV-1')
+
+        increment = page.locator(
+            '[data-field="number_increment"] [data-numeric-editor]')
+        page.locator(
+            '[data-field="number_increment"] [data-numeric-display]').click()
+        expect(increment).to_be_focused()
+        page.reload()
+        expect(increment).to_be_focused()

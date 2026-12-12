@@ -107,12 +107,20 @@ class TestTreeLazyLoading(WebTestCase):
         tree = page.locator('.vs-active-panel .vs-table-wrap')
         expect(tree.locator(
                 'tbody > .vs-tree-loader:last-child')).to_have_count(1)
+        main = page.locator('.vs-main')
+        panel = page.locator('.vs-active-panel')
+        self.assertEqual(panel.bounding_box()['x'], main.bounding_box()['x'])
+        self.assertEqual(panel.evaluate('panel => panel.offsetWidth'),
+            main.evaluate('main => main.clientWidth'))
+        self.assertAlmostEqual(tree.bounding_box()['x'],
+            panel.bounding_box()['x'] + 1, delta=0.5)
+        self.assertEqual(tree.evaluate('wrap => wrap.clientWidth'),
+            panel.evaluate('panel => panel.clientWidth'))
         domains = page.get_by_role('navigation', name='Domains')
         expect(domains).to_be_visible()
         header = page.locator('.vs-active-panel .vs-table th').first
         total = tree.locator('.vs-tree-total')
         total_row = tree.locator('.vs-tree-total-row')
-        main = page.locator('.vs-main')
         expect(total.locator('.vs-tree-total-selected')).to_have_text('0')
         expect(total.locator('.vs-tree-total-page')).to_have_text('-')
         expect(total_row).not_to_contain_text('Total')
@@ -150,6 +158,30 @@ class TestTreeLazyLoading(WebTestCase):
                 - main_box['y'] - main_box['height']),
             2)
 
+        # Dragging text within a cell still works. Shift must suppress the
+        # native range on mouse down, before the row click is dispatched.
+        main.evaluate('element => { element.scrollTop = 0; }')
+        first_name = page.get_by_text('Lazy record 000', exact=True)
+        x, y = first_name.evaluate('''element => {
+            const range = document.createRange();
+            range.selectNodeContents(element);
+            const rect = range.getBoundingClientRect();
+            return [rect.left + 1, rect.top + rect.height / 2];
+        }''')
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x + 40, y, steps=5)
+        page.mouse.up()
+        self.assertIn('azy', page.evaluate('window.getSelection().toString()'))
+        page.get_by_text('Lazy record 002', exact=True).hover()
+        page.keyboard.down('Shift')
+        page.mouse.down()
+        self.assertTrue(page.evaluate('window.getSelection().isCollapsed'))
+        page.mouse.up()
+        page.keyboard.up('Shift')
+        expect(tree.locator('.vs-row-selected')).to_have_count(3)
+        self.assertTrue(page.evaluate('window.getSelection().isCollapsed'))
+
         with page.expect_response(
                 lambda response: '/select?' in response.url):
             page.get_by_text('Lazy record 000', exact=True).click()
@@ -157,6 +189,38 @@ class TestTreeLazyLoading(WebTestCase):
         expect(total.locator(
                 '.vs-tree-total-selected')).to_have_text('10.25')
         expect(total.locator('.vs-tree-total-page')).to_have_text('-')
+
+        # Selection only replaces the toolbar and footer, even on a
+        # partially loaded tree. The user can keep scrolling the same table.
+        original = tree.element_handle()
+        select_all = tree.get_by_role('checkbox', name='Select all records')
+        second = rows.nth(1).get_by_role('checkbox', name='Select record')
+        with page.expect_response(
+                lambda response: response.url.endswith('/select')) as selected:
+            second.check()
+        self.assertNotIn('vs-table-wrap', selected.value.text())
+        expect(record_position).to_contain_text('#2')
+        page.locator('.vs-window-title').click()
+        page.get_by_role('menuitem', name='Delete', exact=True).click()
+        confirmation = page.get_by_role('alertdialog', name='Confirm action')
+        expect(confirmation).to_contain_text('Delete the 2 selected records?')
+        confirmation.get_by_role('button', name='Cancel', exact=True).click()
+        expect(confirmation).to_have_count(0)
+        expect(total.locator('.vs-tree-total-selected')).to_have_text('20.50')
+        self.assertTrue(select_all.evaluate('input => input.indeterminate'))
+        with page.expect_response(
+                lambda response: response.url.endswith('/records/select')) as all_rows:
+            select_all.check()
+        self.assertNotIn('vs-table-wrap', all_rows.value.text())
+        expect(tree.locator('.vs-row-selected')).to_have_count(100)
+        expect(record_position).to_contain_text('#100')
+        select_all.uncheck()
+        expect(record_position).to_have_text('_/220')
+        expect(tree.locator('.vs-row-selected')).to_have_count(0)
+        expect(total.locator('.vs-tree-total-selected')).to_have_text('0')
+        select_all.check()
+        expect(record_position).to_contain_text('#100')
+        self.assertTrue(original.evaluate('element => element.isConnected'))
 
         with page.expect_response(
                 lambda response: '/tree/records' in response.url) \
@@ -174,6 +238,11 @@ class TestTreeLazyLoading(WebTestCase):
         self.assertIn('Lazy record 100', response_markup)
         self.assertIn('Lazy record 199', response_markup)
         expect(rows).to_have_count(200)
+        expect(select_all).not_to_be_checked()
+        self.assertTrue(select_all.evaluate('input => input.indeterminate'))
+        expect(tree.locator('.vs-row-selected')).to_have_count(100)
+        page.get_by_text('Lazy record 000', exact=True).click()
+        expect(record_position).to_have_text('1/220')
         expect(total.locator(
                 '.vs-tree-total-selected')).to_have_text('10.25')
         expect(total.locator('.vs-tree-total-page')).to_have_text('-')
@@ -200,3 +269,70 @@ class TestTreeLazyLoading(WebTestCase):
         expect(total.locator(
                 '.vs-tree-total-page')).to_have_text('2,255.00')
         expect(page.locator('.vs-tree-loader')).to_have_count(0)
+
+        page.reload(wait_until='domcontentloaded')
+        expect(rows).to_have_count(220)
+        expect(record_position).to_have_text('101/220')
+        expect(rows.nth(100).get_by_role('checkbox')).to_be_checked()
+        expect(total.locator(
+                '.vs-tree-total-page')).to_have_text('2,255.00')
+
+        last = tree.locator('thead th:last-child')
+        handle = last.locator('[data-column-resizer]')
+        handle.hover()
+        expect(handle).to_have_css('opacity', '1')
+        initial_width = last.bounding_box()['width']
+        box = handle.bounding_box()
+        page.mouse.down()
+        page.mouse.move(box['x'] + box['width'] / 2 - 64,
+            box['y'] + box['height'] / 2, steps=4)
+        with page.expect_response(
+                lambda r: r.url.endswith('/tree/columns/width')):
+            page.mouse.up()
+        self.assertAlmostEqual(last.bounding_box()['width'],
+            initial_width - 64, delta=2)
+        page.reload()
+        self.assertAlmostEqual(last.bounding_box()['width'],
+            initial_width - 64, delta=2)
+        with page.expect_response(
+                lambda r: r.url.endswith('/tree/columns/width')):
+            handle.press('ArrowRight')
+        self.assertAlmostEqual(last.bounding_box()['width'],
+            initial_width - 48, delta=2)
+
+        # A saved column width can exceed the viewport when the sidebar
+        # is opened or the browser is resized.
+        with page.expect_response(
+                lambda r: r.url.endswith('/tree/columns/width')):
+            tree.locator('[data-column-resizer]').first.press('ArrowRight')
+        page.reload()
+        page.set_viewport_size({'width': 960, 'height': 720})
+        expect(tree).to_have_css('overflow-x', 'auto')
+        self.assertAlmostEqual(tree.bounding_box()['x'],
+            panel.bounding_box()['x'] + 1, delta=0.5)
+        self.assertEqual(tree.evaluate('wrap => wrap.offsetWidth'),
+            panel.evaluate('panel => panel.clientWidth'))
+        self.assertTrue(main.evaluate(
+            'main => main.scrollWidth === main.clientWidth'))
+        tree.evaluate("""wrap => {
+            wrap.scrollLeft = wrap.scrollWidth;
+            wrap.scrollTop = 300;
+        }""")
+        self.assertGreater(tree.evaluate('wrap => wrap.scrollLeft'), 0)
+        self.assertGreater(tree.evaluate('wrap => wrap.scrollTop'), 0)
+        self.assertAlmostEqual(header.bounding_box()['y'],
+            tree.bounding_box()['y'], delta=2)
+
+        page.set_viewport_size({'width': 390, 'height': 844})
+        expect(main).to_be_visible()
+        self.assertTrue(main.evaluate(
+            'main => main.scrollWidth === main.clientWidth'))
+        menu = page.locator('[data-panel-option="menu"]')
+        menu.click()
+        expect(main).to_be_hidden()
+        page.reload()
+        expect(page.locator('#main-menu')).to_be_visible()
+        expect(main).to_be_hidden()
+        menu.click()
+        expect(main).to_be_visible()
+        expect(rows.nth(100).get_by_role('checkbox')).to_be_checked()

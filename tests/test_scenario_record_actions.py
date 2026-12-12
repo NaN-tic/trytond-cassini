@@ -113,7 +113,15 @@ class TestRecordActions(WebTestCase):
             main_box['y'] + main_box['height'], delta=1)
         table_top = page.locator('.vs-table-wrap').bounding_box()['y']
         toolbar_height = page.locator('.vs-toolbar').bounding_box()['height']
-        window_menu.locator('.vs-window-title').click()
+        title = window_menu.locator('.vs-window-title-text')
+        arrow = window_menu.locator('.vs-window-title-icon')
+        actions = window_menu.locator('.vs-window-menu-list')
+        arrow.click()
+        expect(actions).to_be_visible()
+        title.click()
+        expect(actions).to_be_hidden()
+        title.click()
+        expect(actions).to_be_visible()
         expect(page.locator('.vs-toolbar')).to_have_css('z-index', '150')
         expect(window_menu.locator(
             '.vs-window-menu-list')).to_have_css('z-index', '155')
@@ -125,7 +133,26 @@ class TestRecordActions(WebTestCase):
         self.assertAlmostEqual(
             page.locator('.vs-toolbar').bounding_box()['height'],
             toolbar_height, delta=1)
-        window_menu.locator('.vs-window-title').click()
+        labels = actions.get_by_role('menuitem').all_text_contents()
+        self.assertEqual([label.strip() for label in labels], [
+                'Switch view', 'Previous', 'Next', 'Search',
+                'New', 'Save', 'Reload/Undo', 'Duplicate', 'Delete',
+                'View logs', 'Attachments', 'Notes', 'Action',
+                'Relate', 'Print', 'Export', 'Import', 'Share tab', 'Close tab',
+                ])
+        expect(actions.get_by_role('separator')).to_have_count(6)
+        viewport = page.viewport_size
+        self.assertGreater(actions.bounding_box()['height'], 384)
+        self.assertLessEqual(
+            actions.get_by_role('menuitem').first.bounding_box()['height'], 32)
+        page.set_viewport_size({'width': 390, 'height': 540})
+        box = actions.bounding_box()
+        self.assertLessEqual(box['y'] + box['height'], 540)
+        self.assertTrue(actions.evaluate(
+            'menu => menu.scrollHeight > menu.clientHeight'))
+        page.set_viewport_size(viewport)
+        arrow.click()
+        expect(actions).to_be_hidden()
 
         empty_group = page.get_by_text(
             'Cassini Empty Attachment Group', exact=True)
@@ -419,7 +446,7 @@ class TestRecordActions(WebTestCase):
         confirmation = page.get_by_role(
             'alertdialog', name='Confirm action')
         expect(confirmation).to_contain_text(
-            'Delete the selected records?')
+            'Delete this record?')
         confirmation.get_by_role(
             'button', name='Continue', exact=True).click()
         expect(rows).to_have_count(initial_rows)

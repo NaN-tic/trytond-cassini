@@ -5,8 +5,8 @@ def javascript_translations():
     """Return strings needed by the static client-side behaviour."""
     return {
         'Action': _('Action'),
-        'A maximum of five attachments is allowed.': _(
-            'A maximum of five attachments is allowed.'),
+        'A maximum of 30 attachments is allowed.': _(
+            'A maximum of 30 attachments is allowed.'),
         'Attachment': _('Attachment'),
         'Cancel': _('Cancel'),
         'Close': _('Close'),
@@ -15,7 +15,8 @@ def javascript_translations():
         'Continue': _('Continue'),
         'Could not save the column widths.': _(
             'Could not save the column widths.'),
-        'Cycle side panel': _('Cycle side panel'),
+        'Cycle between expanded view, menu and help': _(
+            'Cycle between expanded view, menu and help'),
         'Delete': _('Delete'),
         'Direct printing failed: %(error)s': _(
             'Direct printing failed: %(error)s'),
@@ -27,6 +28,7 @@ def javascript_translations():
             'Global search or start a new assistant conversation'),
         'Global shortcuts': _('Global shortcuts'),
         'Keyboard shortcuts': _('Keyboard shortcuts'),
+        'Listening to the microphone': _('Listening to the microphone'),
         'New': _('New'),
         'Next': _('Next'),
         'Next tab': _('Next tab'),

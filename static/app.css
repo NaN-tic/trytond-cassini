@@ -199,7 +199,7 @@ a {
     flex: 1;
 }
 
-@media (min-width: 901px) {
+@media (min-width: 992px) {
     .vs-header {
         transition: grid-template-columns .5s ease;
     }
@@ -220,6 +220,7 @@ a {
 }
 
 .vs-header > .vs-tabs {
+    overscroll-behavior-x: contain;
     position: static;
     min-width: 0;
     align-self: end;
@@ -459,11 +460,10 @@ a {
     min-width: 0;
     min-height: 0;
     overflow: auto;
-    padding: 0 1.15rem;
 }
 
 .vs-main:has(.vs-active-panel-empty) {
-    padding-bottom: 0;
+    padding-inline: 1.15rem;
 }
 
 .vs-menu-list,
@@ -509,6 +509,10 @@ a {
 
 .vs-menu-toggle {
     cursor: pointer;
+}
+
+.vs-menu-toggle[aria-expanded="true"] .vs-icon {
+    transform: rotate(90deg);
 }
 
 .vs-hierarchy-toggle {
@@ -1118,6 +1122,11 @@ button.vs-menu-group:focus-visible {
     right: 1.5rem;
 }
 
+.vs-hint-profile .vs-welcome-hint-label {
+    white-space: pre;
+    text-align: center;
+}
+
 .vs-hint-profile .vs-welcome-arrow {
     transform: rotate(15deg);
 }
@@ -1159,26 +1168,21 @@ button.vs-menu-group:focus-visible {
     margin-bottom: 0;
 }
 
-.vs-window-menu {
-    position: relative;
-    display: block;
-    width: 2.45rem;
-    min-width: 0;
-    height: 2.45rem;
-    flex: 0 0 2.45rem;
-}
-
+.vs-window-menu,
 .vs-window-heading {
-    display: flex;
     min-width: 0;
-    gap: .35rem;
-    align-items: center;
 }
 
 .vs-window-title {
+    display: flex;
+    gap: .35rem;
+    align-items: center;
+    cursor: pointer;
+}
+
+.vs-window-title-icon {
     display: inline-grid;
-    width: 2.45rem;
-    min-width: 2.45rem;
+    flex: 0 0 2.45rem;
     height: 2.45rem;
     padding: .5rem;
     place-items: center;
@@ -1186,11 +1190,10 @@ button.vs-menu-group:focus-visible {
     border-radius: .5rem;
     background: var(--vs-panel);
     color: var(--vs-ink);
-    cursor: pointer;
 }
 
-.vs-window-title:hover,
-.vs-window-title:focus-visible {
+.vs-window-title:hover .vs-window-title-icon,
+.vs-window-title:focus-visible .vs-window-title-icon {
     border-color: var(--vs-primary);
     color: var(--vs-primary);
 }
@@ -1244,35 +1247,17 @@ button.vs-menu-group:focus-visible {
     font-weight: 550;
 }
 
-.vs-window-menu-list {
-    position: absolute;
-    top: calc(100% + .35rem);
+.vs-window-menu > .vs-window-menu-list {
     right: auto;
     left: 0;
     width: min(24rem, calc(100vw - 3rem));
-    max-height: min(44rem, calc(100vh - 7rem));
+    max-height: calc(100dvh - 8rem);
+    grid-auto-rows: max-content;
 }
 
-.vs-window-menu > .vs-window-menu-list {
-    position: absolute;
-}
-
-.vs-popup-heading {
-    display: block;
-    margin: .3rem .45rem .15rem;
-    padding-top: .3rem;
-    border-top: 1px solid var(--vs-line);
-    color: var(--vs-muted);
-    font-size: .69rem;
-    font-weight: 750;
-    letter-spacing: .08em;
-    text-transform: uppercase;
-}
-
-.vs-popup-heading:first-child {
-    margin-top: 0;
-    padding-top: .1rem;
-    border-top: 0;
+.vs-window-menu-list .vs-popup-item {
+    line-height: 1.25;
+    padding-block: .32rem;
 }
 
 .vs-popup-item.vs-popup-item-icon,
@@ -1506,6 +1491,35 @@ button.vs-menu-group:focus-visible {
     max-height: 100%;
     border: 0;
     object-fit: contain;
+}
+
+.vs-toolbar > .vs-context-form {
+    order: 19;
+    flex: 0 0 calc(100% + 2rem);
+    min-width: 0;
+    gap: .45rem .75rem;
+    margin: 0 -1rem -.45rem;
+    padding: .4rem 1rem;
+    background: var(--vs-panel);
+}
+
+.vs-context-form .vs-field:has([aria-invalid="true"]) .vs-input {
+    border-color: var(--vs-danger);
+}
+
+@media (max-width: 700px) {
+    .vs-toolbar > .vs-context-form {
+        grid-template-columns: minmax(0, 1fr) !important;
+        max-height: 36dvh;
+        overflow: auto;
+    }
+
+    .vs-context-form > * {
+        grid-column: 1 / -1 !important;
+        grid-row: auto !important;
+        justify-self: stretch !important;
+        text-align: left !important;
+    }
 }
 
 .vs-search-toolbar {
@@ -2365,11 +2379,6 @@ textarea.vs-input {
     background: var(--vs-panel-soft);
 }
 
-.vs-relation-icon .vs-icon {
-    width: 1rem;
-    height: 1rem;
-}
-
 .vs-relation-completion {
     position: absolute;
     z-index: 75;
@@ -2781,8 +2790,34 @@ textarea.vs-input {
     overflow: visible;
 }
 
-.vs-table-wrap:has(.vs-column-popup[open]) {
-    overflow: visible;
+/* Align the main list with the toolbar, including horizontally scrolled lists. */
+.vs-active-panel > .vs-screen[data-view="tree"] > .vs-table-wrap {
+    max-width: none;
+    margin-inline: -1rem;
+}
+
+/* Let the table scroll without moving the toolbar or the tab border. */
+.vs-active-panel:has(> .vs-screen > .vs-wide-tree) {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 0;
+}
+
+.vs-active-panel > .vs-screen:has(> .vs-wide-tree) {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    flex-direction: column;
+}
+
+.vs-wide-tree {
+    min-height: 0;
+    flex: 1;
+    overflow: auto;
+}
+
+.vs-wide-tree > .vs-table th {
+    top: 0;
 }
 
 .vs-table {
@@ -2890,10 +2925,6 @@ textarea.vs-input {
 
 .vs-column-resizer:focus-visible {
     outline: none;
-}
-
-.vs-resizable-table thead th:last-child > .vs-column-resizer {
-    display: none;
 }
 
 .vs-resizable-table.vs-column-resizing {
@@ -3018,14 +3049,16 @@ textarea.vs-input {
 
 .vs-tree-relation-link {
     overflow: hidden;
-    color: var(--vs-focus);
+    font-style: italic;
+    color: inherit;
     text-decoration: none;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-.vs-tree-relation-link:hover,
-.vs-tree-relation-link:focus-visible {
+.vs-relation-modifier .vs-tree-relation-link {
+    color: var(--vs-primary-dark);
+    cursor: pointer;
     text-decoration: underline;
 }
 
@@ -3266,17 +3299,6 @@ textarea.vs-input {
     height: 24px;
 }
 
-.vs-shortcut-key-icon {
-    padding: .2rem .25rem;
-    border: 1px solid currentColor;
-    border-radius: .2rem;
-    box-shadow: 0 1px 0 currentColor;
-    font-family: inherit;
-    font-size: .72rem;
-    font-weight: 700;
-    line-height: 1;
-}
-
 .vs-help-heading-group > .vs-help-heading-button:not(:first-child) {
     border-top-left-radius: 0;
     border-bottom-left-radius: 0;
@@ -3352,11 +3374,81 @@ textarea.vs-input {
 
 .vs-nan-conversation-pill {
     align-self: center;
-    max-width: 80%;
-    padding: .35rem .7rem;
+    background: light-dark(#d1d1d1, var(--vs-panel-soft));
     border-radius: 999px;
-    background: var(--vs-panel-soft);
-    font-size: .74rem;
+    border: 0;
+    color: light-dark(#333, var(--vs-ink));
+    overflow-wrap: anywhere;
+    font-size: 12px;
+    line-height: 1.25;
+    margin: 4px auto 8px;
+    max-width: 80%;
+    padding: 6px 12px;
+    text-align: center;
+}
+
+.vs-conversation-link {
+    background: transparent;
+    border: 0;
+    color: inherit;
+    cursor: pointer;
+    text-decoration: none;
+    font: inherit;
+    padding: 0;
+}
+
+.vs-conversation-link:hover {
+    text-decoration: underline;
+}
+
+.vs-assistant-notify {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    vertical-align: middle;
+    width: 28px;
+    height: 28px;
+    margin: -4px -6px -4px 8px;
+    border-radius: 50%;
+    color: light-dark(#337ab7, #82bdfa);
+}
+
+.vs-assistant-notify[data-notify="never"] {
+    color: light-dark(#5f5f5f, var(--vs-muted));
+}
+
+.vs-assistant-notify:hover,
+.vs-assistant-notify:focus-within {
+    background: rgba(127, 127, 127, .15);
+}
+
+.vs-assistant-notify:focus-within {
+    outline: 2px solid light-dark(#337ab7, #82bdfa);
+    outline-offset: 2px;
+}
+
+.vs-assistant-notify svg {
+    width: 18px;
+    height: 18px;
+    pointer-events: none;
+}
+
+.vs-assistant-notify:not([data-notify="never"]) .vs-notify-muted {
+    display: none;
+}
+
+.vs-assistant-notify select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.vs-assistant-notify select:disabled {
+    cursor: wait;
 }
 
 .vs-chat-attachments {
@@ -3477,11 +3569,25 @@ textarea.vs-input {
     object-fit: contain;
 }
 
-.vs-chat-send {
+.vs-chat-send,
+.vs-chat-stop {
     background: var(--vs-primary);
 }
 
-.vs-chat-send .vs-icon {
+.vs-chat:not([data-chat-working]) .vs-chat-stop {
+    display: none;
+}
+
+.vs-chat[data-chat-working] .vs-chat-actions-left {
+    flex-wrap: wrap;
+}
+
+.vs-chat-actions-right {
+    align-self: flex-end;
+}
+
+.vs-chat-send .vs-icon,
+.vs-chat-stop .vs-icon {
     filter: brightness(0) invert(1);
 }
 
@@ -3521,6 +3627,33 @@ textarea.vs-input {
 
 .vs-help-update-unread {
     background: var(--vs-primary-soft);
+}
+
+.vs-help-document-links {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    margin: 4px 0 8px;
+}
+
+.vs-help-document-links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 28px;
+    color: var(--vs-primary);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.25;
+    text-decoration: none;
+}
+
+.vs-help-document-links a[data-shortcut-help] {
+    font-size: 12px;
+    font-weight: 400;
+}
+
+.vs-help-document-links a:is(:hover, :focus-visible) {
+    text-decoration: underline;
 }
 
 .vs-help-document-back {
@@ -5068,28 +5201,49 @@ textarea.vs-input {
     margin-top: 1.4rem;
 }
 
-.htmx-request {
+/* Typing, completion and row selection run in the background. */
+.htmx-request:not(input, textarea, select, [data-row-select-url],
+        .vs-menu-toggle, .vs-menu-group) {
     cursor: progress;
     opacity: .68;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 991px) {
+    .vs-body,
+    .vs-app {
+        height: 100dvh;
+        min-height: 0;
+    }
+
     .vs-header {
         height: auto;
         grid-template-columns: minmax(0, 1fr) auto;
-        padding-bottom: .65rem;
+        gap: .35rem;
+        padding: .35rem .5rem;
     }
 
-    .vs-header-primary {
-        grid-column: 1 / -1;
-        grid-row: 2;
+    .vs-header-primary .vs-global-search {
+        min-width: 0;
+    }
+
+    .vs-search-toolbar,
+    .vs-toolbar-group {
+        flex-wrap: wrap;
+    }
+
+    .vs-search-query-group {
+        flex-basis: 12rem;
+    }
+
+    /* The tabs occupy a second header row on narrow screens. */
+    .vs-window-menu > .vs-window-menu-list {
+        max-height: calc(100dvh - 11rem);
     }
 
     .vs-header > .vs-tabs {
-        grid-column: 1;
-        grid-row: 1;
-        align-self: center;
-        margin-bottom: 0;
+        grid-column: 1 / -1;
+        grid-row: 2;
+        margin: 0 -.5rem -.35rem;
     }
 
     .vs-user-nav {
@@ -5097,18 +5251,20 @@ textarea.vs-input {
         grid-row: 1;
     }
 
+    .vs-user-name {
+        max-width: 18vw;
+    }
+
     .vs-layout {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr);
     }
 
-    .vs-shell-layout {
-        grid-template-columns: 1fr;
-    }
-
-    .vs-help-sidebar {
-        position: static;
-        max-height: none;
-        border-top: 1px solid var(--vs-line);
+    .vs-panel-none .vs-sidebar,
+    .vs-app:not(.vs-panel-none) .vs-main,
+    .vs-app:not(.vs-panel-none) .vs-header > .vs-tabs,
+    .vs-header > .vs-tabs:not(:has(.vs-tab)) {
+        display: none;
     }
 
     .vs-filter-form {
@@ -5116,13 +5272,11 @@ textarea.vs-input {
     }
 
     .vs-sidebar {
-        width: 100%;
+        /* Override the saved desktop width without changing it. */
+        width: 100% !important;
         min-width: 0;
         max-width: none;
-        max-height: 15rem;
-        overflow: auto;
         border-right: 0;
-        border-bottom: 1px solid var(--vs-line);
         resize: none;
     }
 
@@ -5176,10 +5330,22 @@ textarea.vs-input {
     }
 }
 
-@media (max-width: 505px) {
+@media (max-width: 600px) {
     .vs-header-logo {
-        max-width: 5.5rem;
-        height: 1.4rem;
+        display: none;
+    }
+
+    .vs-shell-controls {
+        flex-wrap: nowrap;
+    }
+
+    .vs-global-search-entry > #global-search-results > .vs-search-results,
+    .vs-global-favorites-popup .vs-popup-menu {
+        position: fixed;
+        inset: 3.25rem .5rem auto;
+        width: auto;
+        min-width: 0;
+        max-width: none;
     }
 
     .vs-welcome-title {
@@ -5196,4 +5362,94 @@ textarea.vs-input {
             background-color 120ms ease,
             border-color 120ms ease;
     }
+}
+
+.vs-chat-table {
+    max-width: 100%;
+    overflow-x: auto;
+}
+
+.vs-chat-content .vs-chat-diagram {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin-inline: auto;
+    background: white;
+}
+
+.vs-chat-content .tabulator {
+    width: 100%;
+    min-width: 0;
+    margin-block: .5rem;
+    color: var(--vs-ink);
+    background: var(--vs-panel);
+    border-color: var(--vs-line);
+}
+
+.vs-chat-content .tabulator :is(.tabulator-header, .tabulator-col,
+        .tabulator-row, .tabulator-table, .tabulator-header-filter input) {
+    background: var(--vs-panel);
+    color: var(--vs-ink);
+    border-color: var(--vs-line);
+}
+
+.vs-chat-content .tabulator :is(.tabulator-col, .tabulator-row-even,
+        .tabulator-row:hover, .tabulator-col:hover) {
+    background: var(--vs-panel-soft);
+}
+
+.vs-chat-content .tabulator .tabulator-header-filter input {
+    border: 1px solid var(--vs-line);
+}
+
+.vs-chat-content .vs-chart {
+    width: 100%;
+    min-width: 0;
+}
+
+.vs-record-messages {
+    flex: 1;
+    overflow: auto;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+.vs-record-chat textarea {
+    width: 100%;
+}
+
+/* Embedded lists scroll inside their own header, below the screen toolbar. */
+.vs-x2many-content .vs-table th {
+    top: 0;
+}
+
+.vs-x2many-content {
+    scroll-padding-top: 2rem;
+}
+
+.vs-form .vs-field {
+    scroll-margin-top: calc(var(--vs-sticky-toolbar-height, 0px) + 2rem);
+}
+
+.vs-voice-waveform {
+    width: 100%;
+    height: 2rem;
+    pointer-events: none;
+}
+
+.vs-help-documentation-search:has(.htmx-request)::after {
+    position: absolute;
+    top: .55rem;
+    right: 2rem;
+    width: .9rem;
+    height: .9rem;
+    border: 2px solid var(--vs-line);
+    border-top-color: var(--vs-primary);
+    border-radius: 50%;
+    content: "";
+    animation: vs-search-spin .7s linear infinite;
+}
+
+@keyframes vs-search-spin {
+    to { transform: rotate(1turn); }
 }

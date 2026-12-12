@@ -94,11 +94,19 @@ class TestMultipleTabs(WebTestCase):
         expect(page.locator(
                 '[data-field="name"] input')).to_have_value(
                     'First unsaved tab')
-        page.reload(wait_until='domcontentloaded')
+        response = page.reload(wait_until='domcontentloaded')
+        self.assertIn('no-store', response.headers['cache-control'])
         expect(page.locator('.vs-tab')).to_have_count(2)
         expect(page.locator(
                 '[data-field="name"] input')).to_have_value(
                     'First unsaved tab')
+
+        history_length = page.evaluate('history.length')
+        with page.expect_response(
+                lambda response: response.url.endswith(first_url)):
+            first_tab.click()
+        expect(first_name).to_have_value('First unsaved tab')
+        self.assertEqual(page.evaluate('history.length'), history_length)
 
         page.locator('.vs-tab-close').nth(1).click()
         dialog = page.get_by_role(
@@ -109,3 +117,133 @@ class TestMultipleTabs(WebTestCase):
         dialog.get_by_role(
             'button', name='Close without saving').click()
         expect(page.locator('.vs-tab')).to_have_count(1)
+
+        # The previous history entry points to the discarded draft.
+        # Passing it in either direction must keep the remaining draft.
+        for navigate in (page.go_back, page.go_back, page.go_forward,
+                page.go_forward):
+            navigate()
+            expect(page.locator('.vs-header')).to_be_visible()
+            expect(page.locator('.vs-tab')).to_have_count(1)
+            expect(first_name).to_have_value('First unsaved tab')
+            expect(page).to_have_url(re.compile(re.escape(first_url) + '$'))
+
+        menu.click()
+        expect(page.locator('.vs-tab')).to_have_count(2)
+        page.locator('.vs-tab-title').first.click()
+        expect(first_name).to_have_value('First unsaved tab')
+        editor = first_name.element_handle()
+        with page.expect_response(
+                lambda response: response.url.endswith('/close')) as close:
+            page.locator('.vs-tab-close').last.click()
+        self.assertEqual(close.value.status, 204)
+        expect(page.locator('.vs-tab')).to_have_count(1)
+        for panel in ('none', 'menu'):
+            page.locator('[data-panel-option="menu"]').click()
+            expect(page.locator('#cassini')).to_have_attribute(
+                'data-panel', panel)
+            self.assertTrue(editor.evaluate('input => input.isConnected'))
+        page.reload(wait_until='domcontentloaded')
+        expect(page.locator('.vs-tab')).to_have_count(1)
+        expect(first_name).to_have_value('First unsaved tab')
+
+        # On small screens the menu replaces the workspace, preserving drafts.
+        page.set_viewport_size({'width': 390, 'height': 844})
+        panel_button = page.locator('[data-panel-option="menu"]')
+        sidebar = page.locator('#main-menu')
+        tabs = page.locator('#workspace-tabs')
+        main = page.locator('.vs-main')
+        expect(sidebar).to_be_hidden()
+        expect(tabs).to_be_visible()
+        expect(first_name).to_have_value('First unsaved tab')
+        panel_button.click()
+        expect(panel_button).to_have_attribute('aria-pressed', 'true')
+        expect(sidebar).to_be_visible()
+        expect(tabs).to_be_hidden()
+        expect(main).to_be_hidden()
+        box = sidebar.bounding_box()
+        self.assertAlmostEqual(box['width'], 390, delta=1)
+        self.assertAlmostEqual(box['y'] + box['height'], 844, delta=1)
+        panel_button.click()
+        expect(sidebar).to_be_hidden()
+        expect(first_name).to_have_value('First unsaved tab')
+        panel_button.click()
+        menu.click()
+        expect(sidebar).to_be_hidden()
+        expect(main).to_be_visible()
+        expect(tabs.locator('.vs-tab')).to_have_count(2)
+        page.reload()
+        expect(sidebar).to_be_hidden()
+        expect(tabs).to_be_visible()
+        page.locator('.vs-tab-active .vs-tab-close').click()
+        expect(first_name).to_have_value('First unsaved tab')
+        page.locator('.vs-tab-close').click()
+        page.get_by_role('button', name='Close without saving').click()
+        expect(sidebar).to_be_visible()
+        expect(main).to_be_hidden()
+        expect(tabs).to_be_hidden()
+        page.set_viewport_size({'width': 1280, 'height': 800})
+        expect(sidebar).to_be_visible()
+        expect(main).to_be_visible()
+        self.assertLess(sidebar.bounding_box()['width'], 390)
+
+        # Overflow the header before switching to a compact viewport.
+        for count in range(1, 7):
+            menu.click()
+            expect(tabs.locator('.vs-tab')).to_have_count(count)
+            if count < 6:
+                page.get_by_role('button', name='New', exact=True).click()
+                expect(first_name).to_be_visible()
+
+        header = page.locator('.vs-header')
+        for width in (1280, 390):
+            page.set_viewport_size({'width': width, 'height': 800})
+            expect(tabs).to_have_css('overscroll-behavior-x', 'contain')
+            tabs.hover()
+            page.mouse.wheel(1500, 0)
+            expect(tabs.locator('.vs-tab-close').last).to_be_in_viewport()
+            page.mouse.wheel(-1500, 0)
+            expect(tabs.locator('.vs-tab-title').first).to_be_in_viewport()
+            expect(header).to_be_in_viewport()
+            expect(panel_button).to_be_in_viewport()
+
+        # At the left edge, block only an outward horizontal swipe.
+        self.assertEqual(tabs.evaluate("""tabs => {
+            tabs.scrollLeft = 0;
+            function touch(type, x, y) {
+                const event = new Event(type, {cancelable: true});
+                event.touches = [{clientX: x, clientY: y}];
+                return tabs.dispatchEvent(event);
+            }
+            return [[80, 0], [-80, 0], [1, 80]].map(([x, y]) => {
+                touch("touchstart", 100, 30);
+                return touch("touchmove", 100 + x, 30 + y);
+            });
+        }"""), [False, True, True])
+
+        # A browser that handles an edge swipe as Back must restore the
+        # whole application, not replace the body with a workspace fragment.
+        urls = tabs.locator('.vs-tab-title').evaluate_all(
+            "tabs => tabs.map(tab => tab.getAttribute('hx-post'))")
+        last_url = urls[-1]
+        tabs.locator('.vs-tab-title').first.click()
+        expect(first_name).to_be_visible()
+        page.go_back()
+        expect(page).to_have_url(re.compile(re.escape(last_url) + '$'))
+        expect(tabs.locator('.vs-tab')).to_have_count(6)
+        expect(header).to_be_in_viewport()
+        expect(panel_button).to_be_in_viewport()
+        tabs.locator('.vs-tab-active .vs-tab-close').click()
+        expect(tabs.locator('.vs-tab')).to_have_count(5)
+        for navigate, targets in (
+                (page.go_back, reversed(urls[:-1])),
+                (page.go_forward, urls[1:-1])):
+            for target in targets:
+                navigate()
+                expect(tabs.locator('.vs-tab-active .vs-tab-title')
+                    ).to_have_attribute('hx-post', target)
+                expect(tabs.locator('.vs-tab')).to_have_count(5)
+                expect(header).to_be_in_viewport()
+                expect(panel_button).to_be_in_viewport()
+        panel_button.click()
+        expect(sidebar).to_be_visible()

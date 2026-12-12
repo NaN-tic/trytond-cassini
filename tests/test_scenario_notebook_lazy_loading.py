@@ -36,6 +36,7 @@ class TestNotebookLazyLoading(WebTestCase):
                             '<page id="more" string="More">'
                             '<separator id="lazy" '
                             'string="Lazy Page Content"/>'
+                            '<field name="readonly_url_value" widget="url"/>'
                             '</page>'
                             '</notebook>'
                             '</form>'),
@@ -111,6 +112,8 @@ class TestNotebookLazyLoading(WebTestCase):
         expect(more_page).to_be_visible()
         expect(more_page.get_by_text(
             'Lazy Page Content', exact=True)).to_be_visible()
+        expect(more_page.locator('[data-url-input]')).to_have_value(
+            'https://readonly.example.test')
         self.assertTrue(page.evaluate(
             'window.__cassiniNotebookScreen === '
             'document.querySelector(".vs-screen")'))
