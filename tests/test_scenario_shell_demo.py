@@ -20,6 +20,8 @@ class TestShellDemo(WebTestCase):
             ActionWindowView = pool.get('ir.action.act_window.view')
             Group = pool.get('res.group')
             Menu = pool.get('ir.ui.menu')
+            cls.settings_icon = pool.get('ir.model.data').get_id(
+                'ir', 'settings_icon')
             Notification = pool.get('res.notification')
             Site = pool.get('www.site')
             View = pool.get('ir.ui.view')
@@ -67,7 +69,7 @@ class TestShellDemo(WebTestCase):
                     ])
             section, = Menu.create([{
                         'name': 'Shell Tests',
-                        'icon': 'tryton-menu',
+                        'icon': 'tryton-settings',
                         }])
             Menu.create([{
                         'name': 'Shell Groups',
@@ -190,8 +192,22 @@ class TestShellDemo(WebTestCase):
         expect(global_search).to_be_focused()
         global_search.fill('')
 
-        menu_panel.click()
+        icon_path = f'/{self.database}/cassini/menu/icon/{self.settings_icon}'
+        with page.expect_response(
+                lambda response: response.url == self.base_url + icon_path
+                ) as resource:
+            menu_panel.click()
+        self.assertEqual(resource.value.status, 200)
+        self.assertIn('image/svg+xml', resource.value.headers['content-type'])
+        self.assertIn('private', resource.value.headers['cache-control'])
+        self.assertNotIn('no-store', resource.value.headers['cache-control'])
         expect(page.locator('#main-menu')).to_be_visible()
+        menu_icon = page.get_by_role(
+            'button', name='Shell Tests', exact=True).locator('img')
+        expect(menu_icon).to_have_attribute('src', icon_path)
+        page.wait_for_function(
+            'img => img.complete && img.naturalWidth > 0',
+            arg=menu_icon.element_handle())
         menu_sidebar = page.locator('#main-menu')
         self.assertEqual(
             menu_sidebar.evaluate(
@@ -217,8 +233,14 @@ class TestShellDemo(WebTestCase):
         menu_panel.click()
         expect(page.locator('#main-menu')).to_have_count(0)
         expect(menu_panel).to_have_attribute('aria-pressed', 'false')
+        with Transaction().start(self.database, 1) as transaction:
+            Menu = Pool().get('ir.ui.menu')
+            Menu.create([{'name': 'Added while hidden'}])
+            transaction.commit()
         menu_panel.click()
         expect(menu_sidebar).to_be_visible()
+        expect(menu_sidebar.get_by_text(
+            'Added while hidden', exact=True)).to_be_visible()
         self.assertLessEqual(
             abs(menu_sidebar.bounding_box()['width'] - resized_menu_width), 1)
         menu_panel.click()
@@ -279,8 +301,21 @@ class TestShellDemo(WebTestCase):
         page.locator('[data-panel-option="menu"]').click()
         expect(page.get_by_role(
                 'button', name='Shell Groups', exact=True)).to_have_count(0)
-        page.get_by_role(
-            'button', name='Shell Tests', exact=True).click()
+        branch = page.get_by_role('button', name='Shell Tests', exact=True)
+        child = page.get_by_role('button', name='Shell Groups', exact=True)
+        with page.expect_response(
+                lambda r: r.url.endswith('/toggle')) as first:
+            branch.click()
+        self.assertNotIn('id="menu-tree"', first.value.text())
+        expect(child).to_be_visible()
+        original_child = child.element_handle()
+        for expanded in ('false', 'true'):
+            with page.expect_response(
+                    lambda r: r.url.endswith('/toggle')) as notification:
+                branch.click()
+            self.assertEqual(notification.value.status, 204)
+            expect(branch).to_have_attribute('aria-expanded', expanded)
+            self.assertEqual(original_child.is_visible(), expanded == 'true')
         expect(page.get_by_role(
                 'button', name='Shell Groups', exact=True)).to_be_visible()
         expect(page.get_by_role(
@@ -618,8 +653,9 @@ class TestShellDemo(WebTestCase):
         expect(toolbar.locator('.vs-window-heading-label')).to_have_text(
             'Shell Tests / Shell Groups')
         toolbar.locator('.vs-window-title').click()
-        expect(toolbar.locator('.vs-window-menu-list').get_by_role(
-            'menuitem').first).to_have_text('Switch view')
+        items = toolbar.locator('.vs-window-menu-list').get_by_role('menuitem')
+        expect(items.first).to_have_text('Switch view')
+        expect(items.last).to_have_text('Close tab')
         toolbar.locator('.vs-window-title').click()
         expect(toolbar.locator(
             '.vs-window-title-caret')).to_have_css(
@@ -936,15 +972,18 @@ class TestShellDemo(WebTestCase):
                 and response.url.endswith('/select')
                 and response.request.method == 'POST'):
             selected_row.get_by_role('checkbox', name='Select record').check()
-        page.context.grant_permissions([
-            'clipboard-read', 'clipboard-write'])
+        # Firefox does not implement Playwright's clipboard permissions.
+        # Capture the actual payload without modifying the system clipboard.
+        page.evaluate('''Object.defineProperty(navigator, "clipboard", {
+            value: {writeText: async text => { window.copiedRows = text; }},
+        })''')
         page.locator('[aria-label="Columns"]').click()
         page.get_by_role(
             'menuitem', name='Copy Selected Records').click()
         expect(page.locator('details.vs-column-popup')).not_to_have_attribute(
             'open')
-        self.assertIn(selected_name, page.evaluate(
-            'navigator.clipboard.readText()'))
+        self.assertTrue(selected_name)
+        self.assertIn(selected_name, page.evaluate('window.copiedRows'))
         page.reload(wait_until='domcontentloaded')
         expect(page.get_by_role(
                 'button', name='Active', exact=True)).to_be_visible()

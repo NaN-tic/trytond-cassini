@@ -11,6 +11,7 @@ from trytond.modules.xgettext import _
 from trytond.pool import Pool
 from trytond.pyson import PYSONDecoder
 from trytond.tools import timezone
+from trytond.tools.domain_inversion import domain_inversion, unique_value
 from trytond.transaction import Transaction
 
 from .state import decode_value
@@ -24,6 +25,37 @@ COMMON_SEARCH_FIELDS = (
     ('write_uid', 'Modified by', 'many2one'),
     ('write_date', 'Modified at', 'datetime'),
     )
+
+
+def domain_defaults(Model, domain, names, values=None):
+    """Infer unambiguous defaults for a new record from its screen domain."""
+    defaults = {}
+    if not domain:
+        return defaults
+    context = dict(values or {})
+    for name in names:
+        field = Model._fields[name]
+        if field.readonly or name == 'id':
+            continue
+        inverted = domain_inversion(domain, name, context)
+        single = field._type not in {
+            'dict', 'many2many', 'multiselection', 'one2many'}
+        unique, target, value = unique_value(inverted, single_value=single)
+        if not unique:
+            continue
+        if field._type == 'reference' and target == name + '.id':
+            model, record_id = value
+            value = f'{model},{record_id}' if record_id is not None else None
+        elif target != name:
+            continue
+        # A constraint on one member does not define the whole collection.
+        if not single and not isinstance(value, (list, tuple, dict)):
+            continue
+        if field._type in {'many2one', 'one2one'} and value is not None:
+            if type(value) is not int:
+                continue
+        defaults[name] = context[name] = value
+    return defaults
 
 
 def common_search_title(title):

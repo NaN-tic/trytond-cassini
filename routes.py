@@ -6,6 +6,10 @@ from trytond.protocols.wrappers import (
 from trytond.transaction import Transaction
 from trytond.wsgi import SharedDataMiddlewareIndex, app
 
+from werkzeug.wrappers import Response
+
+from .state import CLIENT_VERSION
+
 MODULE_PATH = os.path.dirname(os.path.realpath(__file__))
 STATIC_PATH = os.path.join(MODULE_PATH, 'static')
 SAO_ICON_PATH = os.path.abspath(os.path.join(
@@ -29,6 +33,15 @@ app.wsgi_app = SharedDataMiddlewareIndex(app.wsgi_app, {
         })
 
 
+@app.route('/<database_name>/cassini/version', methods=['GET'])
+def version(request, database_name):
+    # No workspace transaction for idle pages without a record to refresh.
+    return Response(status=204, headers={
+            'X-Cassini-Version': CLIENT_VERSION,
+            'Cache-Control': 'no-store',
+            })
+
+
 @app.route(
     '/<database_name>/cassini/',
     defaults={'path': None}, methods=['GET', 'POST'])
@@ -45,9 +58,13 @@ def web(request, pool, path):
         'cassini', None, request, 1,
         f'/{Transaction().database.name}/cassini')
     duration = (perf_counter() - started) * 1000
+    response.headers['X-Cassini-Version'] = CLIENT_VERSION
     response.headers['Server-Timing'] = (
         'cassini;dur=%.3f' % duration)
     response.headers['X-Cassini-Ms'] = '%.3f' % duration
+    if (path and path.startswith('menu/icon/')
+            and response.mimetype == 'image/svg+xml'):
+        return response
     response.headers['Cache-Control'] = (
         'no-store, no-cache, must-revalidate, private, max-age=0')
     response.headers['Pragma'] = 'no-cache'

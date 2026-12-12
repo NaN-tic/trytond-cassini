@@ -1737,8 +1737,8 @@ msgid "A flat tree can not contain child records"
 msgstr "Un arbre pla no pot contenir registres fills"
 
 msgctxt "xgettext:x:"
-msgid "A maximum of five attachments is allowed."
-msgstr "Es permeten cinc fitxers adjunts com a màxim."
+msgid "A maximum of 30 attachments is allowed."
+msgstr "Es permeten 30 fitxers adjunts com a màxim."
 
 msgctxt "xgettext:x:"
 msgid "A new task"
@@ -1894,8 +1894,8 @@ msgid "Cassini state infrastructure"
 msgstr "Infraestructura d'estat del Cassini"
 
 msgctxt "xgettext:x:"
-msgid "Change preferences and company"
-msgstr "Canvia les preferències i l'empresa"
+msgid "Notifications\nPreferences and company\nLog out"
+msgstr "Notificacions\nPreferències i empresa\nSortir"
 
 msgctxt "xgettext:x:"
 msgid "Choose a CSV file to import"
@@ -2060,8 +2060,8 @@ msgid "Current values"
 msgstr "Valors actuals"
 
 msgctxt "xgettext:x:"
-msgid "Cycle side panel"
-msgstr "Canvia el panell lateral"
+msgid "Cycle between expanded view, menu and help"
+msgstr "Alterna entre pantalla estesa, menú i ajuda"
 
 msgctxt "xgettext:x:"
 msgid "Dashboard"
@@ -2096,8 +2096,13 @@ msgid "Delete Export"
 msgstr "Suprimeix l'exportació"
 
 msgctxt "xgettext:x:"
-msgid "Delete the selected records?"
-msgstr "Voleu eliminar els registres seleccionats?"
+msgid "Delete this record?"
+msgstr "Voleu eliminar aquest registre?"
+
+#, python-format
+msgctxt "xgettext:x:"
+msgid "Delete the %(count)s selected records?"
+msgstr "Voleu eliminar els %(count)s registres seleccionats?"
 
 msgctxt "xgettext:x:"
 msgid "Deleting related records is not allowed"
@@ -2338,16 +2343,20 @@ msgid "NaNs"
 msgstr "NaNs"
 
 msgctxt "xgettext:x:"
-msgid "NaNs and goblins"
-msgstr "NaNs i follets"
+msgid "NaNs and elves"
+msgstr "NaNs i elfs"
 
 msgctxt "xgettext:x:"
 msgid "New"
 msgstr "Nou"
 
 msgctxt "xgettext:x:"
+msgid "Notifications"
+msgstr "Notificacions"
+
+msgctxt "xgettext:x:"
 msgid "New conversation"
-msgstr "Conversa nova"
+msgstr "Nova conversa"
 
 msgctxt "xgettext:x:"
 msgid "New event"
@@ -3459,3 +3468,53 @@ msgstr "obrir les preferències"
 msgctxt "xgettext:x:"
 msgid "switch view"
 msgstr "canviar de vista"
+
+msgctxt "xgettext:x:"
+msgid "Unknown notebook page"
+msgstr "Pàgina de la llibreta desconeguda"
+
+msgctxt "xgettext:x:"
+msgid "Stop"
+msgstr "Atura"
+
+msgctxt "xgettext:x:"
+msgid "Shortcuts"
+msgstr "Dreceres de teclat"
+
+msgctxt "xgettext:x:"
+msgid "Full manual"
+msgstr "Manual complet"
+
+msgctxt "xgettext:x:"
+msgid "Attachments are too large."
+msgstr "Els fitxers adjunts són massa grans."
+
+msgctxt "xgettext:x:"
+msgid "WebAuthn could not complete. Try again."
+msgstr "No s’ha pogut completar WebAuthn. Torna-ho a provar."
+
+msgctxt "xgettext:x:"
+msgid "Use this browser"
+msgstr "Utilitza aquest navegador"
+
+msgctxt "xgettext:x:"
+msgid "Use USB security key"
+msgstr "Utilitza una clau de seguretat USB"
+
+msgctxt "xgettext:x:"
+msgid "Chat"
+msgstr "Xat"
+
+msgctxt "xgettext:x:"
+msgid "Listening to the microphone"
+msgstr "Escoltant el micròfon"
+
+#, python-format
+msgctxt "xgettext:x:"
+msgid "%(model)s to delete"
+msgstr "%(model)s per eliminar"
+
+#, python-format
+msgctxt "xgettext:x:"
+msgid "%(model)s to remove"
+msgstr "%(model)s per desvincular"

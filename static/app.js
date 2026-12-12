@@ -81,6 +81,17 @@
         return true;
     }
 
+    function updateRelationModifier(event) {
+        document.documentElement.classList.toggle(
+            "vs-relation-modifier", Boolean(event.ctrlKey || event.metaKey));
+    }
+
+    document.addEventListener("keydown", updateRelationModifier, true);
+    document.addEventListener("keyup", updateRelationModifier, true);
+    document.addEventListener("pointerover", updateRelationModifier, true);
+    window.addEventListener("blur", updateRelationModifier);
+    document.addEventListener("visibilitychange", updateRelationModifier);
+
     document.addEventListener("click", event => {
         const link = event.target.closest?.("[data-url-open]");
         if (!link) return;
@@ -234,6 +245,74 @@
             }) : null);
     let surflyPromise = null;
 
+    // Field IDs include the tab and record. Only carry the selection
+    // across a reload, never overwrite the newly rendered field value.
+    const reloadFocusKey = "cassini.focus";
+    // A browser may restore a frozen document without a server request.
+    // Revalidate the tab against the current session, not a shared action.
+    window.addEventListener("pageshow", event => {
+        if (!event.persisted) return;
+        const app = document.getElementById("cassini");
+        if (!app) return;
+        const active = app.querySelector("#workspace-tabs .vs-tab-active .vs-tab-title");
+        window.location.replace(active?.getAttribute("hx-post") || app.dataset.shellUrl);
+    });
+    window.addEventListener("pagehide", function () {
+        const field = document.activeElement;
+        try {
+            const panel = document.getElementById("workspace")?.dataset.compactPanel;
+            if (compactLayout.matches && panel) {
+                sessionStorage.setItem("cassini.compactPanel", panel);
+            } else {
+                sessionStorage.removeItem("cassini.compactPanel");
+            }
+            if (!field?.id || !field.matches("input, textarea, select") ||
+                    !field.closest(".vs-form")) {
+                sessionStorage.removeItem(reloadFocusKey);
+                return;
+            }
+            sessionStorage.setItem(reloadFocusKey, JSON.stringify({
+                id: field.id,
+                start: field.selectionStart,
+                end: field.selectionEnd,
+                direction: field.selectionDirection,
+            }));
+        } catch {
+            // Browser storage may be disabled.
+        }
+    });
+
+    function restoreReloadFocus() {
+        let saved;
+        try {
+            saved = JSON.parse(sessionStorage.getItem(reloadFocusKey));
+            sessionStorage.removeItem(reloadFocusKey);
+        } catch {
+            return;
+        }
+        if (!saved ||
+                performance.getEntriesByType("navigation")[0]?.type !== "reload") {
+            return;
+        }
+        const field = document.getElementById(saved.id);
+        if (!field?.closest(".vs-form") || field.disabled || field.readOnly) {
+            return;
+        }
+        if (field.matches("[data-numeric-editor]")) {
+            const display = field.closest("[data-numeric-widget]")
+                ?.querySelector("[data-numeric-display]");
+            if (isVisible(display)) activateNumericEditor(display);
+        } else if (isVisible(field)) {
+            field.focus();
+            if (field.selectionStart != null && saved.start != null) {
+                field.setSelectionRange(saved.start, saved.end, saved.direction);
+            }
+        }
+        if (document.activeElement === field) {
+            field.closest(".vs-screen")?.setAttribute("data-initial-focus", "false");
+        }
+    }
+
     function rememberFocus() {
         const element = document.activeElement;
         if (!element || !element.id) {
@@ -262,7 +341,7 @@
         }
         const active = document.activeElement;
         if (active && active !== document.body && active.isConnected &&
-                active.id && active.id !== focusState.id) {
+                active.id !== focusState.id) {
             return false;
         }
         const element = document.getElementById(focusState.id);
@@ -328,6 +407,9 @@
                 ".vs-modal-backdrop " +
                 ".vs-screen[data-initial-focus='true']"))
             .filter(isVisible).pop();
+        if (forceModal && !modalScreen) {
+            return;
+        }
         const screen = modalScreen || document.querySelector(
             "#active-panel .vs-screen[data-initial-focus='true']");
         const form = screen?.querySelector(".vs-form");
@@ -336,6 +418,10 @@
             return;
         }
         screen.dataset.initialFocus = "false";
+        if (!modalScreen && document.activeElement?.matches(
+                "input, textarea, select, [contenteditable=true]")) {
+            return;
+        }
         if (forceModal && modalScreen &&
                 form.contains(document.activeElement)) {
             return;
@@ -546,6 +632,16 @@
     }
 
     function prepareFocusedPreservation(event) {
+        if (event.detail.requestConfig?.headers?.["X-Cassini-Refresh"] === "idle") {
+            if (document.activeElement?.matches(editing)) {
+                event.detail.target.dataset.refreshDeferred = "true";
+                event.detail.shouldSwap = false;
+                return;
+            }
+            event.detail.serverResponse = event.detail.serverResponse
+                .replaceAll(' autofocus="autofocus"', '')
+                .replaceAll(' hx-preserve="true"', '');
+        }
         rememberFocus();
         const requestElement = event.detail?.requestConfig?.elt;
         if (requestElement?.matches("[data-chat-form]") &&
@@ -556,7 +652,7 @@
         }
         const active = document.activeElement;
         const response = event.detail && event.detail.serverResponse;
-        if (!response) {
+        if (!response?.includes("hx-preserve")) {
             return;
         }
         const template = document.createElement("template");
@@ -573,12 +669,97 @@
         }
     }
 
+    const compactLayout = window.matchMedia("(max-width: 991px)");
+
+    // Keep the desktop sidebar mounted. A new workspace starts on its
+    // active tab, so opening a menu action needs no second request.
+    function showCompactPanel(panel) {
+        const workspace = document.getElementById("workspace");
+        if (!workspace) return;
+        workspace.dataset.compactPanel = panel;
+        syncShellState();
+        syncWorkspaceStickyOffsets();
+        if (panel === "none") {
+            scheduleInitialFormFocus();
+        }
+    }
+
+    function initializeCompactLayout(reload = false) {
+        const workspace = document.getElementById("workspace");
+        if (!workspace) return;
+        delete workspace.dataset.compactPanel;
+        if (reload && compactLayout.matches) {
+            try {
+                const panel = sessionStorage.getItem("cassini.compactPanel");
+                sessionStorage.removeItem("cassini.compactPanel");
+                if (panel) workspace.dataset.compactPanel = panel;
+            } catch {
+                // Storage is optional. Default to the active tab.
+            }
+        }
+        if (compactLayout.matches && !document.querySelector("#workspace-tabs .vs-tab") &&
+                !document.querySelector("#sidebar-host .vs-sidebar")) {
+            document.querySelector('[data-panel-option="menu"]')?.click();
+        }
+    }
+
+    compactLayout.addEventListener("change", () => {
+        initializeCompactLayout();
+        syncShellState();
+    });
+
+    // Chromium can start a history swipe when a gesture begins at an
+    // edge. Keep native scrolling and momentum everywhere else.
+    function bindTabSwipe(tabs) {
+        let start;
+        tabs.addEventListener("touchstart", event => {
+            start = event.touches.length === 1 ? event.touches[0] : null;
+        }, {passive: true});
+        tabs.addEventListener("touchmove", event => {
+            if (!start || !event.cancelable || event.touches.length !== 1) return;
+            const touch = event.touches[0];
+            const dx = touch.clientX - start.clientX;
+            if (Math.abs(dx) <= Math.abs(touch.clientY - start.clientY)) return;
+            if (dx > 0 ? tabs.scrollLeft <= 0 :
+                    tabs.scrollLeft + tabs.clientWidth >= tabs.scrollWidth - 1) {
+                event.preventDefault();
+            }
+        }, {passive: false});
+    }
+
     function syncShellState() {
         const app = document.getElementById("cassini");
         if (!app) {
             return;
         }
-        const theme = app.dataset.theme === "dark" ? "dark" : "light";
+        const tabs = app.querySelector("#workspace-tabs");
+        if (tabs && !observedWorkspaceTabs.has(tabs)) {
+            observedWorkspaceTabs.add(tabs);
+            bindTabSwipe(tabs);
+        }
+        let panel = app.querySelector("#sidebar-host")?.dataset.panel;
+        if (compactLayout.matches && app.querySelector("#workspace-tabs .vs-tab") &&
+                app.querySelector("#workspace")?.dataset.compactPanel !== panel) {
+            panel = "none";
+        }
+        if (panel && panel !== app.dataset.panel) {
+            app.classList.remove("vs-panel-" + app.dataset.panel);
+            app.dataset.panel = panel;
+            app.classList.add("vs-panel-" + panel);
+            for (const option of app.querySelectorAll("[data-panel-option]")) {
+                const active = option.dataset.panelOption === panel;
+                option.setAttribute("aria-pressed", String(active));
+                option.classList.toggle("vs-button-active", active);
+            }
+        }
+        const theme = app.querySelector("#user-menu-host")?.dataset.theme || app.dataset.theme;
+        if (document.documentElement.dataset.theme !== theme) {
+            const monaco = window.CassiniMonaco || window.monaco;
+            monaco?.editor?.setTheme?.(theme === "dark" ? "vs-dark" : "vs");
+            monacoPromise?.then(module => module.editor.setTheme(
+                theme === "dark" ? "vs-dark" : "vs")).catch(() => {});
+        }
+        app.dataset.theme = theme;
         document.documentElement.dataset.theme = theme;
         document.documentElement.classList.toggle("dark", theme === "dark");
         const sidebar = app.querySelector(".vs-sidebar[data-panel-kind]");
@@ -640,6 +821,20 @@
         }, 250);
     }
 
+    // Keep normal trees on the main scroll surface. Only a table wider
+    // than its panel needs an independent viewport for its sticky header.
+    const observedTrees = new WeakSet();
+    const treeSizes = new ResizeObserver(entries => {
+        for (const {target} of entries) {
+            const wrap = target.closest(".vs-table-wrap");
+            const table = wrap?.querySelector(":scope > .vs-table");
+            if (table) {
+                wrap.classList.toggle("vs-wide-tree",
+                    table.offsetWidth > wrap.clientWidth);
+            }
+        }
+    });
+
     function syncWorkspaceStickyOffsets() {
         for (const workspace of document.querySelectorAll(".vs-workspace")) {
             const tabs = workspace.querySelector(":scope > .vs-tabs");
@@ -657,6 +852,13 @@
                     tabs.getBoundingClientRect().height + "px");
             }
             for (const screen of workspace.querySelectorAll(".vs-screen")) {
+                const table = screen.querySelector(
+                    ":scope > .vs-table-wrap > .vs-table");
+                if (table && !observedTrees.has(table)) {
+                    observedTrees.add(table);
+                    treeSizes.observe(table);
+                    treeSizes.observe(table.parentElement);
+                }
                 const toolbar = screen.querySelector(
                     ":scope > .vs-toolbar");
                 if (!toolbar) {
@@ -686,7 +888,8 @@
         }
     }
 
-    function scheduleWorkspaceStickyOffsets() {
+    function scheduleWorkspaceStickyOffsets(event) {
+        if (event.target.id === "workspace-tabs") return;
         if (workspaceStickyFrame !== null) {
             return;
         }
@@ -766,38 +969,98 @@
         }
     }
 
-    let chatTimer = null;
+    let chatWatch = null;
 
-    function scheduleChatPolling() {
-        window.clearTimeout(chatTimer);
-        const chat = document.querySelector("[data-chat-poll-url]");
-        if (!chat || !chat.dataset.chatPollUrl) {
+    // Bus events are hints. Always read messages through the authenticated
+    // Cassini endpoint, with the current conversation and its revision.
+    async function refreshChat(watch) {
+        const chat = document.getElementById("assistant-chat");
+        if (watch !== chatWatch || chat?.dataset.conversation !== watch.id) return;
+        if (watch.refreshing || chat.querySelector(".htmx-request")) {
+            watch.pending = true;
+            scheduleChatPolling();
             return;
         }
-        chatTimer = window.setTimeout(async function () {
-            const current = document.querySelector("[data-chat-poll-url]");
-            if (!current || !current.dataset.chatPollUrl) {
-                return;
-            }
-            try {
-                const response = await fetch(current.dataset.chatPollUrl, {
-                    credentials: "same-origin",
-                    headers: {"HX-Request": "true"},
-                });
-                if (response.ok) {
-                    const template = document.createElement("template");
-                    template.innerHTML = (await response.text()).trim();
-                    const panel = document.getElementById("help-panel");
-                    if (panel && template.content.firstElementChild) {
-                        panel.replaceWith(template.content.firstElementChild);
-                        initializeHelp();
-                    }
-                }
-            } finally {
-                scheduleChatPolling();
-            }
-        }, 2000);
+        watch.refreshing = true;
+        watch.pending = false;
+        try {
+            await window.htmx.ajax("GET", chat.dataset.chatPollUrl, {
+                source: chat, target: chat, swap: "outerHTML",
+                headers: {
+                    "X-Cassini-Conversation": watch.id,
+                    "X-Cassini-Chat-Revision": chat.dataset.chatRevision,
+                },
+            });
+        } catch {
+            watch.pending = true;
+        } finally {
+            watch.refreshing = false;
+            if (watch === chatWatch && watch.pending) scheduleChatPolling();
+        }
     }
+
+    async function listenForChat(watch, url, channel) {
+        let lastMessage;
+        const signal = watch.controller.signal;
+        while (!signal.aborted) {
+            try {
+                const response = await fetch(url, {
+                    method: "POST", credentials: "include", signal,
+                    headers: {"Content-Type": "application/json"},
+                    body: JSON.stringify({
+                        channels: [channel], last_message: lastMessage,
+                    }),
+                });
+                if ([401, 403, 404, 501].includes(response.status)) return;
+                if (!response.ok) throw new Error();
+                const event = await response.json();
+                if (!event.message) continue;
+                lastMessage = event.message.message_id;
+                if (event.channel === channel &&
+                        (event.message.type !== "activity" || event.message.finished)) {
+                    refreshChat(watch);
+                }
+            } catch {
+                if (signal.aborted) return;
+                await new Promise(resolve => window.setTimeout(resolve, 5000));
+            }
+        }
+    }
+
+    function scheduleChatPolling() {
+        const chat = document.querySelector("[data-chat-poll-url]");
+        const id = !document.hidden && chat?.dataset.conversation;
+        if (chatWatch && chatWatch.id !== id) {
+            chatWatch.controller.abort();
+            window.clearTimeout(chatWatch.timer);
+            chatWatch = null;
+        }
+        if (!id) return;
+        if (!chatWatch) {
+            chatWatch = {id, controller: new AbortController()};
+            if (chat.dataset.chatBusUrl) {
+                listenForChat(chatWatch, chat.dataset.chatBusUrl, chat.dataset.chatChannel);
+            }
+        }
+        const watch = chatWatch;
+        // Don't postpone this fallback on unrelated HTMX updates.
+        if (!chat.dataset.chatWorking && !watch.pending) {
+            window.clearTimeout(watch.timer);
+            watch.timer = null;
+        } else if (!watch.timer) {
+            watch.timer = window.setTimeout(async () => {
+                watch.timer = null;
+                if (watch !== chatWatch) return;
+                await refreshChat(watch);
+                scheduleChatPolling();
+            }, 2000);
+        }
+    }
+
+    document.addEventListener("visibilitychange", () => {
+        scheduleChatPolling();
+        if (chatWatch) refreshChat(chatWatch);
+    });
 
     function closeModal() {
         const nested = document.getElementById("relation-modal");
@@ -867,7 +1130,8 @@
                     item => item.scope === scope)) {
                 const term = document.createElement("dt");
                 if (definition.action === "help" && hasAssistantPanel()) {
-                    term.textContent = tr("Cycle side panel");
+                    term.textContent = tr(
+                        "Cycle between expanded view, menu and help");
                 } else if (definition.action === "global-search" &&
                         hasAssistantPanel()) {
                     term.textContent = tr(
@@ -927,7 +1191,7 @@
         sidebarWidthTimer = null;
         window.htmx.ajax("POST", button.getAttribute("hx-post"), {
             source: button,
-            target: "#cassini",
+            target: "#sidebar-host",
             swap: "outerHTML",
         });
         return true;
@@ -1106,6 +1370,7 @@
                 resolve();
             }, {once: true});
             script.addEventListener("error", function () {
+                script.remove();
                 reject(new Error(tr("The requested JavaScript library could not be loaded.")));
             }, {once: true});
             if (!existing) {
@@ -1137,10 +1402,21 @@
                         throw new Error(tr("Plotly could not be initialized."));
                     }
                     return window.Plotly;
+                }).catch(error => {
+                    plotlyPromise = null;
+                    throw error;
                 });
         }
         return plotlyPromise;
     }
+
+    const chartSizes = new ResizeObserver(entries => {
+        for (const {target, contentRect} of entries) {
+            if (target.isConnected && contentRect.width > 0) {
+                window.Plotly.Plots?.resize(target);
+            }
+        }
+    });
 
     function initializeCharts(root=document) {
         for (const node of root.querySelectorAll(
@@ -1158,40 +1434,46 @@
             if (!chart?.data?.length) {
                 continue;
             }
-            const information = chart.data[0] || {};
-            if (information.type === "value") {
-                const value = document.createElement("strong");
-                value.className = "vs-chart-value";
-                value.textContent = information.value ?? "";
-                node.replaceChildren(value);
-                continue;
-            }
-            if (information.type === "error") {
-                const error = document.createElement("p");
-                error.className = "vs-chart-error";
-                error.textContent = information.message || "";
-                node.replaceChildren(error);
-                continue;
-            }
-            loadPlotly().then(function (Plotly) {
-                if (!node.isConnected) {
-                    return;
-                }
-                const layout = Object.assign({}, chart.layout || {}, {
-                    autosize: true,
-                    separators: ",.",
-                    margin: Object.assign({
-                        t: 40, l: 40, r: 40, b: 40,
-                    }, chart.layout?.margin || {}),
-                });
-                const config = Object.assign({}, chart.config || {}, {
-                    responsive: true,
-                });
-                return Plotly.newPlot(node, chart.data, layout, config);
-            }).catch(function (error) {
+            renderChart(node, chart).catch(error => {
                 node.textContent = error.message;
                 node.classList.add("vs-chart-error");
             });
+        }
+    }
+
+    async function renderChart(node, chart) {
+        const information = chart.data[0] || {};
+        if (information.type === "value") {
+            const value = document.createElement("strong");
+            value.className = "vs-chart-value";
+            value.textContent = information.value ?? "";
+            node.replaceChildren(value);
+            return;
+        }
+        if (information.type === "error") {
+            const error = document.createElement("p");
+            error.className = "vs-chart-error";
+            error.textContent = information.message || "";
+            node.replaceChildren(error);
+            return;
+        }
+        const Plotly = await loadPlotly();
+        if (!node.isConnected) return;
+        const layout = Object.assign({}, chart.layout || {}, {
+            autosize: true,
+            separators: ",.",
+            margin: Object.assign({
+                t: 40, l: 40, r: 40, b: 40,
+            }, chart.layout?.margin || {}),
+        });
+        const config = Object.assign({}, chart.config || {}, {
+            responsive: true,
+        });
+        await Plotly.newPlot(node, chart.data, layout, config);
+        if (!node.isConnected) {
+            Plotly.purge(node);
+        } else if (node.closest(".vs-chat-content")) {
+            chartSizes.observe(node);
         }
     }
 
@@ -1227,20 +1509,17 @@
                 if (!widget.isConnected) {
                     return;
                 }
-                let synchronizing = false;
                 const editor = monaco.editor.create(host, {
                     value: source.value || "",
                     language: widget.dataset.codeLanguage || "plaintext",
-                    theme: "vs-dark",
+                    theme: document.documentElement.dataset.theme === "dark"
+                        ? "vs-dark" : "vs",
                     readOnly: widget.dataset.codeReadonly === "true",
                     automaticLayout: true,
                 });
                 widget._cassiniEditor = editor;
                 source.classList.add("vs-code-source-ready");
                 editor.getModel().onDidChangeContent(function () {
-                    if (synchronizing) {
-                        return;
-                    }
                     source.value = editor.getValue();
                     source.dispatchEvent(new Event("input", {bubbles: true}));
                 });
@@ -1255,8 +1534,9 @@
                     editor.addCommand(
                         monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS,
                         function () {
-                            source.dispatchEvent(new Event(
-                                "change", {bubbles: true}));
+                            if (source.value !== (source.dataset.serverValue ?? source.defaultValue)) {
+                                source.dispatchEvent(new Event("change", {bubbles: true}));
+                            }
                             window.setTimeout(function () {
                                 document.querySelector(
                                     "[data-shortcut-action='save']" +
@@ -1264,9 +1544,6 @@
                             }, 0);
                         });
                 }
-                synchronizing = true;
-                editor.setValue(source.value || "");
-                synchronizing = false;
             }).catch(function (error) {
                 widget.dataset.codeInitialized = "error";
                 host.textContent = error.message;
@@ -1527,7 +1804,131 @@
         scheduleNoticeDismissal();
     }
 
+    let mermaidPromise;
+    let diagramNumber = 0;
+    let tabulatorPromise;
+
+    async function renderAssistantBlock(code) {
+        const source = code.parentElement;
+        const text = code.textContent.trim();
+        const widget = document.createElement("div");
+        try {
+            if (code.classList.contains("language-mermaid")) {
+                // Do not let a reply override Mermaid's security settings.
+                if (!text || /^(---|\s*%%\{)/m.test(text)) return;
+                if (!mermaidPromise) {
+                    mermaidPromise = loadExternalScript(
+                        "https://cdn.jsdelivr.net/npm/mermaid@11.12.2/dist/mermaid.min.js"
+                    ).then(() => {
+                        window.mermaid.initialize({
+                            startOnLoad: false,
+                            securityLevel: "strict",
+                            suppressErrorRendering: true,
+                        });
+                        return window.mermaid;
+                    }).catch(error => {
+                        mermaidPromise = null;
+                        throw error;
+                    });
+                }
+                const mermaid = await mermaidPromise;
+                if (!source.isConnected) return;
+                const {svg} = await mermaid.render(
+                    "cassini-diagram-" + ++diagramNumber, text);
+                const image = new Image();
+                image.className = "vs-chat-diagram";
+                image.alt = text;
+                image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+                await image.decode();
+                source.replaceWith(image);
+                return;
+            }
+
+            const payload = JSON.parse(text);
+            if (code.classList.contains("language-chart")) {
+                if (!Array.isArray(payload?.data) || !payload.data[0]) return;
+                if (payload.layout) delete payload.layout.width;
+                widget.className = "vs-chart";
+                widget.dataset.cassiniChart = "true";
+                widget.dataset.chartInitialized = "true";
+                source.replaceWith(widget);
+                await renderChart(widget, payload);
+                return;
+            }
+
+            const {columns, data} = payload;
+            if (!Array.isArray(columns) || !columns.length || !Array.isArray(data)
+                    || !columns.every(column => typeof column?.title === "string"
+                        && typeof column.field === "string" && column.field)
+                    || !data.every(row => row && typeof row === "object"
+                        && !Array.isArray(row))) return;
+
+            // Keep field paths, formatters and other options out of model control.
+            const rows = data.map(row => {
+                const values = {};
+                columns.forEach(({field}, index) => {
+                    const value = Object.hasOwn(row, field) ? row[field] : null;
+                    if (value !== null && typeof value === "object") {
+                        throw new TypeError("Expected a scalar table cell");
+                    }
+                    values["col" + index] = value;
+                });
+                return values;
+            });
+            if (!tabulatorPromise) {
+                const base = "https://cdn.jsdelivr.net/npm/tabulator-tables@6.3.1/dist";
+                const link = document.createElement("link");
+                link.rel = "stylesheet";
+                link.href = base + "/css/tabulator.min.css";
+                const styles = new Promise((resolve, reject) => {
+                    link.onload = resolve;
+                    link.onerror = reject;
+                    document.head.append(link);
+                });
+                tabulatorPromise = Promise.all([
+                    styles, loadExternalScript(base + "/js/tabulator.min.js"),
+                ]).catch(error => {
+                    link.remove();
+                    tabulatorPromise = null;
+                    throw error;
+                });
+            }
+            await tabulatorPromise;
+            if (!source.isConnected) return;
+            source.replaceWith(widget);
+            widget._cassiniTable = new window.Tabulator(widget, {
+                data: rows,
+                layout: "fitColumns",
+                maxHeight: "60vh",
+                columns: columns.map(({title}, index) => ({
+                    title,
+                    field: "col" + index,
+                    titleFormatter: "plaintext",
+                    formatter: "plaintext",
+                    headerFilter: "input",
+                    headerFilterPlaceholder: "",
+                    minWidth: 100,
+                })),
+            });
+        } catch {
+            // Incomplete replies and failed library loads remain readable.
+            if (widget.classList.contains("js-plotly-plot")) {
+                window.Plotly.purge(widget);
+            }
+            widget.replaceWith(source);
+        }
+    }
+
     function renderChatMarkdown(panel) {
+        if (!window.showdown && panel.querySelector("[data-chat-markdown]")) {
+            loadExternalScript("https://cdnjs.cloudflare.com/ajax/libs/" +
+                "showdown/2.1.0/showdown.min.js").then(() => {
+                if (panel.isConnected && window.showdown) {
+                    renderChatMarkdown(panel);
+                }
+            }).catch(error => showClientNotice(error.message, true));
+            return;
+        }
         for (const node of panel.querySelectorAll(
                 "[data-chat-markdown]:not([data-markdown-rendered])")) {
             node.dataset.markdownRendered = "true";
@@ -1544,21 +1945,45 @@
             });
             const template = document.createElement("template");
             template.innerHTML = converter.makeHtml(node.textContent || "");
-            template.content.querySelectorAll(
-                "script, iframe, object, embed, form").forEach(
-                element => element.remove());
+            const allowed = "p,br,hr,blockquote,code,pre,em,strong,b,i,s,del," +
+                "ul,ol,li,h1,h2,h3,h4,h5,h6,table,thead,tbody,tr,th,td," +
+                "a,details,summary,span,div,sup,sub";
             for (const element of template.content.querySelectorAll("*")) {
+                if (!element.matches(allowed) ||
+                        element.namespaceURI !== "http://www.w3.org/1999/xhtml") {
+                    element.remove();
+                    continue;
+                }
+                const link = element.getAttribute("href");
+                const language = element.matches("pre > code") &&
+                    Array.from(element.classList).find(name =>
+                        ["language-chart", "language-mermaid", "language-tabulator"].includes(name));
                 for (const attribute of Array.from(element.attributes)) {
-                    const name = attribute.name.toLowerCase();
-                    const value = attribute.value.trim().toLowerCase();
-                    if (name.startsWith("on") ||
-                            ((name === "href" || name === "src") &&
-                             value.startsWith("javascript:"))) {
-                        element.removeAttribute(attribute.name);
+                    element.removeAttribute(attribute.name);
+                }
+                if (language) element.className = language;
+                if (element.matches("a") && link) {
+                    const url = URL.parse(link, document.baseURI);
+                    if (url && ["https:", "http:", "mailto:"].includes(url.protocol)) {
+                        element.href = url.href;
+                        element.rel = "noopener noreferrer";
+                        element.target = "_blank";
                     }
                 }
             }
+            for (const table of template.content.querySelectorAll("table")) {
+                const scroll = document.createElement("div");
+                scroll.tabIndex = 0;
+                scroll.className = "vs-chat-table";
+                table.replaceWith(scroll);
+                scroll.append(table);
+            }
             node.replaceChildren(template.content);
+            if (node.closest(".vs-chat-assistant")) {
+                for (const code of node.querySelectorAll("pre > code[class]")) {
+                    renderAssistantBlock(code);
+                }
+            }
         }
     }
 
@@ -1672,9 +2097,9 @@
             transfer.items.add(file);
         }
         for (const file of Array.from(files)) {
-            if (transfer.files.length >= 5) {
-            showClientNotice(tr(
-                "A maximum of five attachments is allowed."), true);
+            if (transfer.files.length >= 30) {
+                showClientNotice(tr(
+                    "A maximum of 30 attachments is allowed."), true);
                 break;
             }
             transfer.items.add(file);
@@ -1815,6 +2240,19 @@
         }
     }
 
+    document.addEventListener("submit", event => {
+        const button = event.target.querySelector("[data-help-voice]");
+        const capture = voiceRecorders.get(button);
+        if (capture) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            capture.send = true;
+            if (capture.recorder.state === "recording") {
+                capture.recorder.stop();
+            }
+        }
+    }, true);
+
     async function toggleVoiceRecording(button) {
         const active = voiceRecorders.get(button);
         if (active) {
@@ -1827,13 +2265,54 @@
                 "Speech recognition is not available."), true);
             return;
         }
+        let stream, audio, frame, waveform;
+        button.disabled = true;
         try {
-            const stream = await navigator.mediaDevices.getUserMedia({
+            stream = await navigator.mediaDevices.getUserMedia({
                 audio: true,
             });
+            if (!button.isConnected) {
+                stream.getTracks().forEach(track => track.stop());
+                return;
+            }
             const chunks = [];
             const recorder = new MediaRecorder(stream);
-            voiceRecorders.set(button, {recorder, stream});
+            const capture = {recorder, send: false};
+            voiceRecorders.set(button, capture);
+            waveform = document.createElement("canvas");
+            waveform.className = "vs-voice-waveform";
+            waveform.setAttribute("role", "img");
+            waveform.setAttribute("aria-label", tr("Listening to the microphone"));
+            const form = button.closest("form");
+            const message = form.querySelector("#message");
+            message.before(waveform);
+            const canvas = waveform.getContext("2d");
+            if (window.AudioContext && canvas) {
+                audio = new AudioContext();
+                const analyser = audio.createAnalyser();
+                analyser.fftSize = 512;
+                audio.createMediaStreamSource(stream).connect(analyser);
+                const samples = new Uint8Array(analyser.fftSize);
+                canvas.strokeStyle = getComputedStyle(message).color;
+                canvas.lineWidth = 3;
+                function draw() {
+                    if (!button.isConnected) {
+                        if (recorder.state === "recording") {
+                            recorder.stop();
+                        }
+                        return;
+                    }
+                    analyser.getByteTimeDomainData(samples);
+                    canvas.clearRect(0, 0, waveform.width, waveform.height);
+                    canvas.beginPath();
+                    samples.forEach((value, i) => canvas.lineTo(
+                        i * waveform.width / samples.length,
+                        value * waveform.height / 256));
+                    canvas.stroke();
+                    frame = requestAnimationFrame(draw);
+                }
+                frame = requestAnimationFrame(draw);
+            }
             button.classList.add("vs-recording");
             recorder.addEventListener("dataavailable", event => {
                 if (event.data.size) {
@@ -1842,6 +2321,9 @@
             });
             recorder.addEventListener("stop", async function () {
                 stream.getTracks().forEach(track => track.stop());
+                cancelAnimationFrame(frame);
+                waveform.remove();
+                audio?.close();
                 voiceRecorders.delete(button);
                 button.classList.remove("vs-recording");
                 if (!chunks.length) {
@@ -1850,7 +2332,7 @@
                 const panel = button.closest("#help-panel");
                 const input = panel?.querySelector("#message");
                 const url = panel?.dataset.transcribeUrl;
-                if (!input || !url) {
+                if (!input?.isConnected || !url) {
                     return;
                 }
                 const data = new FormData();
@@ -1870,7 +2352,11 @@
                     input.value = [
                         input.value.trim(), result.text || "",
                     ].filter(Boolean).join(" ");
-                    input.focus();
+                    if (capture.send && result.text?.trim() && input.isConnected) {
+                        form.requestSubmit();
+                    } else {
+                        input.focus();
+                    }
                 } catch (error) {
                     showClientNotice(tr(
                         "The audio could not be transcribed."), true);
@@ -1878,10 +2364,18 @@
             }, {once: true});
             recorder.start();
         } catch (error) {
+            stream?.getTracks().forEach(track => track.stop());
+            cancelAnimationFrame(frame);
+            audio?.close();
+            waveform?.remove();
+            button.classList.remove("vs-recording");
+            voiceRecorders.delete(button);
             if (error.name !== "NotAllowedError") {
                 showClientNotice(tr(
                     "The microphone could not be started."), true);
             }
+        } finally {
+            button.disabled = false;
         }
     }
 
@@ -1928,6 +2422,9 @@
         if (!panel) {
             return;
         }
+        const chat = panel.querySelector("#assistant-chat");
+        if (!chat || chat.dataset.initialized) return;
+        chat.dataset.initialized = "true";
         renderChatMarkdown(panel);
         const output = panel.querySelector(".vs-chat-messages");
         if (output) {
@@ -1938,7 +2435,10 @@
         if (speechEnabled) {
             speakAssistant(panel, false);
         }
-        panel.querySelector("#message")?.focus({preventScroll: true});
+        if (!document.activeElement?.matches(
+                "input, textarea, select, [contenteditable=true]")) {
+            panel.querySelector("#message")?.focus({preventScroll: true});
+        }
     }
 
     function treeRowFromEvent(event, allowFieldControls) {
@@ -1953,7 +2453,18 @@
         return event.target.closest(".vs-row");
     }
 
-    function markTreeRowSelected(row, event, multiple) {
+    // Stop native range selection before the browser paints it. Ordinary
+    // drags and text selection inside editors keep their default behaviour.
+    document.addEventListener("mousedown", event => {
+        if (event.button !== 0 ||
+                !(event.shiftKey || event.ctrlKey || event.metaKey)) return;
+        const row = treeRowFromEvent(event, false);
+        if (!row?.dataset.rowSelectionKind) return;
+        event.preventDefault();
+        window.getSelection()?.removeAllRanges();
+    });
+
+    function markTreeRowSelected(row, event, multiple, checkbox=null) {
         const tree = row.closest(".vs-table-wrap");
         if (!tree) {
             return null;
@@ -1968,7 +2479,14 @@
                 "td.vs-select-column input[name='selected']");
             return checkbox?.checked;
         }));
-        if (multiple && event.shiftKey) {
+        if (checkbox) {
+            if (checkbox.closest("thead")) {
+                selected = new Set(checkbox.checked ? rows : []);
+                current = checkbox.checked ? rows[0] : null;
+            } else {
+                current = checkbox.checked ? row : rows.find(item => selected.has(item));
+            }
+        } else if (multiple && event.shiftKey) {
             current = current || rows[0];
             const start = rows.indexOf(current);
             const end = rows.indexOf(row);
@@ -1997,7 +2515,9 @@
                 checkbox.checked = isSelected;
             }
         }
-        const selectAll = tree.querySelector(
+        const copy = table.querySelector("[data-copy-selected-records]");
+        if (copy) copy.disabled = !selected.size;
+        const selectAll = table.querySelector(
             "thead .vs-select-column input[name='selected']");
         if (selectAll) {
             selectAll.checked = Boolean(rows.length) &&
@@ -2018,11 +2538,8 @@
         if (!treeDragState) {
             return;
         }
-        treeDragState.tree.querySelectorAll(
-            ".vs-row-drop-before, .vs-row-drop-after, " +
-            ".vs-row-drop-inside").forEach(row => row.classList.remove(
-                "vs-row-drop-before", "vs-row-drop-after",
-                "vs-row-drop-inside"));
+        treeDragState.target?.classList.remove(
+            "vs-row-drop-" + treeDragState.position);
         treeDragState.row.classList.remove("vs-row-dragging");
         treeDragState = null;
     }
@@ -2052,11 +2569,8 @@
         }
         event.preventDefault();
         event.dataTransfer.dropEffect = "move";
-        treeDragState.tree.querySelectorAll(
-            ".vs-row-drop-before, .vs-row-drop-after, " +
-            ".vs-row-drop-inside").forEach(row => row.classList.remove(
-                "vs-row-drop-before", "vs-row-drop-after",
-                "vs-row-drop-inside"));
+        treeDragState.target?.classList.remove(
+            "vs-row-drop-" + treeDragState.position);
         const rectangle = target.getBoundingClientRect();
         const position = (
             treeDragState.tree.dataset.treeChildren === "true" &&
@@ -2334,13 +2848,13 @@
     function setTableColumnPixels(table) {
         const columns = Array.from(table.querySelectorAll(
             ":scope > colgroup > col"));
-        let width = 0;
-        for (const column of columns) {
-            const columnWidth = column.getBoundingClientRect().width;
-            column.style.width = columnWidth + "px";
-            width += columnWidth;
-        }
-        table.style.width = width + "px";
+        // Measure before writing so earlier columns cannot redistribute
+        // space or trigger a layout for each subsequent column.
+        const widths = columns.map(column => column.getBoundingClientRect().width);
+        columns.forEach((column, index) => {
+            column.style.width = widths[index] + "px";
+        });
+        table.style.width = widths.reduce((sum, width) => sum + width, 0) + "px";
         return columns;
     }
 
@@ -2689,10 +3203,10 @@
             }
             for (const row of form?.querySelectorAll(
                     "[data-relation-search-row]") || []) {
-                row.classList.toggle(
-                    "vs-row-current",
-                    Boolean(row.querySelector(
-                        'input[name="value"]:checked')));
+                const checked = Boolean(row.querySelector(
+                    'input[name="value"]:checked'));
+                row.classList.toggle("vs-row-current", checked);
+                row.classList.toggle("vs-row-selected", checked);
             }
             const confirm = form?.querySelector(
                 "[data-relation-search-confirm]");
@@ -2877,6 +3391,9 @@
             event.preventDefault();
             const form = relationSearchRow.closest(
                 ".vs-relation-selection-form");
+            if (form?.dataset.relationOperation) {
+                return;
+            }
             const input = relationSearchRow.querySelector(
                 'input[name="value"]');
             if (input) {
@@ -3305,6 +3822,7 @@
     document.addEventListener("click", function (event) {
         const shortcutHelp = event.target.closest("[data-shortcut-help]");
         if (shortcutHelp) {
+            event.preventDefault();
             showShortcutHelp();
             return;
         }
@@ -3378,46 +3896,28 @@
             "vs-global-search-assistant-tip-visible",
             input.matches("[data-global-search-assistant]")
             && input === document.activeElement
-            && Boolean(input.value.trim()));
+            && /\S\s+\S/.test(input.value));
     }
 
     function sendGlobalSearchToAssistant(input) {
         const text = input?.value.trim();
-        if (!text) {
+        if (!text || !/\S\s+\S/.test(text)) {
             return false;
         }
         window.htmx.trigger(input, "htmx:abort");
-        input.value = "";
-        updateGlobalSearchAssistantTip(input);
-        input.closest("#global-search")?.querySelector(
-            ".vs-search-results")?.remove();
-
-        const send = function () {
-            const message = document.querySelector(
-                "[data-chat-form] #message");
-            const submit = message?.closest("form")?.querySelector(
-                "[data-chat-send]");
-            if (!message || !submit || submit.disabled) {
-                return;
+        const search = input.closest("#global-search");
+        window.htmx.ajax("POST", input.dataset.globalSearchAssistant, {
+            source: search,
+            target: "#sidebar-host",
+            swap: "outerHTML",
+            values: {content: text, response: "global-search"},
+        }).then(() => {
+            if (input.value.trim() === text && document.querySelector("#help-sidebar")) {
+                input.value = "";
+                updateGlobalSearchAssistantTip(input);
+                search.querySelector("#global-search-results")?.replaceChildren();
             }
-            message.value = text;
-            const form = message.closest("form");
-            window.htmx.ajax("POST", form.getAttribute("hx-post"), {
-                source: form,
-                target: "#help-panel",
-                swap: "outerHTML",
-            });
-        };
-        const help = document.querySelector("[data-panel-option='help']");
-        if (help?.getAttribute("aria-pressed") === "true") {
-            send();
-        } else if (help) {
-            window.htmx.ajax("POST", help.getAttribute("hx-post"), {
-                source: help,
-                target: "#cassini",
-                swap: "outerHTML",
-            }).then(send);
-        }
+        });
         return true;
     }
 
@@ -3490,7 +3990,7 @@
         }
         if (event.key === "Enter" && !event.shiftKey) {
             event.preventDefault();
-            if (input.value.trim()) {
+            if (input.value.trim() || chatFileInput(input)?.files.length) {
                 input.closest("form").querySelector(
                     "[data-chat-send]")?.click();
             }
@@ -3537,13 +4037,48 @@
         }
     });
     document.addEventListener("click", function (event) {
-        if (!event.target.closest?.("[data-panel-option]")) {
-            return;
+        const option = event.target.closest?.("[data-panel-option]");
+        if (!option) return;
+        if (compactLayout.matches && document.querySelector("#workspace-tabs .vs-tab")) {
+            const panel = option.dataset.panelOption;
+            if (panel === "none" ||
+                    panel === document.getElementById("sidebar-host")?.dataset.panel) {
+                event.preventDefault();
+                event.stopPropagation();
+                showCompactPanel(option.getAttribute("aria-pressed") === "true"
+                    ? "none" : panel);
+                return;
+            }
         }
         captureSidebarWidth(false);
         window.clearTimeout(sidebarWidthTimer);
         sidebarWidthTimer = null;
     }, true);
+    // Keep the source attached for HTMX's workspace queue. Only a
+    // confirmed background close can leave the current screen untouched.
+    document.addEventListener("htmx:beforeSend", function (event) {
+        const {elt, xhr} = event.detail;
+        if (!elt.matches(".vs-tab-close")) {
+            return;
+        }
+        const tab = elt.closest(".vs-tab");
+        const active = tab.classList.contains("vs-tab-active");
+        const workspace = document.getElementById("workspace");
+        if (elt.dataset.cleanTab) {
+            tab.style.display = "none";
+            if (active) {
+                workspace.style.visibility = "hidden";
+            }
+        }
+        xhr.addEventListener("loadend", () => {
+            if (xhr.status === 204 && xhr.getResponseHeader("X-Cassini-Closed")) {
+                tab.remove();
+            } else {
+                tab.style.removeProperty("display");
+            }
+            workspace.style.removeProperty("visibility");
+        }, {once: true});
+    });
     document.addEventListener("htmx:beforeRequest", function () {
         rememberFocus();
     });
@@ -3563,7 +4098,34 @@
         "htmx:beforeSwap", prepareFocusedPreservation);
     document.addEventListener("htmx:beforeSwap", function (event) {
         const responseURL = event.detail?.xhr?.responseURL;
-        if (!responseURL || !document.querySelector(".vs-shell")) {
+        if (responseURL && /\/help\/chat(?:\/refresh)?$/.test(new URL(responseURL).pathname)) {
+            const chat = document.getElementById("assistant-chat");
+            event.detail.xhr.previousChat = chat?.dataset.conversation;
+            event.detail.xhr.previousArtifact = Number(chat?.dataset.latestArtifact || 0);
+            const source = event.detail.requestConfig?.elt;
+            event.detail.xhr.chatUpload = source?.matches("[data-chat-form]") &&
+                Boolean(source.querySelector("[data-chat-files]")?.files.length);
+        }
+        const refresh = responseURL &&
+            new URL(responseURL).pathname.endsWith("/help/chat/refresh");
+        if (refresh && (event.detail.target !== document.getElementById("assistant-chat") ||
+                event.detail.target.querySelector(".htmx-request"))) {
+            event.detail.shouldSwap = false;
+            return;
+        }
+        if (refresh || event.detail.requestConfig?.elt?.matches(".vs-chat-stop")) {
+            const form = document.querySelector("[data-chat-form]");
+            if (form && event.detail.shouldSwap) {
+                const template = document.createElement("template");
+                template.innerHTML = event.detail.serverResponse;
+                const replacement = template.content.querySelector("[data-chat-form]");
+                if (replacement) {
+                    replacement.setAttribute("hx-preserve", "true");
+                    event.detail.serverResponse = template.innerHTML;
+                }
+            }
+        }
+        if (!responseURL || !document.querySelector("#cassini")) {
             return;
         }
         const url = new URL(responseURL, window.location.href);
@@ -3572,7 +4134,170 @@
             window.location.replace(url.href);
         }
     });
+    const seenMessages = new IntersectionObserver(entries => {
+        for (const entry of entries) {
+            const log = entry.target.parentElement;
+            if (entry.isIntersecting && log?.dataset.seenUrl && !document.hidden) {
+                seenMessages.unobserve(entry.target);
+                window.htmx.ajax("POST", log.dataset.seenUrl, {
+                    source: log, swap: "none", values: {content: log.dataset.lastMessage},
+                });
+            }
+        }
+    });
+    function setMenuExpanded(row, expanded) {
+        const toggle = row.querySelector(".vs-menu-toggle");
+        const title = (expanded ? "Collapse " : "Expand ") + toggle.dataset.menuLabel;
+        toggle.title = title;
+        toggle.setAttribute("aria-label", title);
+        row.querySelectorAll("[aria-expanded]").forEach(button => {
+            button.setAttribute("aria-expanded", String(expanded));
+        });
+        row.classList.toggle("vs-hierarchy-expanded", expanded);
+        row.parentElement.classList.toggle("vs-menu-item-expanded", expanded);
+        row.nextElementSibling.hidden = !expanded;
+    }
+
+    // A refresh or action on the current tab must not add another
+    // identical history entry or discard the user's forward history.
+    document.addEventListener("htmx:beforeHistoryUpdate", event => {
+        const change = event.detail.history;
+        if (change.type === "push" &&
+                new URL(change.path, document.baseURI).href === location.href) {
+            change.type = "replace";
+        }
+    });
+    document.addEventListener("change", event => {
+        const select = event.target;
+        if (!select.matches(".vs-chat-notify")) return;
+        select.parentElement.dataset.notify = select.value;
+        select.title = select.selectedOptions[0].textContent;
+    }, true);
+
+    document.addEventListener("htmx:beforeRequest", event => {
+        const select = event.detail.elt;
+        if (!select.matches(".vs-chat-notify")) return;
+        select.disabled = true;
+        select.addEventListener("htmx:afterRequest", result => {
+            select.disabled = false;
+            if (result.detail.xhr.status === 204) {
+                for (const option of select.options) {
+                    option.defaultSelected = option.selected;
+                }
+            } else {
+                select.value = select.querySelector("[selected]").value;
+                select.parentElement.dataset.notify = select.value;
+                select.title = select.selectedOptions[0].textContent;
+            }
+        }, {once: true});
+    });
+
+    document.addEventListener("htmx:configRequest", event => {
+        const log = event.detail.elt;
+        if (log.matches("[data-relation-remove]")) {
+            const table = log.closest(".vs-x2many-panel").querySelector(
+                ".vs-x2many-table");
+            if (table) {
+                // A row click may still be waiting for the double-click delay.
+                window.clearTimeout(rowClickTimer);
+                rowClickTimer = null;
+                const rows = table.querySelectorAll(
+                    ":scope > tbody > tr.vs-row-selected");
+                event.detail.parameters.selection = JSON.stringify(
+                    Array.from(rows, row => row.dataset.record));
+            }
+        }
+        if (log.matches(".vs-select-column input[hx-target^='#toolbar-heading-state-']")) {
+            // Include any pending single click in this checkbox change.
+            window.clearTimeout(rowClickTimer);
+            rowClickTimer = null;
+            const row = log.closest("tr");
+            const selection = markTreeRowSelected(row, event, true, log);
+            if (row.dataset.record && selection) {
+                event.detail.parameters.selection = JSON.stringify(selection.records);
+                event.detail.parameters.current = selection.current;
+            }
+        }
+        if (log.matches(".vs-menu-toggle, .vs-menu-group")) {
+            const row = log.closest(".vs-menu-row");
+            const open = log.getAttribute("aria-expanded") !== "true";
+            const mode = !open ? "close" :
+                row.nextElementSibling.childElementCount ? "restore" : "load";
+            event.detail.headers["X-Cassini-Branch"] = mode;
+            event.detail.headers["X-Cassini-Depth"] = String(
+                Number(row.style.getPropertyValue("--vs-hierarchy-depth")) + 1);
+            if (mode !== "load") setMenuExpanded(row, open);
+        }
+        if (log.matches(".vs-tab-close")) {
+            event.detail.headers["X-Cassini-Owner"] = log.dataset.screenOwner || "";
+        }
+        if (log.matches(".vs-record-messages")) {
+            if (document.hidden) {
+                event.preventDefault();
+                return;
+            }
+            const last = log.firstElementChild?.dataset.lastMessage;
+            if (last) {
+                event.detail.headers["X-Cassini-Last-Message"] = last;
+            }
+        }
+    });
     document.addEventListener("htmx:afterSwap", function (event) {
+        const xhr = event.detail.xhr;
+        if (xhr && event.detail.target?.matches(".vs-tree-loader")) {
+            // HTMX fires afterSwap for each inserted row. Run the global
+            // focus, layout and widget updates once for the whole batch.
+            if (xhr.treeRowsInitialized) return;
+            xhr.treeRowsInitialized = true;
+            const selectAll = event.detail.elt.closest("table")?.querySelector(
+                "thead .vs-select-column input[name='selected']");
+            if (selectAll?.checked) {
+                selectAll.checked = false;
+                selectAll.indeterminate = true;
+            }
+        }
+        if (xhr && xhr.previousArtifact !== undefined) {
+            const chat = document.getElementById("assistant-chat");
+            if (chat && (!xhr.previousChat || xhr.previousChat === chat.dataset.conversation) &&
+                    (xhr.chatUpload || Number(chat.dataset.latestArtifact) > xhr.previousArtifact)) {
+                delete xhr.previousArtifact;
+                const artifacts = chat.querySelector("[data-chat-artifacts]");
+                window.setTimeout(() => {
+                    if (artifacts?.isConnected && !document.querySelector(".vs-modal-backdrop [role=dialog]")) {
+                        artifacts.click();
+                    }
+                }, 0);
+            }
+        }
+        if (event.detail.elt.matches(".vs-hierarchy-children")) {
+            setMenuExpanded(event.detail.elt.previousElementSibling, true);
+            return;
+        }
+        const chatAction = xhr?.getResponseHeader("X-Cassini-Chat");
+        if (chatAction) {
+            const host = event.detail.target;
+            if (chatAction === "post") {
+                const composer = host.closest(".vs-record-chat")?.querySelector("textarea");
+                if (composer && composer.value === event.detail.requestConfig.parameters.content) {
+                    composer.value = "";
+                }
+            }
+            host.scrollTop = host.scrollHeight;
+            const log = host.firstElementChild;
+            if (log?.dataset.seenUrl && log.lastElementChild) {
+                seenMessages.observe(log.lastElementChild);
+            }
+            return;
+        }
+        if (compactLayout.matches) {
+            const target = event.detail.elt;
+            if (target.id === "sidebar-host") {
+                const workspace = document.getElementById("workspace");
+                if (workspace) workspace.dataset.compactPanel = target.dataset.panel;
+            } else if (target.id === "workspace") {
+                initializeCompactLayout();
+            }
+        }
         restoreFocus();
         initializeSearchCompletions();
         focusPendingSearch();
@@ -3601,15 +4326,20 @@
         if (!root) {
             return;
         }
-        const codeWidgets = root.matches?.("[data-code-widget]")
-            ? [root] : Array.from(root.querySelectorAll?.(
-                "[data-code-widget]") || []);
-        codeWidgets.forEach(widget => widget._cassiniEditor?.dispose());
-        const charts = root.matches?.("[data-cassini-chart]")
-            ? [root] : Array.from(root.querySelectorAll?.(
-                "[data-cassini-chart]") || []);
-        if (window.Plotly?.purge) {
-            charts.forEach(chart => window.Plotly.purge(chart));
+        if (root.dataset?.seenUrl && root.lastElementChild) {
+            seenMessages.unobserve(root.lastElementChild);
+        }
+        // HTMX visits each descendant. Scanning each subtree again makes
+        // closing large trees expensive and disposes editors repeatedly.
+        root._cassiniEditor?.dispose();
+        root._cassiniTable?.destroy();
+        if (root.dataset?.cassiniChart) {
+            chartSizes.unobserve(root);
+            window.Plotly?.purge?.(root);
+        }
+        const capture = voiceRecorders.get(root);
+        if (capture?.recorder.state === "recording") {
+            capture.recorder.stop();
         }
     });
     document.addEventListener(
@@ -3661,14 +4391,15 @@
         });
     });
 
-    document.addEventListener("htmx:afterSettle", function (event) {
+    // A 204 has no swap and consequently no afterSettle event.
+    document.addEventListener("htmx:afterRequest", function (event) {
         const request = event.detail?.xhr || event.detail?.elt;
         const fieldRequest = request && pendingFieldRequests.get(request);
         if (!fieldRequest) {
             return;
         }
         pendingFieldRequests.delete(request);
-        if (fieldRequest.editor.isConnected &&
+        if (event.detail.successful && fieldRequest.editor.isConnected &&
                 editorValue(fieldRequest.editor) === fieldRequest.value) {
             fieldRequest.editor.dataset.serverValue = fieldRequest.value;
         }
@@ -3788,6 +4519,64 @@
         }
     });
 
+    const clientVersion = document.querySelector('meta[name="cassini-version"]')?.content;
+    let upgradePending = false;
+    let checkingVersion = false;
+    const editing = "input, textarea, select, [contenteditable=true]";
+    function checkVersion(responseVersion) {
+        if (responseVersion && clientVersion && responseVersion !== clientVersion) {
+            upgradePending = true;
+            window.setTimeout(refreshVisibleScreen, 250);
+        }
+    }
+
+    function refreshVisibleScreen() {
+        if (!clientVersion || !document.getElementById("cassini") ||
+                checkingVersion || document.hidden || document.querySelector(
+                ".htmx-request, [data-pending-field-requests], [role=dialog], " +
+                "[role=alertdialog], .vs-recording, details[open]")) {
+            return;
+        }
+        const focused = document.activeElement?.matches(editing);
+        if (upgradePending) {
+            if (!focused && !document.querySelector("#message")?.value &&
+                    !document.querySelector(".vs-record-chat textarea")?.value &&
+                    !Array.from(document.querySelectorAll("input[type=file]")).some(input => input.files.length)) {
+                window.location.reload();
+            }
+            return;
+        }
+        const screen = document.querySelector("#active-panel > [data-refresh-url]");
+        if (!focused && screen && !screen.querySelector(".vs-record-chat")) {
+            screen.dataset.initialFocus = "false";
+            window.htmx.ajax("POST", screen.dataset.refreshUrl, {
+                source: screen, target: screen, swap: "outerHTML",
+                headers: {
+                    "X-Cassini-Refresh": "idle",
+                    "X-Cassini-Deferred": screen.dataset.refreshDeferred || "",
+                },
+            }).catch(() => {}); // Retry on the next visible interval.
+        } else {
+            checkingVersion = true;
+            fetch(cassiniDatabasePrefix() + "/cassini/version", {cache: "no-store"})
+                .then(response => checkVersion(response.headers.get("X-Cassini-Version")))
+                .catch(() => {})
+                .finally(() => checkingVersion = false);
+        }
+    }
+
+    document.addEventListener("htmx:afterRequest", event => {
+        const mode = event.detail.requestConfig?.headers["X-Cassini-Branch"];
+        if (mode && mode !== "load" && (event.detail.failed ||
+                event.detail.xhr?.getResponseHeader("HX-Reswap") === "none")) {
+            const row = event.detail.elt.closest(".vs-menu-row");
+            if (row) setMenuExpanded(row, mode === "close");
+        }
+        checkVersion(event.detail.xhr?.getResponseHeader("X-Cassini-Version"));
+    });
+    document.addEventListener("visibilitychange", refreshVisibleScreen);
+    window.setInterval(refreshVisibleScreen, 30000);
+
     window.addEventListener("DOMContentLoaded", function () {
         document.addEventListener("voyager-download", function (event) {
             startDownloads(event.detail && (
@@ -3798,6 +4587,13 @@
                 event.detail.value || event.detail));
         });
         window.htmx.config.historyCacheSize = 0;
+        // A tab's HTMX response contains only workspace fragments. History
+        // navigation needs the full page, including the header and sidebar.
+        window.htmx.config.refreshOnHistoryMiss = true;
+        // Tab buttons must be usable as soon as the new strip appears.
+        window.htmx.config.defaultSettleDelay = 0;
+        initializeCompactLayout(
+            performance.getEntriesByType("navigation")[0]?.type === "reload");
         syncShellState();
         syncWorkspaceStickyOffsets();
         window.requestAnimationFrame(syncWorkspaceStickyOffsets);
@@ -3806,6 +4602,7 @@
         initializeSeasonalLogo();
         initializeSearchCompletions();
         initializeDynamicWidgets();
+        restoreReloadFocus();
         scheduleInitialFormFocus();
     });
     window.addEventListener("load", syncWorkspaceStickyOffsets);

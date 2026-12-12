@@ -92,7 +92,7 @@ class TestReport(WebTestCase):
             'dialog', name='Graph')).to_be_visible()
         expect(page.locator('.vs-wizard')).to_be_visible()
         expect(page.locator(
-                '[data-field="level"] input')).to_have_value('1')
+                '[data-field="level"] [data-numeric-display]')).to_have_value('1')
 
         with page.expect_download(timeout=30000) as download_info:
             page.get_by_role('button', name='Print', exact=True).click()

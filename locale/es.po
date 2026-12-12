@@ -1737,8 +1737,8 @@ msgid "A flat tree can not contain child records"
 msgstr "Un árbol plano no puede contener registros hijos"
 
 msgctxt "xgettext:x:"
-msgid "A maximum of five attachments is allowed."
-msgstr "Se permite un máximo de cinco archivos adjuntos."
+msgid "A maximum of 30 attachments is allowed."
+msgstr "Se permite un máximo de 30 archivos adjuntos."
 
 msgctxt "xgettext:x:"
 msgid "A new task"
@@ -1894,8 +1894,8 @@ msgid "Cassini state infrastructure"
 msgstr "Infraestructura de estado de Cassini"
 
 msgctxt "xgettext:x:"
-msgid "Change preferences and company"
-msgstr "Cambiar las preferencias y la empresa"
+msgid "Notifications\nPreferences and company\nLog out"
+msgstr "Notificaciones\nPreferencias y empresa\nSalir"
 
 msgctxt "xgettext:x:"
 msgid "Choose a CSV file to import"
@@ -2060,8 +2060,8 @@ msgid "Current values"
 msgstr "Valores actuales"
 
 msgctxt "xgettext:x:"
-msgid "Cycle side panel"
-msgstr "Cambia el panel lateral"
+msgid "Cycle between expanded view, menu and help"
+msgstr "Alterna entre pantalla extendida, menú y ayuda"
 
 msgctxt "xgettext:x:"
 msgid "Dashboard"
@@ -2096,8 +2096,13 @@ msgid "Delete Export"
 msgstr "Eliminar exportación"
 
 msgctxt "xgettext:x:"
-msgid "Delete the selected records?"
-msgstr "¿Quiere eliminar los registros seleccionados?"
+msgid "Delete this record?"
+msgstr "¿Quiere eliminar este registro?"
+
+#, python-format
+msgctxt "xgettext:x:"
+msgid "Delete the %(count)s selected records?"
+msgstr "¿Quiere eliminar los %(count)s registros seleccionados?"
 
 msgctxt "xgettext:x:"
 msgid "Deleting related records is not allowed"
@@ -2338,16 +2343,20 @@ msgid "NaNs"
 msgstr "NaNs"
 
 msgctxt "xgettext:x:"
-msgid "NaNs and goblins"
-msgstr "NaNs y duendes"
+msgid "NaNs and elves"
+msgstr "NaNs y elfos"
 
 msgctxt "xgettext:x:"
 msgid "New"
 msgstr "Nuevo"
 
 msgctxt "xgettext:x:"
+msgid "Notifications"
+msgstr "Notificaciones"
+
+msgctxt "xgettext:x:"
 msgid "New conversation"
-msgstr "Conversación nueva"
+msgstr "Nueva conversación"
 
 msgctxt "xgettext:x:"
 msgid "New event"
@@ -3460,3 +3469,53 @@ msgstr "abrir las preferencias"
 msgctxt "xgettext:x:"
 msgid "switch view"
 msgstr "cambiar de vista"
+
+msgctxt "xgettext:x:"
+msgid "Unknown notebook page"
+msgstr "Página del cuaderno desconocida"
+
+msgctxt "xgettext:x:"
+msgid "Stop"
+msgstr "Detener"
+
+msgctxt "xgettext:x:"
+msgid "Shortcuts"
+msgstr "Atajos de teclado"
+
+msgctxt "xgettext:x:"
+msgid "Full manual"
+msgstr "Manual completo"
+
+msgctxt "xgettext:x:"
+msgid "Attachments are too large."
+msgstr "Los archivos adjuntos son demasiado grandes."
+
+msgctxt "xgettext:x:"
+msgid "WebAuthn could not complete. Try again."
+msgstr "No se ha podido completar WebAuthn. Inténtalo de nuevo."
+
+msgctxt "xgettext:x:"
+msgid "Use this browser"
+msgstr "Usar este navegador"
+
+msgctxt "xgettext:x:"
+msgid "Use USB security key"
+msgstr "Usar clave de seguridad USB"
+
+msgctxt "xgettext:x:"
+msgid "Chat"
+msgstr "Chat"
+
+msgctxt "xgettext:x:"
+msgid "Listening to the microphone"
+msgstr "Escuchando el micrófono"
+
+#, python-format
+msgctxt "xgettext:x:"
+msgid "%(model)s to delete"
+msgstr "%(model)s para eliminar"
+
+#, python-format
+msgctxt "xgettext:x:"
+msgid "%(model)s to remove"
+msgstr "%(model)s para desvincular"

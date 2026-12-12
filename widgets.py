@@ -8,16 +8,57 @@ from xml.etree import ElementTree
 from dominate.tags import (
     a, button, div, iframe, img, input_, label, object_, option, progress,
     select, span, textarea, ul)
+from trytond import __series__
+from trytond.model import fields
 from trytond.modules.xgettext import _
 from trytond.pool import Pool
 from trytond.pyson import PYSONDecoder
 from trytond.tools import timezone
-from trytond.tools.domain_inversion import domain_inversion, unique_value
 from trytond.transaction import Transaction
 
 from .icons import icon
-from .search import date_format, to_local_datetime
+from .search import date_format, domain_defaults, to_local_datetime
 from .state import decode_value
+
+
+TRYTON_SERIES = tuple(map(int, __series__.split('.')))
+
+
+def binary_filename(definition, filename, fallback=None):
+    """Strip the configured extension on upload and append it on download."""
+    extension = (definition.get('filename_ext') or '').lstrip('.')
+    name = filename or fallback
+    if not extension or not name:
+        return name
+    suffix = '.' + extension
+    if name.lower().endswith(suffix.lower()):
+        return name[:-len(suffix)] if fallback is None else name
+    return name if fallback is None else name + suffix
+
+
+def restore_empty_binaries(Model, rows, names):
+    """Older size reads conflate SQL NULL and empty blobs."""
+    if TRYTON_SERIES >= (8, 2):
+        return
+    for name in names:
+        field = Model._fields.get(name)
+        if not isinstance(field, fields.Binary) or field.file_id:
+            continue
+        ambiguous = {row['id']: row for row in rows if row.get(name) == 0}
+        if ambiguous:
+            for record in Model.search([
+                    ('id', 'in', list(ambiguous)), (name, '!=', None)]):
+                ambiguous[record.id][name] = b''
+
+
+def tree_column_keys(root):
+    """Number occurrences before filtering hidden or optional columns."""
+    occurrences = {}
+    for node in root.findall('field'):
+        name = node.get('name')
+        occurrence = occurrences[name] = occurrences.get(name, 0) + 1
+        key = name if occurrence == 1 else f'{name}:{occurrence}'
+        yield node, key, occurrence
 
 
 def dom_id(*parts):
@@ -158,8 +199,13 @@ class WidgetRenderer:
             record_id = -1
         self.state_context['id'] = record_id
         transaction_context = dict(Transaction().context)
+        if endpoint == 'context' or tab.get('context_form'):
+            transaction_context.update(decode_value(tab.get('context', {})))
+            for key, value in transaction_context.items():
+                self.state_context.setdefault(key, value)
+        else:
+            self.state_context.update(transaction_context)
         self.state_context['context'] = transaction_context
-        self.state_context.update(transaction_context)
 
     def render(self, name, attributes=None, compact=False):
         attributes = dict(attributes or {})
@@ -327,6 +373,8 @@ class WidgetRenderer:
                     required = value
                 else:
                     invisible = value
+        if isinstance(state_values, dict) and not state_values.get('editable', True):
+            readonly = True
         return readonly, required, invisible
 
     def evaluate(self, value, default=None):
@@ -432,6 +480,17 @@ class WidgetRenderer:
                 'hx_include': 'this',
                 'hx_sync': synchronization,
                 }
+        if self.endpoint == 'context':
+            UpdateField = self.pool.get('cassini.update.field')
+            return {
+                'hx_post': UpdateField.url(
+                    tab=self.tab['id'], record='context', field=name),
+                'hx_trigger': 'change',
+                'hx_target': '#screen-' + self.tab['id'],
+                'hx_swap': 'outerHTML',
+                'hx_include': 'this',
+                'hx_sync': 'body:queue all',
+                }
         if self.endpoint != 'record':
             return {}
         UpdateField = self.pool.get('cassini.update.field')
@@ -465,9 +524,15 @@ class WidgetRenderer:
         except (TypeError, ValueError):
             return 0
 
+    @staticmethod
+    def binary_present(value):
+        return value is not None and (TRYTON_SERIES >= (8, 2) or value != 0)
+
     @classmethod
     def humanize_binary_size(cls, value):
         """Format a byte size with the same SI units as Sao."""
+        if not cls.binary_present(value):
+            return ''
         size = cls.binary_size(value)
         units = ['', 'k', 'M', 'G', 'T', 'P', 'E', 'Z', 'Y', 'R', 'Q']
         unit = ''
@@ -476,10 +541,10 @@ class WidgetRenderer:
                 break
             size /= 1000
         return '%s%sB' % (
-            format(size, '.2f').rstrip('0').rstrip('.'), unit) if size else ''
+            format(size, '.2f').rstrip('0').rstrip('.'), unit)
 
     def binary_href(self, name, value, inline=False):
-        if not self.binary_size(value):
+        if not self.binary_present(value):
             return None
         if self.endpoint == 'record':
             Download = self.pool.get('cassini.download.binary')
@@ -504,10 +569,12 @@ class WidgetRenderer:
             'id': field_id + '-input',
             'name': (
                 'value'
-                if self.endpoint in {'record', 'x2many'} else name),
+                if self.endpoint in {'record', 'context', 'x2many'} else name),
             'disabled': readonly or None,
             'required': required or None,
             'aria_required': str(bool(required)).lower(),
+            'aria_invalid': ('true' if self.endpoint == 'context'
+                and name in self.tab.get('invalid', []) else None),
             'cls': 'vs-input',
             'hx_preserve': 'true',
             }
@@ -834,6 +901,29 @@ class WidgetRenderer:
                     cls='vs-relation',
                     data_relation_widget='true') as control:
                 with div(cls='vs-relation-input-group'):
+                    can_open = relation_value and relation_access['read']
+                    if can_open:
+                        with button(
+                                type='button',
+                                cls=(
+                                    'vs-relation-icon '
+                                    'vs-relation-icon-primary'),
+                                title=_('Open the record'),
+                                aria_label=_('Open the record'),
+                                tabindex='-1',
+                                hx_post=OpenRelationRecord.url(
+                                    tab=self.tab['id'],
+                                    model=definition.get('relation'),
+                                    record=relation_value,
+                                    source_record=self.record['key'],
+                                    field=name),
+                                hx_target='#workspace',
+                                hx_swap='outerHTML',
+                                data_relation_open='true',
+                                data_open_tab_url=OpenResource.url(
+                                    model=definition.get('relation'),
+                                    record=relation_value)):
+                            icon('open')
                     input_(
                         id=field_id + '-input',
                         type='text',
@@ -865,39 +955,17 @@ class WidgetRenderer:
                         hx_swap='outerHTML',
                         hx_sync='this:replace',
                         hx_include='this')
-                    if relation_value and relation_access['read']:
+                    if can_open and not readonly:
                         with button(
                                 type='button',
                                 cls=(
                                     'vs-relation-icon '
-                                    'vs-relation-icon-primary'),
-                                title=_('Open the record'),
-                                aria_label=_('Open the record'),
+                                    'vs-relation-icon-secondary'),
+                                title=_('Clear the field'),
+                                aria_label=_('Clear the field'),
                                 tabindex='-1',
-                                hx_post=OpenRelationRecord.url(
-                                    tab=self.tab['id'],
-                                    model=definition.get('relation'),
-                                    record=relation_value,
-                                    source_record=self.record['key'],
-                                    field=name),
-                                hx_target='#workspace',
-                                hx_swap='outerHTML',
-                                data_relation_open='true',
-                                data_open_tab_url=OpenResource.url(
-                                    model=definition.get('relation'),
-                                    record=relation_value)):
-                            icon('open')
-                        if not readonly:
-                            with button(
-                                    type='button',
-                                    cls=(
-                                        'vs-relation-icon '
-                                        'vs-relation-icon-secondary'),
-                                    title=_('Clear the field'),
-                                    aria_label=_('Clear the field'),
-                                    tabindex='-1',
-                                    data_relation_clear='true'):
-                                icon('clear')
+                                data_relation_clear='true'):
+                            icon('clear')
                     elif not readonly and relation_access['read']:
                         with button(
                                 type='button',
@@ -997,13 +1065,15 @@ class WidgetRenderer:
                 or definition.get('filename')
                 or getattr(self.Model._fields.get(name), 'filename', None))
             filename = self.values.get(filename_field)
-            size = self.binary_size(value)
+            download_name = binary_filename(
+                definition, filename, self.values.get('rec_name') or name)
+            present = self.binary_present(value)
             href = self.binary_href(name, value, inline=widget == 'document')
             binary_name = (
                 'value'
-                if self.endpoint in {'record', 'wizard', 'x2many'} else name)
+                if self.endpoint in {'record', 'context', 'wizard', 'x2many'} else name)
             if widget == 'document':
-                mimetype = mimetypes.guess_type(stringify(filename))[0]
+                mimetype = mimetypes.guess_type(stringify(download_name))[0]
                 style = []
                 for dimension in ('height', 'width'):
                     try:
@@ -1064,20 +1134,20 @@ class WidgetRenderer:
                                     'vs-image-placeholder '
                                     'vs-image-' + border),
                                 aria_hidden='true')
-                    if not readonly or (value and href):
+                    if not readonly or (present and href):
                         with div(
                                 cls='vs-image-toolbar',
                                 role='group',
                                 aria_label=_('Image actions')):
-                            if size and href:
+                            if present and href:
                                 with a(
                                         href=href,
                                         cls='vs-icon-button',
                                         title=_('Save as'),
                                         aria_label=_('Save as'),
-                                        download=filename or None):
+                                        download=download_name):
                                     icon('download')
-                            elif not size and not readonly:
+                            elif not present and not readonly:
                                 with label(
                                         cls=(
                                             'vs-icon-button '
@@ -1088,13 +1158,13 @@ class WidgetRenderer:
                                         id=field_id + '-input',
                                         name=binary_name,
                                         type='file',
-                                        accept=(
+                                        accept=attributes.get('filters') or (
                                             'image/png,image/jpeg,image/gif,'
                                             '.png,.jpg,.jpeg,.gif,.tif,.xpm'),
                                         cls='vs-file-input',
                                         **binary_htmx)
                                     icon('search')
-                            if value and not readonly:
+                            if present and not readonly:
                                 clear_values = self.htmx(
                                     name, field_id, widget)
                                 clear_values['hx_trigger'] = 'click'
@@ -1135,7 +1205,7 @@ class WidgetRenderer:
                         input_(type='text', **filename_attributes)
                     input_(
                         type='text', readonly=True,
-                        value=self.humanize_binary_size(size),
+                        value=self.humanize_binary_size(value),
                         cls='vs-input vs-binary-size',
                         aria_label=_('Size'), data_binary_size='true')
                     with div(
@@ -1147,9 +1217,9 @@ class WidgetRenderer:
                                     cls='vs-icon-button',
                                     title=_('Save as'),
                                     aria_label=_('Save as'),
-                                    download=filename or None):
+                                    download=download_name):
                                 icon('download')
-                        if not size and not readonly:
+                        if not present and not readonly:
                             with label(
                                     cls=(
                                         'vs-icon-button '
@@ -1161,9 +1231,10 @@ class WidgetRenderer:
                                     id=field_id + '-input',
                                     name=binary_name,
                                     type='file', cls='vs-file-input',
+                                    accept=attributes.get('filters'),
                                     **binary_htmx)
                                 icon('search')
-                        if size and not readonly:
+                        if present and not readonly:
                             clear_values = self.htmx(name, field_id, widget)
                             clear_values['hx_trigger'] = 'click'
                             clear_values['hx_vals'] = json.dumps({
@@ -1228,7 +1299,15 @@ class WidgetRenderer:
         view = views.get(str(view_id)) if view_id else views.get(view_type)
         if view:
             return view
+        # Match the context and arguments used by Tryton to prefetch
+        # the first relation view when parsing its parent form.
         context = {}
+        if self.tab.get('view_type') == 'form' and self.tab.get('search_context'):
+            context.update(decode_value(self.tab['search_context']))
+            context.update(Transaction().context)
+            context.update(decode_value(self.tab.get('context', {})))
+            if not self.tab.get('active_only', True):
+                context['active_test'] = False
         screen_width = self.tab.get('screen_width')
         if screen_width:
             context.update({
@@ -1236,6 +1315,8 @@ class WidgetRenderer:
                     'view_tree_width': True,
                     })
         with Transaction().set_context(context):
+            if view_id and modes[0] == view_type:
+                return Relation.fields_view_get(view_id=view_id)
             return Relation.fields_view_get(
                 view_id=view_id, view_type=view_type)
 
@@ -1324,6 +1405,8 @@ class WidgetRenderer:
                 record['id']: record
                 for record in Relation.read(ids, read_fields)
                 } if ids else {}
+            if binary_context:
+                restore_empty_binaries(Relation, records.values(), read_fields)
         for entry in entries:
             item = entry['item']
             if entry['id']:
@@ -1558,6 +1641,8 @@ class WidgetRenderer:
             can_create = False
         target = '#' + field_id
 
+        active_rows = [row for row in rows if not row['deleted']]
+
         def action_button(
                 action, image, title, disabled=False, values=None,
                 include=None):
@@ -1567,6 +1652,8 @@ class WidgetRenderer:
                     title=title,
                     aria_label=title,
                     disabled=disabled or None,
+                    data_relation_remove=(
+                        'true' if action in {'remove', 'delete'} else None),
                     hx_post=(
                         X2ManyAction.url(
                             tab=self.tab['id'],
@@ -1576,8 +1663,7 @@ class WidgetRenderer:
                         if not disabled else None),
                     hx_vals=json.dumps(values) if values else None,
                     hx_include=include,
-                    hx_target=target,
-                    hx_swap='outerHTML'):
+                    hx_target=target, hx_swap='outerHTML'):
                 icon(image)
 
         with div(
@@ -1673,7 +1759,7 @@ class WidgetRenderer:
                                 position if position else '_', len(rows)))
                         action_button(
                             'remove', 'remove', _('Remove'),
-                            disabled=not can_delete or not current_row)
+                            disabled=not can_delete or not active_rows)
                         action_button(
                             'undelete', 'undo', _('Undelete'),
                             disabled=not can_delete
@@ -1697,7 +1783,7 @@ class WidgetRenderer:
                         if has_add_remove:
                             action_button(
                                 'remove', 'remove', _('Remove'),
-                                disabled=not can_delete or not current_row)
+                                disabled=not can_delete or not active_rows)
                         with button(
                                 type='button',
                                 cls='vs-icon-button',
@@ -1767,8 +1853,7 @@ class WidgetRenderer:
                         action_button(
                             'delete', 'delete', _('Delete'),
                             disabled=(
-                                not can_delete or not current_row
-                                or current_row['deleted']))
+                                not can_delete or not active_rows))
                         action_button(
                             'undelete', 'undo', _('Undelete'),
                             disabled=not can_delete
@@ -1938,7 +2023,8 @@ class WidgetRenderer:
                 transaction_context = dict(Transaction().context)
                 context['context'] = transaction_context
                 context.update(transaction_context)
-                decoder = PYSONDecoder(context)
+                decoder = PYSONDecoder(
+                    self.state_context if self.endpoint == 'context' else context)
                 if isinstance(domain, str):
                     domain = decoder.decode(domain)
                 if isinstance(add_remove, str):
@@ -1963,18 +2049,7 @@ class WidgetRenderer:
             return {}
         Relation = self.pool.get(relation)
         domain = self.relation_domain(definition)
-        defaults = {}
-        for name, field in Relation._fields.items():
-            inverted = domain_inversion(domain, name, defaults)
-            if isinstance(inverted, bool):
-                continue
-            single_value = field._type not in {
-                'dict', 'many2many', 'multiselection', 'one2many'}
-            unique, field_name, value = unique_value(
-                inverted, single_value=single_value)
-            if unique and field_name == name:
-                defaults[name] = value
-        return defaults
+        return domain_defaults(Relation, domain, Relation._fields)
 
     def relation_choices(self, definition, text=None, limit=100):
         relation = definition.get('relation')
@@ -2048,6 +2123,7 @@ class WidgetRenderer:
         value = self.values.get(name)
         symbol_value = value
         relation_value = None
+        relation = definition.get('relation')
         if widget in self.relation_widgets and value:
             try:
                 if isinstance(value, (list, tuple)):
@@ -2065,29 +2141,32 @@ class WidgetRenderer:
             try:
                 model, record_id = value.split(',', 1)
                 value = self.pool.get(model)(int(record_id)).rec_name
+                relation, relation_value = model, record_id
             except Exception:
                 pass
         elif widget in self.x2many_widgets:
             value = '(%d)' % len(value or [])
         elif widget in self.binary_widgets:
-            size = self.binary_size(value)
-            if not size:
+            present = self.binary_present(value)
+            if not present:
                 return span('', cls='vs-value vs-tree-binary')
             filename_field = (
                 attributes.get('filename')
                 or definition.get('filename')
                 or getattr(self.Model._fields.get(name), 'filename', None))
             filename = self.values.get(filename_field)
+            download_name = binary_filename(
+                definition, filename, self.values.get('rec_name') or name)
             href = self.binary_href(name, value)
             with span(cls='vs-value vs-tree-binary') as binary:
                 span(
-                    self.humanize_binary_size(size),
+                    self.humanize_binary_size(value),
                     cls='vs-tree-binary-size')
                 if href:
                     with a(
                             href=href, cls='vs-icon-button',
                             title=_('Save as'), aria_label=_('Save as'),
-                            download=filename or None):
+                            download=download_name):
                         icon('download')
             return binary
         elif widget in {'selection', 'multiselection'}:
@@ -2143,24 +2222,16 @@ class WidgetRenderer:
                 if position >= .5:
                     span(symbol, cls='vs-monetary-symbol vs-symbol-end')
             return monetary
-        if relation_value and definition.get('relation'):
-            relation = definition['relation']
+        if relation_value and relation:
             try:
                 relation_id = int(relation_value)
             except (TypeError, ValueError):
                 relation_id = None
-            access = self.model_access(relation)
-            if relation_id and relation_id > 0 and access['read']:
-                OpenRelationRecord = self.pool.get(
-                    'cassini.open.relation.record')
+            if (relation_id and relation_id > 0
+                    and self.model_access(relation)['read']):
                 OpenResource = self.pool.get('cassini.open.resource')
-                return a(
-                    stringify(value), href='#',
-                    cls='vs-value vs-tree-relation-link',
-                    hx_post=OpenRelationRecord.url(
-                        tab=self.tab['id'], model=relation,
-                        record=relation_id),
-                    hx_target='#workspace', hx_swap='outerHTML',
+                return span(
+                    stringify(value), cls='vs-value vs-tree-relation-link',
                     data_relation_open='true',
                     data_open_tab_url=OpenResource.url(
                         model=relation, record=relation_id))

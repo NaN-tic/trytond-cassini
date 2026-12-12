@@ -1,0 +1,69 @@
+import json
+from unittest.mock import patch
+
+from playwright.sync_api import Page, expect
+from trytond.exceptions import LoginException
+from trytond.pool import Pool
+from trytond.transaction import Transaction
+
+from trytond.modules.cassini.tests.tools import WebTestCase
+from trytond.modules.voyager.tests.tools import browser
+
+
+class TestLoginChallenge(WebTestCase):
+    modules = ['cassini']
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        with Transaction().start(cls.database, 1) as transaction:
+            Site = Pool().get('www.site')
+            if not Site.search([('type', '=', 'cassini')]):
+                Site.create([{
+                            'name': 'Cassini',
+                            'type': 'cassini',
+                            'url': 'http://localhost/',
+                            }])
+            transaction.commit()
+
+    @browser()
+    def test(self, page: Page):
+        page.goto(
+            f'{self.base_url}/{self.database}/cassini/',
+            wait_until='domcontentloaded')
+        page.route('**/webauthn/desktop/status?*',
+            lambda route: route.fulfill(json={'status': 'expired'}))
+        page.route('**/webauthn/desktop/cancel',
+            lambda route: route.fulfill(json={'status': 'cancelled'}))
+        page.locator('#username').fill(self.user)
+        page.locator('#password').fill(self.password)
+        challenge = LoginException('webauthn', json.dumps({
+                    'prompt': 'Register your authenticator',
+                    'qr_url': 'data:image/svg+xml,<svg/>',
+                    'desktop_token': 'test-token',
+                    }), type='webauthn_registration')
+        User = Pool(self.database).get('res.user')
+        with patch.object(User, 'get_login', side_effect=challenge):
+            page.get_by_role('button', name='Sign in').click()
+            expect(page.get_by_text(
+                'Register your authenticator')).to_be_visible()
+            expect(page.get_by_role('alert')).to_be_visible()
+            expect(page.get_by_role(
+                'button', name='Use this browser')).to_be_disabled()
+            page.get_by_role('link', name='Cancel').click()
+        page.locator('#username').fill(self.user)
+        page.locator('#password').fill(self.password)
+        page.get_by_role('button', name='Sign in').click()
+        expect(page.locator('#cassini')).to_be_visible()
+        page.get_by_role('button', name='User menu').click()
+        page.get_by_role(
+            'menuitem', name='Switch light/dark mode').click()
+        expect(page.locator('html')).to_have_attribute('data-theme', 'dark')
+        expect(page.locator('.htmx-request')).to_have_count(0)
+        page.evaluate('document.activeElement.blur()')
+        with patch('trytond.modules.cassini.routes.CLIENT_VERSION', 'updated'):
+            with page.expect_event('domcontentloaded'):
+                page.evaluate(
+                    "document.dispatchEvent(new Event('visibilitychange'))")
+        expect(page.locator('#cassini')).to_be_visible()
+        expect(page.locator('html')).to_have_attribute('data-theme', 'dark')

@@ -115,6 +115,7 @@ class TestDynamicWidgets(WebTestCase):
                             }])
             cls.widget_id = widget.id
             cls.BabiWidget = BabiWidget
+            cls.Dashboard = Dashboard
             transaction.commit()
 
     @browser()
@@ -200,16 +201,40 @@ class TestDynamicWidgets(WebTestCase):
                 })
         with patch.object(
                 self.BabiWidget, 'on_change_with_chart',
-                lambda self, name=None: dashboard_chart):
+                lambda self, name=None: dashboard_chart), patch.object(
+                    self.Dashboard, 'get_view',
+                    lambda dashboard, name: json.dumps([{
+                            'widget': None, 'colspan': 2,
+                            'children': [{'widget': self.widget_id}],
+                            }])):
             page.get_by_role(
                 'button', name='Open Dashboard', exact=True).click()
             dashboard = page.locator('.vs-dashboard-screen')
             expect(dashboard).to_be_visible()
             expect(dashboard.get_by_role(
                 'heading', name='Cassini Dashboard')).to_be_visible()
+            expect(dashboard.locator('.vs-dashboard-item')).to_have_count(2)
             dashboard_plot = dashboard.locator('[data-cassini-chart]')
+            expect(dashboard_plot).to_have_count(1)
             expect(dashboard_plot).to_have_attribute(
                 'data-plotly-rendered', 'true')
+            self.assertIn('/cassini/share/dashboard-', page.url)
+            dashboard_url = page.url
+            recipient = page.context.browser.new_context()
+            try:
+                other = recipient.new_page()
+                other.goto(dashboard_url, wait_until='domcontentloaded')
+                other.locator('#username').fill(self.user)
+                other.locator('#password').fill(self.password)
+                other.get_by_role('button', name='Sign in').click()
+                expect(other.locator('.vs-dashboard-screen')).to_be_visible()
+                expect(other.locator('[data-cassini-chart]')).to_have_count(1)
+            finally:
+                recipient.close()
+            page.locator('.vs-tab-active .vs-tab-close').click()
+            expect(dashboard).to_have_count(0)
+            page.goto(dashboard_url, wait_until='domcontentloaded')
+            expect(dashboard_plot).to_have_count(1)
             dashboard.get_by_role('button', name='Reload/Undo').click()
             expect(dashboard.locator(
                 '[data-cassini-chart]')).to_have_attribute(

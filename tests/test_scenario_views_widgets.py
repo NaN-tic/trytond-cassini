@@ -364,6 +364,10 @@ class TestViewsWidgets(WebTestCase):
         page.locator('#username').fill(self.user)
         page.locator('#password').fill(self.password)
         page.get_by_role('button', name='Sign in').click()
+        profile = page.locator('.vs-hint-profile .vs-welcome-hint-label')
+        expect(profile).to_have_css('white-space', 'pre')
+        self.assertEqual(profile.inner_text(),
+            'Notifications\nPreferences and company\nLog out')
         welcome_title = page.get_by_role(
             'heading', name='What do you want to do?')
         self.assertLessEqual(
@@ -405,9 +409,16 @@ class TestViewsWidgets(WebTestCase):
             'button', name='Hidden Mark', exact=True)).to_have_count(0)
         alpha_relation = page.locator(
             '.vs-row', has=page.get_by_text(
-                'Widget Alpha', exact=True)).get_by_role(
-                    'link', name='Widget Group One', exact=True)
+                'Widget Alpha', exact=True)).get_by_text(
+                    'Widget Group One', exact=True)
         expect(alpha_relation).to_be_visible()
+        alpha_relation.hover()
+        expect(alpha_relation).to_have_css('text-decoration-line', 'none')
+        page.keyboard.down('Control')
+        expect(alpha_relation).to_have_css('cursor', 'pointer')
+        expect(alpha_relation).to_have_css('text-decoration-line', 'underline')
+        page.keyboard.up('Control')
+        expect(alpha_relation).to_have_css('text-decoration-line', 'none')
         alpha_row = page.locator(
             '.vs-row', has=page.get_by_text('Widget Alpha', exact=True))
         expect(alpha_row.get_by_text(
@@ -429,13 +440,20 @@ class TestViewsWidgets(WebTestCase):
                 'link', name='Save as', exact=True).click()
         self.assertEqual(download_info.value.suggested_filename, 'binary.txt')
         with page.expect_response(
-                lambda response: '/relation/res.group/' in response.url):
+                lambda response: '/select?row=true' in response.url):
             alpha_relation.click()
-        group_dialog = page.locator('.vs-relation-record-dialog')
-        expect(group_dialog).to_be_visible()
-        group_dialog.get_by_role(
-            'button', name='Cancel', exact=True).click()
-        expect(group_dialog).not_to_be_visible()
+        expect(alpha_row.locator('input[aria-label="Select record"]')).to_be_checked()
+        expect(page.locator('.vs-relation-record-dialog')).to_have_count(0)
+        with page.expect_response(
+                lambda response: '/open/res.group/' in response.url):
+            alpha_relation.click(modifiers=['Control'])
+        expect(page.locator('#workspace-tabs .vs-tab')).to_have_count(3)
+        expect(page.locator('[data-field="name"] input')).to_have_value(
+            'Widget Group One')
+        page.locator('.vs-tab-active .vs-tab-close').click()
+        page.get_by_role(
+            'tab', name='Cassini Widget Matrix', exact=True).click()
+        expect(page.locator('#workspace-tabs .vs-tab')).to_have_count(2)
         local_search_border = page.locator(
             '.vs-search-toolbar .vs-search-input').evaluate(
                 '''element => {
@@ -453,7 +471,9 @@ class TestViewsWidgets(WebTestCase):
         self.assertNotEqual(local_search_border['bottom'], '0px')
         self.assertEqual(local_search_border['left'], '0px')
         self.assertEqual(local_search_border['radius'], '0px')
+        expect(page.locator('.htmx-request')).to_have_count(0)
         header_tabs = page.locator('#workspace-tabs')
+        expect(header_tabs).to_be_visible()
         tab_box = header_tabs.locator('.vs-tab').last.bounding_box()
         tabs_box = header_tabs.bounding_box()
         self.assertLessEqual(
@@ -618,6 +638,14 @@ class TestViewsWidgets(WebTestCase):
         expect(binary.get_by_role(
             'button', name='Clear', exact=True)).to_have_count(0)
         expect(binary.locator('[data-binary-select]')).to_be_visible()
+        binary.locator('input[type="file"]').set_input_files({
+            'name': 'empty.txt', 'mimeType': 'text/plain', 'buffer': b''})
+        expect(binary.locator('[data-binary-size]')).to_have_value('0B')
+        with page.expect_download() as download:
+            binary.get_by_role('link', name='Save as', exact=True).click()
+        self.assertEqual(download.value.path().read_bytes(), b'')
+        binary.get_by_role('button', name='Clear', exact=True).click()
+        expect(binary.locator('[data-binary-size]')).to_have_value('')
         with page.expect_response(
                 lambda response: '/field/binary_value' in response.url):
             binary.locator('input[type="file"]').set_input_files({

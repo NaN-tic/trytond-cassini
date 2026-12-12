@@ -183,6 +183,10 @@ class Site(metaclass=PoolMeta):
         response = super().dispatch(
             site_type, site_id, request, user_id, web_prefix)
         if site_type == 'cassini' and response:
+            # History must not revive obsolete workspace or login markup.
+            # Static assets and icons retain their own caching policy.
+            if response.mimetype == 'text/html':
+                response.headers['Cache-Control'] = 'private, no-store'
             # Cassini authenticates with Tryton's standard persistent cookie.
             # Remove Voyager's independent browser-session cookie so it can
             # neither shadow nor outlive the authenticated Tryton session.

@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 from playwright.sync_api import Page, expect
 from trytond import __version__ as tryton_version
+import trytond.config as config
 from trytond.pool import Pool
 from trytond.transaction import Transaction
 
@@ -36,6 +37,26 @@ class TestAssistantLoading(WebTestCase):
                             'type': 'cassini',
                             'url': 'http://localhost/',
                             }])
+            Documentation = pool.get('nantic_connection.documentation')
+            Paragraph = pool.get('nantic_connection.documentation.paragraph')
+            manual, = Documentation.create([{
+                        'title': 'Conversation manual',
+                        'checksum': 'conversation-manual',
+                        'type': pool.get('ir.model.data').get_id(
+                            'nantic_connection', 'documentation_type_user_manual'),
+                        'active': True,
+                        }])
+            Paragraph.create([{
+                        'document': manual.id,
+                        'sequence': sequence,
+                        'content': content,
+                        } for sequence, content in enumerate([
+                            '# Conversation history',
+                            'Browse {model:nantic.chat.conversation} here.',
+                            'Read the **complete message**.',
+                            '# Conversation lines',
+                            'Browse {model:nantic.chat.conversation.line}.',
+                            ], 1)])
             conversation = Conversation(
                 identifier='12345678-1234-1234-1234-123456789012',
                 title='Markdown conversation')
@@ -44,7 +65,19 @@ class TestAssistantLoading(WebTestCase):
                     content=(
                         '**Assistant answer**\n\n'
                         '- First item\n'
-                        '- Second item'),
+                        '- Second item\n\n'
+                        '| A | B |\n| --- | --- |\n| 1 | 2 |\n\n'
+                        '```chart\n{"data":[{"type":"value","value":42}]}\n```\n\n'
+                        '```chart\n{"data":[{"type":"bar","x":["A","B"],'
+                        '"y":[1,2]}],"layout":{"width":1200}}\n```\n\n'
+                        '```mermaid\nflowchart LR\nA --> B\n```\n\n'
+                        '```tabulator\n{"columns":[{"title":"Party",'
+                        '"field":"party.name","formatter":"html"}],'
+                        '"data":[{"party.name":"<b>Alpha</b>"},'
+                        '{"party.name":"Beta"}]}\n```\n\n'
+                        '```chart\n{"data":[]}\n```\n\n'
+                        '```tabulator\n{"columns":[]}\n```\n\n'
+                        '```mermaid\n%%{init: {}}%%\ngraph LR\nA --> B\n```'),
                     tool_calls=None), 'assistant')
             action, = ActionWindow.create([{
                         'name': 'Open assistant conversation',
@@ -80,6 +113,16 @@ class TestAssistantLoading(WebTestCase):
                         'notification': update.id,
                         'name': 'www.uri.builder',
                         }])
+            artifact_update = Update(
+                datetime=datetime.now() + timedelta(minutes=3),
+                subject_en='Artifact update',
+                description_en='Artifact update details.',
+                severity='low')
+            artifact_update.save()
+            pool.get('nantic_connection.notification.model').create([{
+                        'notification': artifact_update.id,
+                        'name': 'nantic.chat.artifact',
+                        }])
             version = '.'.join(tryton_version.split('.')[:2])
             version_update = Update(
                 datetime=datetime.now() + timedelta(minutes=1),
@@ -103,6 +146,11 @@ class TestAssistantLoading(WebTestCase):
 
     @browser()
     def test(self, page: Page):
+        # Leave requests queued while inspecting the in-progress UI.
+        self.addCleanup(config.set, 'queue', 'worker',
+            config.get('queue', 'worker'))
+        config.set('queue', 'worker', 'True')
+
         def press_f1():
             global_search.focus()
             global_search.dispatch_event('keydown', {
@@ -183,6 +231,14 @@ class TestAssistantLoading(WebTestCase):
             'No favorites yet', exact=True)).to_be_visible()
         favorites.click()
 
+        global_search.fill('Parties')
+        expect(page.locator(
+            '[data-global-search-assistant-tip]')).not_to_be_visible()
+        self.addCleanup(config.set, 'bus', 'allow_subscribe',
+            config.get('bus', 'allow_subscribe'))
+        config.set('bus', 'allow_subscribe', 'True')
+        subscriptions = []
+        page.route('**/bus', lambda route: subscriptions.append(route))
         global_message = 'Open the assistant from global search'
         global_search.fill(global_message)
         assistant_tip = page.locator('[data-global-search-assistant-tip]')
@@ -209,6 +265,63 @@ class TestAssistantLoading(WebTestCase):
             '.vs-chat-message.vs-chat-user',
             has_text=global_message)).to_be_visible()
         expect(page.get_by_label('Global search')).to_have_value('')
+
+        chat = page.locator('#assistant-chat')
+        identifier = chat.get_attribute('data-conversation')
+        stop = page.get_by_role('button', name='Stop', exact=True)
+        expect(stop).to_be_visible()
+        expect(page.locator('#chat-output .vs-chat-stop')).to_have_count(0)
+        send = page.locator('[data-chat-send]')
+        self.assertGreater(stop.bounding_box()['x'], send.bounding_box()['x'])
+        self.assertAlmostEqual(stop.bounding_box()['y'],
+            send.bounding_box()['y'], delta=1)
+        message = page.get_by_label('Message', exact=True)
+        message.fill('Unsent follow-up')
+        upload = page.locator('[data-chat-files]')
+        upload.set_input_files({
+                'name': 'draft.txt', 'mimeType': 'text/plain',
+                'buffer': b'Pending attachment'})
+        # A worker appends messages independently of conversation.write_date.
+        # Leave the bus request pending to exercise the polling fallback.
+        with Transaction().start(self.database, 1) as transaction:
+            Conversation = Pool().get('nantic.chat.conversation')
+            conversation, = Conversation.search([
+                    ('identifier', '=', identifier)])
+            conversation.add_message(
+                {'content': 'Background answer'}, 'assistant')
+            transaction.commit()
+        expect(chat.get_by_text('Background answer')).to_be_visible(timeout=8000)
+        expect(stop).to_be_visible()
+        with Transaction().start(self.database, 1) as transaction:
+            conversation, = Pool().get('nantic.chat.conversation').search([
+                    ('identifier', '=', identifier)])
+            conversation.set_execution_state(None)
+            transaction.commit()
+        expect(stop).to_be_hidden(timeout=8000)
+        expect(message).to_have_value('Unsent follow-up')
+        self.assertTrue(subscriptions)
+        subscription = subscriptions.pop()
+        self.assertEqual(subscription.request.post_data_json['channels'],
+            [f'nantic.chat.conversation:{identifier}'])
+        # An idle conversation only refreshes when notified.
+        with Transaction().start(self.database, 1) as transaction:
+            conversation, = Pool().get('nantic.chat.conversation').search([
+                    ('identifier', '=', identifier)])
+            conversation.add_message({'content': '**Updated answer**'},
+                'assistant')
+            transaction.commit()
+        with page.expect_response(
+                lambda r: '/help/chat/refresh' in r.url) as refresh:
+            subscription.fulfill(json={
+                    'channel': f'nantic.chat.conversation:{identifier}',
+                    'message': {'type': 'conversation', 'message_id': 'evt-1'},
+                    })
+        self.assertNotIn('id="help-panel"', refresh.value.text())
+        expect(chat.locator('strong', has_text='Updated answer')).to_be_visible()
+        expect(message).to_have_value('Unsent follow-up')
+        self.assertEqual(upload.evaluate('input => input.files[0].name'),
+            'draft.txt')
+        config.set('bus', 'allow_subscribe', 'False')
 
         help_sidebar = page.locator('#help-sidebar')
         help_sidebar.evaluate(
@@ -295,6 +408,14 @@ class TestAssistantLoading(WebTestCase):
             'button', name='Assistant',
             exact=True)).to_have_attribute('aria-expanded', 'true')
 
+        heading = page.locator('#chat-output > .vs-nan-conversation-pill').first
+        title = heading.get_by_role('link', name='Markdown conversation')
+        expect(title).to_be_visible()
+        expect(title).to_have_attribute('target', '_self')
+        notify = heading.get_by_role('combobox', name='Notifications')
+        expect(heading.locator('svg')).to_be_visible()
+        expect(notify.locator('option')).to_have_count(4)
+
         assistant = page.locator(
             '.vs-chat-message.vs-chat-assistant')
         expect(assistant).to_be_visible()
@@ -303,6 +424,27 @@ class TestAssistantLoading(WebTestCase):
             assistant.evaluate(
                 'element => getComputedStyle(element).backgroundColor'),
             'rgba(0, 0, 0, 0)')
+        expect(assistant.locator('.vs-chat-table table')).to_be_visible()
+        expect(assistant.locator('.vs-chart-value')).to_have_text('42')
+        diagram = assistant.locator('img.vs-chat-diagram')
+        expect(diagram).to_be_visible(timeout=20000)
+        self.assertTrue(diagram.get_attribute('src').startswith(
+                'data:image/svg+xml'))
+        plot = assistant.locator('.js-plotly-plot')
+        expect(plot.locator('.barlayer .point')).to_have_count(2, timeout=20000)
+        self.assertLess(plot.locator('.svg-container').bounding_box()['width'],
+            1200)
+        table = assistant.locator('.tabulator')
+        cells = table.locator('.tabulator-cell')
+        expect(cells).to_have_text(['<b>Alpha</b>', 'Beta'])
+        expect(table.locator('b')).to_have_count(0)
+        table.locator('.tabulator-header-filter input').press_sequentially(
+            'Beta')
+        expect(cells).to_have_text(['Beta'])
+        expect(assistant.locator('pre > code.language-chart')).to_have_count(1)
+        expect(assistant.locator('pre > code.language-tabulator')).to_have_count(1)
+        expect(assistant.locator('pre > code.language-mermaid')).to_contain_text(
+            '%%{init:')
         items = assistant.locator('ul > li')
         expect(items).to_have_count(2)
         self.assertEqual(
@@ -377,9 +519,9 @@ class TestAssistantLoading(WebTestCase):
         self.assertEqual(conversations.evaluate(
             '''element =>
                 element.nextElementSibling.getAttribute('aria-label')'''),
-            'NaNs and goblins')
+            'NaNs and elves')
         goblins = page.get_by_role(
-            'button', name='NaNs and goblins', exact=True)
+            'button', name='NaNs and elves', exact=True)
         self.assertEqual(
             round(
                 goblins.bounding_box()['x']
@@ -396,12 +538,38 @@ class TestAssistantLoading(WebTestCase):
         expect(page.locator('.vs-active-panel').get_by_text(
             'Markdown conversation', exact=True)).to_be_visible()
 
+        page.get_by_role(
+            'button', name='Documentation', exact=True).click()
+        results = page.locator('.vs-help-document-result')
+        expect(results).to_have_count(1)
+        links = page.locator('.vs-help-document-links')
+        expect(links.get_by_role('link')).to_have_text(['Full manual', 'Shortcuts'])
+        self.assertGreater(links.bounding_box()['y'], results.bounding_box()['y'])
+        expect(results).to_contain_text('Conversation history')
+        expect(results).to_contain_text('Browse')
+        expect(results).not_to_contain_text('complete message')
+        results.click()
+        expect(links).to_have_count(0)
+        expect(page.locator('.vs-help-document-content strong',
+                has_text='complete message')).to_be_visible()
+        page.get_by_role('button', name='Back', exact=True).click()
+        expect(results).to_have_count(1)
+        page.get_by_role('button', name='Assistant', exact=True).click()
+
         with page.expect_response(
                 lambda response: '/help/resource/agents' in response.url):
             goblins.click()
         expect(page.locator(
-            '.vs-tab', has_text='NaNs & Goblins')).to_be_visible()
+            '.vs-tab', has_text='NaNs & Elves')).to_be_visible()
 
+        new_conversation.click()
+        expect(heading.locator('.vs-conversation-title')).to_have_text(
+            'New conversation')
+        notify.select_option('never')
+        expect(heading.locator('.vs-notify-muted')).to_be_visible()
+        notify.select_option('always')
+        expect(heading.locator('.vs-notify-muted')).not_to_be_visible()
+        expect(notify).to_have_attribute('title', 'Always')
         page.get_by_label('Message').fill('Show the loading indicator')
         with page.expect_response(
                 lambda response: '/help/chat' in response.url):
@@ -440,6 +608,33 @@ class TestAssistantLoading(WebTestCase):
                 'element => getComputedStyle(element).backgroundColor'),
             'rgba(0, 0, 0, 0)')
 
+        expect(notify).to_have_value('always')
+        with page.expect_response(
+                lambda response: 'response=notify' in response.url) as change:
+            notify.select_option('on-write')
+        self.assertEqual(change.value.status, 204)
+        page.get_by_role('button', name='Stop', exact=True).click()
+        expect(notify).to_have_value('on-write')
+        expect(notify).to_have_attribute(
+            'title', 'Only if records have been updated')
+        expect(indicator).not_to_be_visible()
+        page.locator('[data-chat-files]').set_input_files([
+                {'name': f'file-{i}.txt', 'mimeType': 'text/plain',
+                    'buffer': b'Attachment'} for i in range(6)])
+        with page.expect_response(
+                lambda response: '/help/resource/artifacts' in response.url,
+                timeout=5000) as artifacts:
+            page.get_by_label('Message', exact=True).press('Enter')
+        self.assertEqual(
+            artifacts.value.status, 200, artifacts.value.text()[:300])
+        expect(page.locator('.vs-chat-attachments li')).to_have_count(6)
+        expect(page.locator('.vs-tab-active')).to_contain_text('Artifacts')
+        expect(page.locator('#active-panel').get_by_role(
+            'textbox', name='Filename')).to_have_count(6)
+        expect(page.locator(
+            '#active-panel input[value="file-5.txt"]')).to_be_visible()
+        expect(indicator).to_be_visible()
+
         with page.expect_response(
                 lambda response:
                 '/help/section/documentation' in response.url):
@@ -454,10 +649,14 @@ class TestAssistantLoading(WebTestCase):
             'button', name='Contextual documentation', exact=True)
         search_words = documentation_actions.get_by_role(
             'button', name='Search words', exact=True)
-        keyboard_shortcuts = documentation_actions.get_by_role(
-            'button', name='Keyboard shortcuts', exact=True)
-        expect(keyboard_shortcuts.locator('kbd')).to_have_text('F1')
-        expect(keyboard_shortcuts.locator('img')).to_have_count(0)
+        expect(documentation_actions.get_by_role('button')).to_have_count(2)
+        documentation = page.locator('#help-section-documentation')
+        manual = documentation.get_by_role('link', name='Full manual')
+        keyboard_shortcuts = documentation.get_by_role('link', name='Shortcuts')
+        expect(manual).to_be_visible()
+        expect(keyboard_shortcuts).to_be_visible()
+        self.assertGreater(keyboard_shortcuts.bounding_box()['y'],
+            manual.bounding_box()['y'])
         expect(contextual.locator('img')).to_have_attribute(
             'src', '/cassini-help-icons/target-documentation.svg')
         expect(search_words.locator('img')).to_have_attribute(
@@ -475,7 +674,7 @@ class TestAssistantLoading(WebTestCase):
             'Global search or start a new assistant conversation',
             exact=True)).to_be_visible()
         expect(shortcuts_dialog.get_by_text(
-            'Cycle side panel', exact=True)).to_be_visible()
+            'Cycle between expanded view, menu and help', exact=True)).to_be_visible()
         shortcuts_dialog.get_by_role('button', name='Close').click()
         toolbar_button = page.locator(
             '.vs-active-panel .vs-toolbar .vs-icon-button').first
@@ -512,6 +711,7 @@ class TestAssistantLoading(WebTestCase):
                 '/help/documentation/search-mode' in response.url):
             search_words.click()
         expect(page.get_by_label('Search documentation')).to_be_visible()
+        expect(keyboard_shortcuts).to_be_visible()
         contextual = page.get_by_role(
             'button', name='Contextual documentation', exact=True)
         search_words = page.get_by_role(
@@ -572,6 +772,16 @@ class TestAssistantLoading(WebTestCase):
             'vs-help-heading-button vs-button-active')
         expect(pending).to_have_attribute('aria-pressed', 'true')
         expect(latest).to_have_attribute('aria-pressed', 'false')
+        updates = page.locator('[data-help-section="updates"]')
+        item = updates.locator('.vs-help-update', has_text='Artifact update')
+        expect(item).to_be_visible()
+        expect(updates).not_to_contain_text('Wizard contextual update')
+        item.click()
+        expect(updates.locator('.vs-help-update-content')).to_contain_text(
+            'Artifact update details.')
+        updates.get_by_role('button', name='Back', exact=True).click()
+        expect(updates.locator('.vs-help-update-content')).to_have_count(0)
+        expect(item).to_have_count(0)
         with page.expect_response(
                 lambda response: '/help/updates?filter=latest' in response.url):
             latest.click()
@@ -584,6 +794,8 @@ class TestAssistantLoading(WebTestCase):
         expect(page.get_by_role(
             'button', name='Latest', exact=True)).to_have_attribute(
                 'aria-pressed', 'true')
+        expect(item).to_be_visible()
+        expect(item).to_have_class('vs-help-update')
         with page.expect_response(
                 lambda response:
                 '/help/resource/updates' in response.url):

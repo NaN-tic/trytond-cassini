@@ -90,28 +90,27 @@ class TestKeyboardShortcuts(WebTestCase):
         expect(page.locator('.vs-tab-active')).to_contain_text(
             'Keyboard Shortcuts Secondary')
 
+        first_url = page.get_by_role(
+            'tab', name='Keyboard Shortcuts', exact=True).get_attribute('hx-post')
+        second_url = page.get_by_role(
+            'tab', name='Keyboard Shortcuts Secondary',
+            exact=True).get_attribute('hx-post')
         with page.expect_response(
-                lambda response:
-                '/cassini/tab/' in response.url
-                and not response.url.endswith('/close')):
+                lambda response: response.url.endswith(first_url)):
             press_shortcut('PageDown', 'PageDown', alt=True)
-        expect(page.locator('.vs-tab-active')).to_contain_text(
+        expect(page.locator('.vs-tab-active .vs-tab-title')).to_have_text(
             'Keyboard Shortcuts')
         with page.expect_response(
-                lambda response:
-                '/cassini/tab/' in response.url
-                and not response.url.endswith('/close')):
+                lambda response: response.url.endswith(second_url)):
             page.get_by_role(
                 'tab', name='Keyboard Shortcuts Secondary',
                 exact=True).click()
         expect(page.locator('.vs-tab-active')).to_contain_text(
             'Keyboard Shortcuts Secondary')
         with page.expect_response(
-                lambda response:
-                '/cassini/tab/' in response.url
-                and not response.url.endswith('/close')):
+                lambda response: response.url.endswith(first_url)):
             press_shortcut('PageUp', 'PageUp', alt=True)
-        expect(page.locator('.vs-tab-active')).to_contain_text(
+        expect(page.locator('.vs-tab-active .vs-tab-title')).to_have_text(
             'Keyboard Shortcuts')
 
         page.get_by_label('Switch view').click()
@@ -133,7 +132,7 @@ class TestKeyboardShortcuts(WebTestCase):
                 lambda response: response.url.endswith('/close')):
             page.get_by_label(
                 'Close Keyboard Shortcuts Secondary').click()
-        expect(page.locator('.vs-tab-active')).to_contain_text(
+        expect(page.locator('.vs-tab-active .vs-tab-title')).to_have_text(
             'Keyboard Shortcuts')
 
         switch = page.get_by_label('Switch view')
@@ -173,10 +172,8 @@ class TestKeyboardShortcuts(WebTestCase):
         expect(page.locator('.vs-screen')).to_have_attribute(
             'data-view', 'form')
         form_input = page.locator('[data-field="name"] input')
-        press_shortcut(
-            'F1', 'F1', target=form_input, ctrl=True)
-        expect(page.locator('html')).to_have_class(
-            'vs-accesskeys')
+        form_input.press('Control+F1')
+        expect(page.locator('html.vs-accesskeys')).to_have_count(1)
         field = page.locator('.vs-field[data-accesskey]').first
         expect(field).to_be_visible()
         expect(field.locator(
@@ -203,17 +200,23 @@ class TestKeyboardShortcuts(WebTestCase):
         expect(attachment_popup).to_have_attribute('open', '')
         attachment_popup.locator('summary').click()
 
+        # A modal action is not a page that can be replayed with Back.
+        record_url = page.url
+        history_length = page.evaluate('history.length')
         with page.expect_response(
                 lambda response: '/related/notes' in response.url):
             press_shortcut(
                 'o', 'KeyO', target=form_input, ctrl=True, shift=True)
         note_dialog = page.locator('.vs-relation-record-dialog')
         expect(note_dialog).to_be_visible()
+        expect(page).to_have_url(record_url)
         with page.expect_response(
                 lambda response: response.url.endswith('/close')):
             note_dialog.get_by_role(
                 'button', name='Cancel', exact=True).click()
         expect(note_dialog).to_have_count(0)
+        expect(page).to_have_url(record_url)
+        self.assertEqual(page.evaluate('history.length'), history_length)
 
         press_shortcut('e', 'KeyE', target=form_input, ctrl=True)
         expect(page.locator(
