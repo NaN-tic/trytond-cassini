@@ -23,13 +23,18 @@ class TestPreferencesState(WebTestCase):
                             'A deliberately very long group membership name '
                             * 12),
                         }])
-            User.write([User(1)], {
-                    'avatar': base64.b64decode(
-                        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1'
-                        'HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAA'
-                        'SUVORK5CYII='),
-                    'groups': [('add', [long_group.id])],
-                    })
+            user, = User.create([{
+                        'name': 'Cassini Preferences Tester',
+                        'login': 'cassini-preferences-tester',
+                        'password': cls.password,
+                        'avatar': base64.b64decode(
+                            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1'
+                            'HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAA'
+                            'SUVORK5CYII='),
+                        'groups': [('add', [long_group.id])],
+                        }])
+            cls.user = user.login
+            cls.user_name = user.name
             transaction.commit()
 
     @browser()
@@ -104,7 +109,7 @@ class TestPreferencesState(WebTestCase):
                 '/preferences/notebook/' in response.url
                 and response.url.endswith('/page/2')):
             dialog.get_by_role(
-                'tab', name='Group Membership', exact=True).click()
+                'tab', name='Access Permissions', exact=True).click()
         membership = dialog.locator('[role="tabpanel"]:visible')
         long_cell = membership.locator(
             '.vs-x2many-row .vs-tree-content',
@@ -149,7 +154,7 @@ class TestPreferencesState(WebTestCase):
         dialog = page.locator('.vs-preferences-dialog')
         expect(dialog).to_be_visible()
         expect(dialog.get_by_role(
-            'tab', name='Group Membership',
+            'tab', name='Access Permissions',
             exact=True)).to_have_attribute('aria-selected', 'true')
         persisted_width = dialog.locator(
             '[role="tabpanel"]:visible '
