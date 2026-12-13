@@ -74,7 +74,8 @@ class TestAssistantLoading(WebTestCase):
                         '| A | B |\n| --- | --- |\n| 1 | 2 |\n\n'
                         '```chart\n{"data":[{"type":"value","value":42}]}\n```\n\n'
                         '```chart\n{"data":[{"type":"bar","x":["A","B"],'
-                        '"y":[1,2]}],"layout":{"width":1200}}\n```\n\n'
+                        '"y":[1,2]},{"type":"bar","x":["A","B"],'
+                        '"y":[3,4]}],"layout":{"width":1200}}\n```\n\n'
                         '```mermaid\nflowchart LR\nA --> B\n```\n\n'
                         '```tabulator\n{"columns":[{"title":"Party",'
                         '"field":"party.name","formatter":"html"}],'
@@ -167,6 +168,9 @@ class TestAssistantLoading(WebTestCase):
                     'metaKey': False,
                     })
 
+        # A previous client may already have loaded Plotly before a hot update.
+        page.add_init_script(
+            'window.Plotly = {version: "3.6.0", newPlot() {}};')
         page.goto(
             f'{self.base_url}/{self.database}/cassini/',
             wait_until='domcontentloaded')
@@ -440,7 +444,19 @@ class TestAssistantLoading(WebTestCase):
         self.assertTrue(diagram.get_attribute('src').startswith(
                 'data:image/svg+xml'))
         plot = assistant.locator('.js-plotly-plot')
-        expect(plot.locator('.barlayer .point')).to_have_count(2, timeout=20000)
+        expect(plot.locator('.barlayer .point')).to_have_count(4, timeout=20000)
+        self.assertEqual(page.evaluate('window.Plotly.version'), '4.3.1')
+        legend = plot.locator('.legend')
+        toggle = plot.locator('.modebar-btn[data-title="Show/Hide legend"]')
+        expect(legend).to_have_count(0)
+        expect(toggle).to_be_visible()
+        expect(plot.locator('.modebar-btn--logo')).to_have_count(0)
+        expect(plot.locator(
+            '.modebar-btn[data-title="Share chart..."]')).to_have_count(0)
+        toggle.click()
+        expect(legend).to_be_visible()
+        toggle.click()
+        expect(legend).to_have_count(0)
         self.assertLess(plot.locator('.svg-container').bounding_box()['width'],
             1200)
         table = assistant.locator('.tabulator')

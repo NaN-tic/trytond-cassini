@@ -151,6 +151,7 @@ class TestDynamicWidgets(WebTestCase):
                 },
             };
             window.Plotly = {
+                version: "4.3.1",
                 newPlot(node, data) {
                     node.dataset.plotlyRendered = "true";
                     node.dataset.plotlyType = data[0].type;
