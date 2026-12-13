@@ -83,7 +83,7 @@ class TestContextForm(WebTestCase):
             'data-context-model', 'stock.reporting.inventory.context')
         search_bar = page.locator('.vs-toolbar > .vs-search-toolbar')
         for theme, color in [('light', 'rgb(255, 255, 255)'),
-                ('dark', 'rgb(23, 33, 31)')]:
+                ('dark', 'rgb(32, 32, 32)')]:
             if theme == 'dark':
                 page.get_by_role('button', name='User menu').click()
                 page.get_by_role(

@@ -84,6 +84,15 @@ class TestPartyEmbeddedEditing(WebTestCase):
         address_name = addresses.locator(
             '.vs-x2many-form [data-field="party_name"] input')
         expect(address_name).to_be_editable()
+        desktop = page.viewport_size
+        page.set_viewport_size({'width': 390, 'height': 760})
+        toolbar = addresses.locator('.vs-x2many-toolbar').first
+        expect(toolbar.locator('.vs-mobile-tools')).to_be_hidden()
+        expect(toolbar.get_by_role(
+            'button', name='Delete', exact=True)).to_be_visible()
+        content = addresses.locator('.vs-x2many-content').first
+        expect(content).to_have_css('max-height', 'none')
+        self.assertGreater(address_name.bounding_box()['width'], 160)
         with page.expect_response(
                 lambda response: '/x2many/' in response.url
                 and response.url.endswith('/field/party_name')):
@@ -115,6 +124,8 @@ class TestPartyEmbeddedEditing(WebTestCase):
             building_name.locator('input').fill('')
             building_name.locator('input').blur()
         expect(building_name).to_be_hidden()
+        page.set_viewport_size(desktop)
+        expect(content).not_to_have_css('max-height', 'none')
 
         contacts = page.locator('[data-field="contact_mechanisms"]')
         expect(contacts.locator(
@@ -137,6 +148,9 @@ class TestPartyEmbeddedEditing(WebTestCase):
         expect(url_icon.locator('img.vs-icon')).to_have_count(1)
         expect(url_icon).not_to_contain_text('party@example.test')
         contact_value.fill('edited@example.test')
+        contact_value.blur()
+        page.set_viewport_size({'width': 390, 'height': 760})
+        expect(contacts.locator('.vs-rec-name').first).to_be_visible()
         contacts.get_by_role(
             'button', name='New', exact=True).click()
         expect(page.locator('.vs-relation-record-dialog')).to_have_count(0)
@@ -159,6 +173,20 @@ class TestPartyEmbeddedEditing(WebTestCase):
         inline_contact.locator('[data-field="value"] input').fill(
             'second@example.test')
         page.wait_for_timeout(600)
+
+        page.evaluate('''Object.defineProperty(navigator, "clipboard", {
+            value: {writeText: async text => { window.copied = text; }}
+        })''')
+        with page.expect_response(
+                lambda response: response.url.endswith('/x2many/select')):
+            contacts.get_by_role('checkbox', name='Select all records').check()
+        contacts.locator('.vs-column-popup > summary').click()
+        contacts.get_by_role('menuitem', name='Copy Selected Records').click()
+        copied = page.evaluate('window.copied').splitlines()
+        self.assertEqual(len(copied), 2)
+        self.assertIn('edited@example.test', copied[0])
+        self.assertIn('second@example.test', copied[1])
+        page.set_viewport_size(desktop)
 
         contacts = page.locator('[data-field="contact_mechanisms"]')
         inline_contact = contacts.locator('.vs-x2many-row').last

@@ -8,6 +8,7 @@ import re
 import uuid
 from datetime import date, datetime, time
 from functools import wraps
+from time import time_ns
 from types import SimpleNamespace
 from urllib.parse import quote, urlsplit
 from xml.etree import ElementTree
@@ -39,8 +40,8 @@ from .engine import CassiniEngine, decode_shared_tab, menu_action_url
 from .icons import fullscreen_icon, icon, theme_icon
 from .i18n import javascript_translations
 from .state import (
-    CLIENT_VERSION, Fragment, FragmentResponse, current_request, decode_value,
-    encode_value,
+    CLIENT_VERSION, SERVER_CHANNEL, Fragment, FragmentResponse, current_request,
+    decode_value, encode_value,
     normalize_htmx_markup, render_state_component)
 from .views import (
     ViewRenderer, WorkspaceRenderer, form_accesskey, help_updates,
@@ -358,15 +359,18 @@ def screen_response(engine, tab, all_out_of_band=False):
 def toolbar_state_fragments(interface, tab):
     if tab.get('relation_modal'):
         return []
-    window_heading, toolbar_actions = ViewRenderer(interface).toolbar(
+    heading, actions, counter = ViewRenderer(interface).toolbar(
         tab, state_only=True)
-    return [
-        Fragment('toolbar-heading-state-' + tab['id'], window_heading),
-        Fragment('toolbar-actions-state-' + tab['id'], toolbar_actions),
+    fragments = [
+        Fragment('toolbar-heading-state-' + tab['id'], heading),
+        Fragment('toolbar-actions-state-' + tab['id'], actions),
         ]
+    if counter is not None:
+        fragments.append(Fragment('toolbar-counter-' + tab['id'], counter))
+    return fragments
 
 
-def tree_selection_response(interface, tab):
+def tree_selection_fragments(interface, tab):
     # Row clicks and checkboxes update the selection locally. Preserve the
     # table, its scroll position and any active editable cells.
     renderer = ViewRenderer(interface)
@@ -388,7 +392,7 @@ def tree_selection_response(interface, tab):
         fragments.append(Fragment(
                 '', '<template>%s</template>'
                 % normalize_htmx_markup(total_row.render())))
-    return FragmentResponse.response(fragments, stream=True)
+    return fragments
 
 
 def screen_and_close_modal_response(engine, tab):
@@ -423,6 +427,10 @@ def workspace_response(
             'workspace-tabs',
             WorkspaceRenderer(engine.interface).tabs()),
         ]
+    if engine.opened_conversation:
+        shell = Pool().get('cassini.shell')(render=False)
+        fragments.append(Fragment('sidebar-host',
+                shell.sidebar(engine.interface.component('shell'))))
     fragments.extend(extra_fragments or [])
     return FragmentResponse.response(
         fragments, stream=True, headers=headers,
@@ -1241,6 +1249,13 @@ class Asset(CassiniEndpoint):
         return Response('', status=404)
 
 
+def bus_url():
+    if config.getboolean('bus', 'allow_subscribe'):
+        host = config.get('bus', 'url_host', default='') or ''
+        return '%s/%s/bus' % (
+            host.rstrip('/'), quote(Transaction().database.name, safe=''))
+
+
 class PageLayout(CassiniComponent):
     'Cassini Page Layout'
     __name__ = 'cassini.page.layout'
@@ -1255,6 +1270,7 @@ class PageLayout(CassiniComponent):
         with document.head:
             meta(charset='utf-8')
             meta(name='cassini-version', content=CLIENT_VERSION)
+            meta(name='cassini-loaded', content=str(time_ns() // 1_000_000))
             meta(
                 name='viewport',
                 content='width=device-width, initial-scale=1')
@@ -1813,8 +1829,8 @@ class Shell(CassiniEndpoint):
             self.engine.start_user_actions(
                 user_preferences.get('actions', []))
         active = self.engine.interface.active_tab
-        if active and active.get('client_version') != CLIENT_VERSION:
-            self.engine.refresh_visible(active)
+        if active and self.engine.revalidate_tab(active):
+            self.engine.save()
         migrated_shell_state = False
         if shell_state.get('panel') not in {'none', 'menu', 'help'}:
             shell_state['panel'] = (
@@ -1856,10 +1872,23 @@ class Shell(CassiniEndpoint):
                 data_theme=shell_state.get('theme', 'light'),
                 data_panel=panel_state,
                 data_shell_url=type(self).url(),
+                data_bus_url=bus_url(), data_server_channel=SERVER_CHANNEL,
                 data_menu_width=shell_state['menu_width'],
                 data_help_width=shell_state['help_width'],
                 data_panel_width_url=ShellControl.url(
                     action='width')) as app:
+            # External SVG images cannot inherit currentColor. Use their alpha
+            # channel to paint the same theme colours as the inline icons.
+            app.add(raw(
+                '<svg class="vs-icon-filters" width="0" height="0" '
+                'aria-hidden="true" focusable="false"><defs>'
+                '<filter id="vs-icon-blue" color-interpolation-filters="sRGB">'
+                '<feFlood flood-color="var(--vs-icon-color)"/>'
+                '<feComposite in2="SourceAlpha" operator="in"/></filter>'
+                '<filter id="vs-icon-on-blue" color-interpolation-filters="sRGB">'
+                '<feFlood flood-color="var(--vs-primary-soft)"/>'
+                '<feComposite in2="SourceAlpha" operator="in"/></filter>'
+                '</defs></svg>'))
             with header(cls='vs-header'):
                 with div(cls='vs-header-primary') as header_primary:
                     with nav(
@@ -2195,7 +2224,8 @@ class HelpPanel(CassiniEndpoint):
             self.engine.save()
         conversation = None
         if state.get('section') == 'assistant':
-            conversation = self.conversation(state.get('conversation'))
+            conversation = self.engine.opened_conversation or self.conversation(
+                state.get('conversation'))
         with section(
                 id='help-panel', cls='vs-help-panel',
                 data_speech_url=Pool().get(
@@ -2234,6 +2264,7 @@ class HelpPanel(CassiniEndpoint):
                 with button(
                         type='button',
                         cls='vs-help-accordion-toggle',
+                        aria_label=title, title=title,
                         aria_expanded=str(opened).lower(),
                         aria_controls='help-section-' + identifier,
                         hx_post=HelpSection.url(section=identifier),
@@ -2241,10 +2272,13 @@ class HelpPanel(CassiniEndpoint):
                         hx_swap='outerHTML'):
                     img(
                         src=HELP_ICONS + image, alt='',
-                        aria_hidden='true', cls='vs-help-section-icon')
+                        aria_hidden='true', cls='vs-icon vs-help-section-icon')
                     span(title)
                 if opened:
-                    with div(cls='vs-help-heading-actions'):
+                    with div(
+                            id='help-section-actions',
+                            cls='vs-help-heading-actions',
+                            role='group', aria_label=title):
                         self.section_actions(identifier, state, conversation)
             if opened:
                 with div(
@@ -2259,6 +2293,14 @@ class HelpPanel(CassiniEndpoint):
                         self.updates_section(state)
                     else:
                         self.tickets_section()
+        if opened:
+            # Keep the active section's place in the mobile navigation row.
+            with button(
+                    type='button', cls='vs-help-current',
+                    title=title, aria_label=title, aria_current='true',
+                    popovertarget='help-section-actions'):
+                img(src=HELP_ICONS + image, alt='',
+                    cls='vs-icon vs-help-section-icon')
 
     def section_actions(self, identifier, state, conversation):
         if identifier == 'assistant':
@@ -2506,11 +2548,7 @@ class HelpPanel(CassiniEndpoint):
         working = (conversation and conversation.execution_state
             and conversation.execution_state != 'wait_confirmation'
             and not conversation.stop_requested and not conversation.error)
-        bus_url = None
-        if conversation and config.getboolean('bus', 'allow_subscribe'):
-            host = config.get('bus', 'url_host', default='') or ''
-            bus_url = '%s/%s/bus' % (
-                host.rstrip('/'), quote(Transaction().database.name, safe=''))
+        url = bus_url() if conversation else None
         with section(
                 id='assistant-chat',
                 cls='vs-chat',
@@ -2521,8 +2559,8 @@ class HelpPanel(CassiniEndpoint):
                     if conversation else 0),
                 data_chat_revision=(
                     self.chat_revision(conversation) if conversation else None),
-                data_chat_bus_url=bus_url,
-                data_chat_channel=conversation.bus_channel if bus_url else None,
+                data_chat_bus_url=url,
+                data_chat_channel=conversation.bus_channel if url else None,
                 data_chat_working='true' if working else None,
                 data_chat_poll_url=ChatRefresh.url() if conversation else None
                 ) as chat:
@@ -2537,8 +2575,9 @@ class HelpPanel(CassiniEndpoint):
                     context = Message.get_format_context(
                         conversation.messages[-50:])
                     for message in context['messages']:
-                        for item in message._format(context):
+                        for index, item in enumerate(message._format(context)):
                             with article(
+                                    data_chat_item=f'{message.id}-{index}',
                                     cls='vs-chat-message vs-chat-'
                                     + item['type'],
                                     aria_label=(
@@ -2660,19 +2699,31 @@ class HelpPanel(CassiniEndpoint):
                                 title=_('Speech to text'),
                                 aria_label=_('Speech to text'),
                                 disabled=not enabled or None,
-                                data_help_voice='true'):
+                                data_help_voice='true',
+                                data_recording_title=_('Stop recording')):
                             img(
                                 src=HELP_ICONS + 'mic.svg',
                                 alt='', aria_hidden='true', cls='vs-icon')
+                            raw('<svg class="vs-icon vs-voice-icon" '
+                                'viewBox="0 0 24 24" aria-hidden="true">'
+                                '<rect x="5" y="5" width="14" height="14" '
+                                'rx="2" fill="currentColor"/></svg>')
                         with button(
                                 type='submit',
                                 cls='vs-chat-action vs-chat-send',
                                 title=_('Send'), aria_label=_('Send'),
                                 data_chat_send='true',
+                                data_recording_title=_('Send transcription'),
                                 disabled=not enabled or None):
                             img(
                                 src=HELP_ICONS + 'send.svg',
                                 alt='', aria_hidden='true', cls='vs-icon')
+                            raw('<svg class="vs-icon vs-voice-icon" '
+                                'viewBox="0 0 24 24" aria-hidden="true">'
+                                '<path d="M12 20V4m-7 7 7-7 7 7" fill="none" '
+                                'stroke="currentColor" stroke-width="2.5" '
+                                'stroke-linecap="round" stroke-linejoin="round"/>'
+                                '</svg>')
                         with button(
                                 type='button',
                                 cls='vs-chat-action vs-chat-stop',
@@ -3016,11 +3067,7 @@ class ChatRequest(CassiniEndpoint):
             if agent:
                 conversation.add_nan_context(agent)
         tab = self.engine.interface.active_tab or {}
-        selected = [
-            tab.get('records', {}).get(key, {}).get('id')
-            for key in tab.get('selected', [])
-            ]
-        selected = [record_id for record_id in selected if record_id]
+        selected = self.engine.selected_ids(tab, fallback=False)
         current = tab.get('records', {}).get(
             tab.get('current_record'), {}).get('id')
         metadata = {
@@ -4131,14 +4178,8 @@ class OpenRelated(CassiniEndpoint):
     @handle_endpoint_errors
     def render(self):
         engine = self.engine
-        related_tab = engine.open_related(
-            self.tab, self.resource)
-        if related_tab.get('relation_modal'):
-            return workspace_response(engine)
-        ActivateTab = Pool().get('cassini.activate.tab')
-        return workspace_response(engine, {
-                'HX-Push-Url': ActivateTab.url(
-                    tab=related_tab['id'])})
+        engine.open_related(self.tab, self.resource)
+        return workspace_response(engine)
 
 
 class AttachmentUpload(CassiniEndpoint):
@@ -4664,6 +4705,42 @@ class LoadTreeRecords(CassiniEndpoint):
     _url = '/tab/<string:tab>/tree/records'
 
     tab = fields.Char('Tab')
+    clipboard = fields.Boolean('Clipboard')
+
+    def copy_selection(self):
+        tab = self.engine._tab(self.tab, kind='window')
+        if tab['view_type'] != 'tree':
+            raise ValueError(_('This tab is not a tree view'))
+        keys = tab.get('selected', [])
+        missing = [int(key) for key in keys if key not in tab['records']]
+        # Read missing values only on copy. Keep the viewport, unsaved
+        # changes and lazy-loading cursor of the actual tab intact.
+        records = dict(tab['records'])
+        if missing:
+            extra = dict(tab, records={}, record_order=[], selected=[], order=None)
+            self.engine.load_tab(extra, ids=missing, refresh_count=False)
+            records.update(extra['records'])
+        view = decode_value(tab['view'])
+        root = parse_architecture(view)
+        renderer = ViewRenderer(self.engine.interface)
+        columns = renderer.tree_columns(tab, root)[1]
+        context = dict(renderer.pool.get('res.user').get_preferences(
+                context_only=True))
+        context.update(Transaction().context)
+        context.update(decode_value(tab.get('context', {})))
+        language = renderer.pool.get('ir.lang').get()
+        cache = {}
+        output = io.StringIO()
+        writer = csv.writer(output, delimiter='\t', quoting=csv.QUOTE_ALL,
+            lineterminator='\n')
+        for key in keys:
+            widget = WidgetRenderer(tab, records[key], view, editable=False,
+                root=root, format_context=context, language=language,
+                render_cache=cache)
+            writer.writerow(widget.display(node.get('name'), node.attrib,
+                    text_only=True)
+                for node in columns if node.tag == 'field')
+        return Response(output.getvalue().rstrip('\n'), content_type='text/plain')
 
     def render_lazy(self, hx_trigger='load', colspan=1):
         with tr(
@@ -4680,6 +4757,8 @@ class LoadTreeRecords(CassiniEndpoint):
 
     @handle_endpoint_errors
     def render(self):
+        if self.clipboard:
+            return self.copy_selection()
         tab, loaded_keys = self.engine.load_tree_records(self.tab)
         view = decode_value(tab.get('view', {}))
         renderer = ViewRenderer(self.engine.interface)
@@ -4931,6 +5010,7 @@ class SelectRecord(CassiniEndpoint):
     row = fields.Boolean('Row')
     silent = fields.Boolean('Silent')
     open = fields.Boolean('Open')
+    keep_unloaded = fields.Boolean('Keep unloaded selection')
     selection = fields.Char('Selection')
     current = fields.Char('Current')
 
@@ -4948,7 +5028,8 @@ class SelectRecord(CassiniEndpoint):
         self.engine.select_record(
             self.tab, self.record,
             None if self.row else bool(self.selected),
-            selection=selection, current=self.current, persist=not self.open)
+            selection=selection, current=self.current, persist=not self.open,
+            keep_unloaded=self.keep_unloaded and not self.open)
         if self.silent and not self.open:
             return Response('', status=204)
         if self.open:
@@ -4984,7 +5065,8 @@ class SelectRecord(CassiniEndpoint):
         tab = self.engine.interface.get_tab(self.tab)
         if not self.open and (self.row or current_request().headers.get(
                     'HX-Target') == 'toolbar-heading-state-' + tab['id']):
-            return tree_selection_response(self.engine.interface, tab)
+            return FragmentResponse.response(
+                tree_selection_fragments(self.engine.interface, tab), stream=True)
         return screen_response(self.engine, tab)
 
 
@@ -5053,7 +5135,8 @@ class SelectAllRecords(CassiniEndpoint):
         tab = self.engine.select_all(self.tab, bool(self.selected))
         if current_request().headers.get(
                 'HX-Target') == 'toolbar-heading-state-' + tab['id']:
-            return tree_selection_response(self.engine.interface, tab)
+            return FragmentResponse.response(
+                tree_selection_fragments(self.engine.interface, tab), stream=True)
         return screen_response(self.engine, tab)
 
 
@@ -5858,9 +5941,12 @@ class X2ManyAction(CassiniEndpoint):
                 raise ValueError(_('Unknown related record'))
             selected = list(dict.fromkeys(str(key) for key in selected))
         if self.action == 'select':
-            if self.item not in keys:
+            if self.mode == 'all':
+                selected = keys if self.selected else []
+                current = selected[0] if selected else None
+            elif self.item not in keys:
                 raise ValueError(_('Unknown related record'))
-            if self.selection is not None:
+            elif self.selection is not None:
                 current = (
                     self.current if self.current in keys else
                     selected[0] if selected else None)
@@ -6138,7 +6224,7 @@ class X2ManyAction(CassiniEndpoint):
             fragments.append(Fragment(modal, div(id=modal, cls=(
                             'vs-nested-modal-host' if endpoint == 'preferences'
                             else 'vs-modal-host'))))
-        if endpoint == 'record':
+        if endpoint == 'record' and self.action != 'select':
             fragments.extend(toolbar_state_fragments(
                     self.engine.interface, tab))
             fragments.append(Fragment(
@@ -6754,12 +6840,24 @@ class RunButton(CassiniEndpoint):
     button = fields.Char('Button')
     kind = fields.Char('Kind')
     record = fields.Char('Record')
+    row = fields.Boolean('Row')
 
     @handle_endpoint_errors
     def render(self):
         engine = self.engine
-        engine.run_button(
+        if self.row:
+            engine.select_record(self.tab, self.record, persist=False)
+        tab = engine.run_button(
             self.tab, self.button, self.kind or 'class', self.record)
+        if tab is None and engine.opened_conversation:
+            shell = Pool().get('cassini.shell')(render=False)
+            fragments = [Fragment('sidebar-host',
+                    shell.sidebar(engine.interface.component('shell')))]
+            if self.row:
+                fragments.extend(tree_selection_fragments(
+                        engine.interface, engine.interface.get_tab(self.tab)))
+            return FragmentResponse.response(fragments, headers={
+                    'HX-Retarget': '#sidebar-host', 'HX-Reswap': 'outerHTML'})
         return workspace_response(engine, {
                 'HX-Push-Url': active_workspace_url(engine)})
 

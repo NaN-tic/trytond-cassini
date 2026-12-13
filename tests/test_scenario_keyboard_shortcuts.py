@@ -156,7 +156,8 @@ class TestKeyboardShortcuts(WebTestCase):
         dialog = page.get_by_role(
             'dialog', name='Keyboard shortcuts')
         expect(dialog).to_be_visible()
-        expect(dialog.locator('kbd')).to_have_count(20)
+        expect(dialog.locator('kbd')).to_have_count(21)
+        expect(dialog.get_by_text('Ctrl+Shift+L', exact=True)).to_be_visible()
         expect(dialog.get_by_text('Ctrl+Shift+D', exact=True)).to_be_visible()
         expect(dialog.get_by_text('Alt+PageUp', exact=True)).to_be_visible()
         expect(dialog.get_by_text('Alt+PageDown', exact=True)).to_be_visible()
@@ -180,6 +181,11 @@ class TestKeyboardShortcuts(WebTestCase):
                 'input, select, textarea').first).to_have_attribute(
                     'accesskey', field.get_attribute('data-accesskey'))
 
+        press_shortcut('l', 'KeyL', target=form_input, ctrl=True, shift=True)
+        logs = page.get_by_role('dialog', name='Logs (Keyboard Shortcut Alpha)')
+        expect(logs).to_be_visible()
+        page.keyboard.press('Escape')
+        expect(logs).to_have_count(0)
         initial_name = form_input.input_value()
         with page.expect_response(
                 lambda response: response.url.endswith('/record/next')):

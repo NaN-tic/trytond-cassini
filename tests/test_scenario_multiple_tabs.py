@@ -22,14 +22,14 @@ class TestMultipleTabs(WebTestCase):
             Site = pool.get('www.site')
 
             action, = ActionWindow.create([{
-                        'name': 'Persistent Tabs',
+                        'name': 'Companies',
                         'res_model': 'res.group',
                         'domain': '[]',
                         'context': '{}',
                         'search_value': '[]',
                         }])
             Menu.create([{
-                        'name': 'Persistent Tabs',
+                        'name': 'Companies',
                         'action': str(action),
                         }])
             if not Site.search([('type', '=', 'cassini')]):
@@ -51,11 +51,46 @@ class TestMultipleTabs(WebTestCase):
         page.locator('[data-panel-option="menu"]').click()
 
         menu = page.get_by_role(
-            'button', name='Persistent Tabs', exact=True)
+            'button', name='Companies', exact=True)
+        # A failed click must give feedback without replaying the action.
+        status = page.locator('.vs-connection-status')
+        page.route('**/open/menu/*', lambda route: route.fulfill(
+                status=403, body='Permission denied'), times=1)
+        menu.click()
+        expect(page.locator('.vs-notice-error')).to_have_text('Permission denied')
+        expect(status).to_have_count(0)
+
+        page.route('**/cassini/version', lambda route: route.fulfill(
+                status=503), times=1)
+        page.route('**/open/menu/*', lambda route: route.abort(), times=1)
+        with page.expect_response('**/cassini/version') as first_probe:
+            menu.click()
+            expect(status).to_have_text('Trying to reconnect to the server…')
+            expect(status).to_be_in_viewport()
+            expect(status).to_have_css('color', 'rgb(164, 59, 59)')
+            self.assertEqual(status.evaluate(
+                'node => getComputedStyle(node, "::before").borderTopColor'),
+                'rgb(164, 59, 59)')
+        self.assertEqual(first_probe.value.status, 503)
+        page.route('**/open/menu/*', lambda route: route.fulfill(
+                status=502, body='<html>Gateway error</html>'), times=1)
+        menu.click()
+        expect(status).to_have_count(1)
+        expect(status).to_have_text('Trying to reconnect to the server…')
+        expect(status).to_contain_text('Connection restored.')
+        expect(status).to_have_css('color', 'rgb(40, 116, 60)')
+        expect(page.locator('.vs-tab')).to_have_count(0)
+        expect(page.get_by_text('Gateway error')).to_have_count(0)
+
         with page.expect_response(
                 lambda response: '/open/menu/' in response.url):
             menu.click()
         expect(page.locator('.vs-tab')).to_have_count(1)
+        title = page.locator('.vs-window-title-text')
+        expect(title).to_have_text('Companies')
+        for label in (title, page.locator('.vs-tab-title')):
+            self.assertTrue(label.evaluate(
+                'node => node.scrollWidth <= node.clientWidth'))
         with page.expect_response(
                 lambda response: '/record/new' in response.url):
             page.get_by_role('button', name='New', exact=True).click()
@@ -84,6 +119,8 @@ class TestMultipleTabs(WebTestCase):
                 '[data-field="name"] input')).to_have_value(
                     'Second unsaved tab')
 
+        expect(page.locator('#workspace-tabs .vs-tab-active')).to_have_css(
+            'background-color', 'rgb(223, 223, 223)')
         first_tab = page.locator('.vs-tab-title').nth(0)
         first_url = first_tab.get_attribute('hx-post')
         with page.expect_response(
@@ -156,6 +193,24 @@ class TestMultipleTabs(WebTestCase):
         expect(sidebar).to_be_hidden()
         expect(tabs).to_be_visible()
         expect(first_name).to_have_value('First unsaved tab')
+        expect(title).to_be_hidden()
+        trigger = tabs.locator('.vs-tab-active .vs-tab-actions')
+        expect(trigger).to_be_visible()
+        actions = page.locator('.vs-window-menu-list')
+        trigger.click()
+        expect(actions).to_be_visible()
+        expect(trigger).to_have_attribute('aria-expanded', 'true')
+        expect(actions.get_by_role('menuitem').first).to_have_text('Share tab')
+        self.assertLessEqual(actions.bounding_box()['y']
+            + actions.bounding_box()['height'], 844)
+        tabs.locator('.vs-tab-active .vs-tab-title').click()
+        expect(actions).to_be_hidden()
+        tabs.locator('.vs-tab-active .vs-tab-title').click()
+        expect(actions).to_be_visible()
+        page.keyboard.press('Escape')
+        expect(trigger).to_be_focused()
+        expect(actions).to_be_hidden()
+        expect(first_name).to_have_value('First unsaved tab')
         panel_button.click()
         expect(panel_button).to_have_attribute('aria-pressed', 'true')
         expect(sidebar).to_be_visible()
@@ -199,6 +254,22 @@ class TestMultipleTabs(WebTestCase):
         for width in (1280, 390):
             page.set_viewport_size({'width': width, 'height': 800})
             expect(tabs).to_have_css('overscroll-behavior-x', 'contain')
+            self.assertTrue(tabs.locator('.vs-tab-title').evaluate_all(
+                'nodes => nodes.every(n => n.scrollWidth <= n.clientWidth)'))
+            if width == 390:
+                expect(title).to_be_hidden()
+                expect(tabs.locator('.vs-tab-actions')).to_have_count(1)
+                expect(trigger).to_be_in_viewport()
+                expect(tabs.locator('.vs-tab-active .vs-tab-close')).to_be_in_viewport()
+                trigger.click()
+                expect(actions).to_be_in_viewport()
+                trigger.click()
+                expect(actions).to_be_hidden()
+            else:
+                expect(trigger).to_be_hidden()
+                expect(title).to_be_visible()
+                self.assertTrue(title.evaluate(
+                    'node => node.scrollWidth <= node.clientWidth'))
             tabs.hover()
             page.mouse.wheel(1500, 0)
             expect(tabs.locator('.vs-tab-close').last).to_be_in_viewport()
@@ -207,11 +278,13 @@ class TestMultipleTabs(WebTestCase):
             expect(header).to_be_in_viewport()
             expect(panel_button).to_be_in_viewport()
 
-        # At the left edge, block only an outward horizontal swipe.
+        # The viewport blocks history overscroll. The tab strip keeps
+        # native scrolling in both directions, including at its edges.
+        expect(page.locator('html')).to_have_css('overscroll-behavior-x', 'none')
         self.assertEqual(tabs.evaluate("""tabs => {
             tabs.scrollLeft = 0;
             function touch(type, x, y) {
-                const event = new Event(type, {cancelable: true});
+                const event = new Event(type, {cancelable: true, bubbles: true});
                 event.touches = [{clientX: x, clientY: y}];
                 return tabs.dispatchEvent(event);
             }
@@ -219,7 +292,24 @@ class TestMultipleTabs(WebTestCase):
                 touch("touchstart", 100, 30);
                 return touch("touchmove", 100 + x, 30 + y);
             });
-        }"""), [False, True, True])
+        }"""), [True, True, True])
+
+        # In a list with no horizontal overflow, both directions must
+        # consume the gesture instead of traversing the six tab URLs.
+        table = page.locator('.vs-active-panel .vs-table-wrap').first
+        active_url = page.url
+        self.assertEqual(table.evaluate("""node =>
+            [[120, 0], [-120, 0], [10, 120], [120, 0, true]].map(
+                ([deltaX, deltaY, ctrlKey]) => node.dispatchEvent(
+                    new WheelEvent('wheel', {deltaX, deltaY, ctrlKey,
+                        bubbles: true, cancelable: true})))"""),
+            [False, False, True, True])
+        table.hover()
+        page.mouse.wheel(-120, 0)
+        page.mouse.wheel(120, 0)
+        expect(page).to_have_url(active_url)
+        expect(tabs.locator('.vs-tab').last).to_have_class(
+            re.compile('vs-tab-active'))
 
         # A browser that handles an edge swipe as Back must restore the
         # whole application, not replace the body with a workspace fragment.

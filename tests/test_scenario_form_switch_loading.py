@@ -1,3 +1,9 @@
+from time import time_ns
+from unittest.mock import patch
+
+import trytond.config as config
+from trytond.modules.cassini import state
+from trytond.modules.cassini.engine import CassiniEngine
 from playwright.sync_api import Page, expect
 from trytond.pool import Pool
 from trytond.transaction import Transaction
@@ -151,3 +157,94 @@ class TestFormSwitchLoading(WebTestCase):
         expect(name).to_have_value('Changed in another session')
         previous.click()
         expect(name).to_have_value('Edited group')
+
+        # No conversation is open. Losing the bus alone must not reload.
+        self.addCleanup(config.set, 'bus', 'allow_subscribe',
+            config.get('bus', 'allow_subscribe'))
+        config.set('bus', 'allow_subscribe', 'True')
+        subscriptions = []
+        page.route('**/bus', lambda route: subscriptions.append(route))
+        with page.expect_request('**/bus'):
+            page.reload(wait_until='domcontentloaded')
+        expect(name).to_have_value('Edited group')
+        loaded = page.locator('meta[name="cassini-loaded"]')
+        before = loaded.get_attribute('content')
+        with page.expect_request('**/bus'), page.expect_response(
+                '**/cassini/version'):
+            subscriptions.pop().abort()
+        expect(loaded).to_have_attribute('content', before)
+        subscription = subscriptions.pop()
+        self.assertEqual(subscription.request.post_data_json['channels'],
+            [state.SERVER_CHANNEL])
+
+        original = CassiniEngine._form_view
+
+        def updated_view(engine, Model, view_id):
+            view = dict(original(engine, Model, view_id))
+            view['arch'] = view['arch'].replace('</form>',
+                '<label string="Updated view"/></form>')
+            return view
+
+        started = time_ns() // 1_000_000
+        with patch.object(state, 'SERVER_STARTED', started), patch.object(
+                CassiniEngine, '_form_view', updated_view):
+            name.fill('Unfinished draft')
+            page.evaluate('window.originalDocument = document')
+            # The old screen stays interactive while the request is in
+            # flight. A stale response must not erase the next keystrokes.
+            def continue_editing(route):
+                stale = route.fetch()
+                name.fill('Unfinished draft continued')
+                name.evaluate('field => field.setSelectionRange(2, 6)')
+                route.fulfill(response=stale)
+
+            page.route('**/cassini/app', continue_editing, times=1)
+            subscription.fulfill(json={
+                    'channel': state.SERVER_CHANNEL,
+                    'message': {'type': 'started', 'started': started,
+                        'message_id': 'restart'},
+                    })
+            expect(page.get_by_text('Updated view')).to_be_visible()
+            self.assertEqual(name.evaluate(
+                'field => [field.selectionStart, field.selectionEnd]'), [2, 6])
+            self.assertTrue(page.evaluate('window.originalDocument === document'))
+            expect(loaded).not_to_have_attribute('content', before)
+            expect(name).to_have_value('Unfinished draft continued')
+            expect(name).to_be_focused()
+            expect(page.get_by_role(
+                'button', name='Save', exact=True)).to_be_enabled()
+            with Transaction().start(self.database, 1):
+                Group = Pool().get('res.group')
+                self.assertEqual(Group.search([
+                    ('name', 'like', 'Unfinished draft%')]), [])
+
+        # A field request may hit the downtime. Recover the draft even
+        # when only the HTTP probe sees the next startup.
+        page.route('**/field/name', lambda route: route.abort(), times=1)
+        with page.expect_event('requestfailed',
+                lambda request: request.url.endswith('/field/name')):
+            name.fill('Edited while offline')
+        with patch.object(state, 'SERVER_STARTED', time_ns() // 1_000_000):
+            # Simulate a deployment with a new client asset version too.
+            def new_client(route):
+                response = route.fetch()
+                route.fulfill(response=response, body=response.text().replace(
+                    state.CLIENT_VERSION, 'test-upgrade'))
+
+            page.route('**/cassini/app', new_client, times=1)
+            with page.expect_response('**/app.js?v=test-upgrade'):
+                page.evaluate('window.dispatchEvent(new Event("online"))')
+            expect(page.locator('meta[name="cassini-version"]')).to_have_attribute(
+                'content', 'test-upgrade')
+            self.assertTrue(page.evaluate('window.originalDocument === document'))
+            expect(page.locator('#vs-icon-blue')).to_have_count(1)
+            expect(name).to_have_value('Edited while offline')
+            expect(name).to_be_focused()
+            expect(page.get_by_text('Updated view')).to_have_count(0)
+
+            # The replacement client still processes edits and updates.
+            with page.expect_response('**/field/name'):
+                name.fill('Editing after the upgrade')
+            expect(name).to_have_value('Editing after the upgrade')
+            self.assertEqual(page.locator(
+                'script[src*="/cassini-static/app.js"]').count(), 1)

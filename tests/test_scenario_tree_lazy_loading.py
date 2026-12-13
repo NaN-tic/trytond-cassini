@@ -1,9 +1,12 @@
 from decimal import Decimal
+from time import time_ns
+from unittest.mock import patch
 
 from playwright.sync_api import Page, expect
 from trytond.pool import Pool
 from trytond.transaction import Transaction
 
+from trytond.modules.cassini import state
 from trytond.modules.cassini.tests.tools import WebTestCase
 from trytond.modules.voyager.tests.tools import browser
 
@@ -118,6 +121,8 @@ class TestTreeLazyLoading(WebTestCase):
             panel.evaluate('panel => panel.clientWidth'))
         domains = page.get_by_role('navigation', name='Domains')
         expect(domains).to_be_visible()
+        expect(domains.locator('.vs-domain-count')).to_have_css(
+            'background-color', 'rgb(51, 122, 183)')
         header = page.locator('.vs-active-panel .vs-table th').first
         total = tree.locator('.vs-tree-total')
         total_row = tree.locator('.vs-tree-total-row')
@@ -180,6 +185,10 @@ class TestTreeLazyLoading(WebTestCase):
         page.mouse.up()
         page.keyboard.up('Shift')
         expect(tree.locator('.vs-row-selected')).to_have_count(3)
+        expect(tree.locator('.vs-row-selected').first).to_have_css(
+            'background-color', 'rgb(239, 245, 250)')
+        expect(tree.locator('.vs-row-selected').last).to_have_css(
+            'background-color', 'rgb(219, 233, 245)')
         self.assertTrue(page.evaluate('window.getSelection().isCollapsed'))
 
         with page.expect_response(
@@ -213,13 +222,20 @@ class TestTreeLazyLoading(WebTestCase):
             select_all.check()
         self.assertNotIn('vs-table-wrap', all_rows.value.text())
         expect(tree.locator('.vs-row-selected')).to_have_count(100)
-        expect(record_position).to_contain_text('#100')
+        expect(record_position).to_contain_text('#220')
+        expect(total.locator('.vs-tree-total-selected')).to_have_text('-')
+        second.uncheck()
+        expect(record_position).to_contain_text('#219')
+        self.assertTrue(select_all.evaluate('input => input.indeterminate'))
+        second.check()
+        expect(record_position).to_contain_text('#220')
+        expect(select_all).to_be_checked()
         select_all.uncheck()
         expect(record_position).to_have_text('_/220')
         expect(tree.locator('.vs-row-selected')).to_have_count(0)
         expect(total.locator('.vs-tree-total-selected')).to_have_text('0')
         select_all.check()
-        expect(record_position).to_contain_text('#100')
+        expect(record_position).to_contain_text('#220')
         self.assertTrue(original.evaluate('element => element.isConnected'))
 
         with page.expect_response(
@@ -238,9 +254,28 @@ class TestTreeLazyLoading(WebTestCase):
         self.assertIn('Lazy record 100', response_markup)
         self.assertIn('Lazy record 199', response_markup)
         expect(rows).to_have_count(200)
-        expect(select_all).not_to_be_checked()
-        self.assertTrue(select_all.evaluate('input => input.indeterminate'))
-        expect(tree.locator('.vs-row-selected')).to_have_count(100)
+        expect(select_all).to_be_checked()
+        self.assertFalse(select_all.evaluate('input => input.indeterminate'))
+        expect(tree.locator('.vs-row-selected')).to_have_count(200)
+
+        # An idle HTTP check detects a restart even without a bus connection.
+        # Keep both the loaded chunks and the selection beyond the DOM.
+        position = main.evaluate('element => element.scrollTop')
+        self.assertGreater(position, 0)
+        with patch.object(state, 'SERVER_STARTED', time_ns() // 1_000_000):
+            loaded = page.locator('meta[name="cassini-loaded"]')
+            before = loaded.get_attribute('content')
+            page.evaluate('window.originalDocument = document')
+            with page.expect_response('**/cassini/app'):
+                page.evaluate(
+                    'document.dispatchEvent(new Event("visibilitychange"))')
+            expect(loaded).not_to_have_attribute('content', before)
+            self.assertTrue(page.evaluate('window.originalDocument === document'))
+            expect(rows).to_have_count(200)
+            expect(record_position).to_contain_text('#220')
+            expect(select_all).to_be_checked()
+            expect(main).to_have_js_property('scrollTop', position)
+
         page.get_by_text('Lazy record 000', exact=True).click()
         expect(record_position).to_have_text('1/220')
         expect(total.locator(
@@ -307,6 +342,32 @@ class TestTreeLazyLoading(WebTestCase):
             tree.locator('[data-column-resizer]').first.press('ArrowRight')
         page.reload()
         page.set_viewport_size({'width': 960, 'height': 720})
+        bars = [page.locator(selector) for selector in (
+            '.vs-header', '#workspace-tabs', '.vs-active-panel .vs-toolbar')]
+
+        def check_scroll(scroller):
+            scroller.evaluate('node => { node.scrollTop = 300; }')
+            for bar in bars:
+                expect(bar).to_be_hidden()
+            self.assertAlmostEqual(header.bounding_box()['y'], 0, delta=2)
+            scroller.evaluate('node => { node.scrollTop = 240; }')
+            for bar in bars:
+                expect(bar).to_be_visible()
+            expect(bars[0]).to_be_in_viewport(ratio=.99)
+            self.assertGreater(scroller.evaluate('node => node.scrollTop'), 0)
+            scroller.evaluate('node => { node.scrollTop = 0; }')
+
+        layout = page.get_by_role('combobox', name='List layout')
+        expect(tree.locator('.vs-rec-name').first).to_be_visible()
+        expect(total_row).to_be_hidden()
+        self.assertTrue(tree.evaluate(
+            'wrap => wrap.scrollWidth === wrap.clientWidth'))
+        check_scroll(main)
+        layout.select_option('cards')
+        expect(total_row).to_be_visible()
+        check_scroll(main)
+        expect(total.locator('.vs-tree-total-page')).to_have_text('2,255.00')
+        layout.select_option('table')
         expect(tree).to_have_css('overflow-x', 'auto')
         self.assertAlmostEqual(tree.bounding_box()['x'],
             panel.bounding_box()['x'] + 1, delta=0.5)
@@ -314,12 +375,22 @@ class TestTreeLazyLoading(WebTestCase):
             panel.evaluate('panel => panel.clientWidth'))
         self.assertTrue(main.evaluate(
             'main => main.scrollWidth === main.clientWidth'))
-        tree.evaluate("""wrap => {
-            wrap.scrollLeft = wrap.scrollWidth;
-            wrap.scrollTop = 300;
-        }""")
+        expect(tree).to_have_css('overscroll-behavior-x', 'none')
+        tree.hover()
+        page.mouse.wheel(1500, 0)
+        page.wait_for_function('''() => {
+            const tree = document.querySelector('.vs-wide-tree');
+            return tree.scrollLeft > 0 &&
+                tree.scrollLeft + tree.clientWidth >= tree.scrollWidth - 1;
+        }''')
+        # At the right edge, only scrolling back into the list is native.
+        self.assertEqual(tree.evaluate('''wrap => [120, -120].map(deltaX =>
+            wrap.querySelector('td').dispatchEvent(new WheelEvent('wheel',
+                {bubbles: true, cancelable: true, deltaX})))'''), [False, True])
+        for bar in bars:
+            expect(bar).to_be_visible()
+        check_scroll(tree)
         self.assertGreater(tree.evaluate('wrap => wrap.scrollLeft'), 0)
-        self.assertGreater(tree.evaluate('wrap => wrap.scrollTop'), 0)
         self.assertAlmostEqual(header.bounding_box()['y'],
             tree.bounding_box()['y'], delta=2)
 

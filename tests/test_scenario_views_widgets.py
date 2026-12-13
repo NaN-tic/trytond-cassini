@@ -527,8 +527,12 @@ class TestViewsWidgets(WebTestCase):
         expect(beta_row.get_by_role(
             'button', name='Mark', exact=True).locator(
                 'img[src$="tryton-ok.svg"]')).to_be_visible()
+        page.get_by_role('checkbox', name='Select all records').check()
+        expect(page.locator('.vs-row-selected')).to_have_count(2)
         beta_row.get_by_role('button', name='Mark', exact=True).click()
         expect(beta_row.get_by_text('Marked', exact=True)).to_be_visible()
+        expect(page.locator('.vs-row-selected')).to_have_count(1)
+        expect(beta_row.get_by_role('checkbox', name='Select record')).to_be_checked()
         expect(alpha_row.get_by_text('Draft', exact=True)).to_be_visible()
         alpha_row.get_by_role(
             'checkbox', name='Select record').check()
@@ -1030,6 +1034,9 @@ class TestViewsWidgets(WebTestCase):
         relation_actions.get_by_role(
             'button', name='Delete', exact=True).click()
         one2many = page.locator('[data-field="one2many_value"]')
+        chooser = page.locator('.vs-relation-search-dialog')
+        expect(chooser.locator('input[name="value"]:checked')).to_have_count(2)
+        chooser.get_by_role('button', name='Delete', exact=True).click()
         deleted_rows = one2many.locator('.vs-x2many-row-deleted')
         expect(deleted_rows).to_have_count(2)
         expect(deleted_rows).to_contain_text([
@@ -1387,6 +1394,21 @@ class TestViewsWidgets(WebTestCase):
             exact=True).click()
         expect(page.locator('.vs-calendar')).to_be_visible()
         expect(page.locator('.vs-calendar-event')).to_have_count(2)
+        desktop = page.viewport_size
+        page.set_viewport_size({'width': 390, 'height': 560})
+        main = page.locator('.vs-main')
+        bars = [page.locator(selector) for selector in (
+            '.vs-header', '#workspace-tabs', '#active-panel .vs-toolbar')]
+        main.evaluate('node => { node.scrollLeft = 100; }')
+        for bar in bars:
+            expect(bar).to_be_visible()
+        main.evaluate('node => { node.scrollTop = node.scrollHeight; }')
+        for bar in bars:
+            expect(bar).to_be_hidden()
+        main.evaluate('node => { node.scrollTop = 0; }')
+        for bar in bars:
+            expect(bar).to_be_visible()
+        page.set_viewport_size(desktop)
         with page.expect_response(
                 lambda response: '/calendar/day/'
                 in response.url and response.url.endswith('/new')):

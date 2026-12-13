@@ -5,6 +5,7 @@ def javascript_translations():
     """Return strings needed by the static client-side behaviour."""
     return {
         'Action': _('Action'),
+        'View logs': _('View logs'),
         'A maximum of 30 attachments is allowed.': _(
             'A maximum of 30 attachments is allowed.'),
         'Attachment': _('Attachment'),
@@ -12,7 +13,12 @@ def javascript_translations():
         'Close': _('Close'),
         'Close Tab': _('Close Tab'),
         'Confirm action': _('Confirm action'),
+        'Connection restored. Check whether the action went through.': _(
+            'Connection restored. Check whether the action went through.'),
         'Continue': _('Continue'),
+        'Copied to the clipboard.': _('Copied to the clipboard.'),
+        'Copying %(count)s records to the clipboard…': _(
+            'Copying %(count)s records to the clipboard…'),
         'Could not save the column widths.': _(
             'Could not save the column widths.'),
         'Cycle between expanded view, menu and help': _(
@@ -79,4 +85,6 @@ def javascript_translations():
             'The server could not complete this action.'),
         'The requested JavaScript library could not be loaded.': _(
             'The requested JavaScript library could not be loaded.'),
+        'Trying to reconnect to the server…': _(
+            'Trying to reconnect to the server…'),
         }

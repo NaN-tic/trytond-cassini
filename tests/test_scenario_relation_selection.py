@@ -91,6 +91,106 @@ class TestRelationSelection(WebTestCase):
         self.assertEqual(download.value.path().read_bytes(), b'')
 
         children = page.locator('[data-field="one2many_value"]')
+        groups = page.locator('[data-field="many2many_value"]')
+        desktop = page.viewport_size
+        page.set_viewport_size({'width': 320, 'height': 740})
+        for widget, first in (
+                (children, 'First child'), (groups, 'Selection group 00')):
+            toolbar = widget.locator('.vs-x2many-toolbar')
+            layout = toolbar.get_by_role('combobox', name='List layout')
+            expect(layout).to_have_value('name')
+            expect(widget.locator('.vs-rec-name').first).to_have_text(first)
+            expect(widget.locator('.vs-rec-name').first).to_be_visible()
+            expect(toolbar.locator('.vs-x2many-badge')).to_be_hidden()
+            self.assertTrue(toolbar.evaluate(
+                'bar => bar.scrollWidth <= bar.clientWidth'))
+            layout.select_option('table')
+            expect(widget.locator('.vs-rec-name')).to_have_count(0)
+            expect(widget.locator('.vs-sort-label').first).to_be_visible()
+            layout.select_option('cards')
+            expect(widget.locator('td[data-title]').first).to_be_visible()
+            layout.select_option('name')
+            tools = toolbar.get_by_role('button', name='Tools', exact=True)
+            remove = toolbar.get_by_role('button', name='Remove', exact=True)
+            if widget is groups:
+                expect(tools).to_be_hidden()
+                expect(remove).to_be_visible()
+            else:
+                # This one2many supports both unlinking and deleting.
+                expect(remove).to_be_hidden()
+                tools.click()
+                expect(remove).to_be_visible()
+                expect(toolbar.get_by_role(
+                    'button', name='Delete', exact=True)).to_be_visible()
+                page.keyboard.press('Escape')
+                expect(remove).to_be_hidden()
+        children.get_by_role('button', name='Switch', exact=True).click()
+        child_form = children.locator('.vs-x2many-form')
+        child_name = child_form.locator('[data-field="name"] input')
+        expect(child_name).to_have_value('First child')
+        expect(children.locator('.vs-list-layout')).to_have_count(0)
+        expect(children.locator('[data-x2many-action="next"]')).to_be_hidden()
+        for delta, expected in ((120, 'Second child'), (-120, 'First child')):
+            child_form.locator('label[for$="name-input"]').first.hover()
+            page.mouse.wheel(delta, 0)
+            expect(child_name).to_have_value(expected)
+        children.get_by_role('button', name='Switch', exact=True).click()
+        expect(children.locator('.vs-rec-name').first).to_be_visible()
+        search = groups.locator('.vs-relation-search')
+        search.click()
+        expect(groups.locator('[data-x2many-add-input]')).to_be_focused()
+        expect(groups.locator('[data-x2many-add]')).to_be_visible()
+        expect(groups.locator('.vs-x2many-badge')).to_be_visible()
+        search.click()
+        expect(groups.locator('[data-x2many-add-input]')).to_be_hidden()
+        children.locator('.vs-list-layout select').select_option('cards')
+        page.reload(wait_until='domcontentloaded')
+        expect(children.locator('.vs-list-layout select')).to_have_value('cards')
+        expect(groups.locator('.vs-list-layout select')).to_have_value('name')
+        children.locator('.vs-list-layout select').select_option('name')
+        page.evaluate('''Object.defineProperty(navigator, "clipboard", {
+            value: {writeText: async text => { window.copied = text; }}
+        })''')
+        for widget, count, first, last in (
+                (children, 2, 'First child', 'Second child'),
+                (groups, 20, 'Selection group 00', 'Selection group 19')):
+            all_rows = widget.get_by_role('checkbox', name='Select all records')
+            selected = widget.locator('.vs-row-selected')
+            expect(selected).to_have_count(1)
+            self.assertTrue(all_rows.evaluate('input => input.indeterminate'))
+            with page.expect_response(
+                    lambda response: response.url.endswith('/x2many/select')):
+                all_rows.check()
+            expect(selected).to_have_count(count)
+            widget.locator('.vs-column-popup > summary').click()
+            copy = widget.get_by_role('menuitem', name='Copy Selected Records')
+            copy.click()
+            copied = page.evaluate('window.copied').splitlines()
+            self.assertEqual(len(copied), count)
+            self.assertIn(first, copied[0])
+            self.assertIn(last, copied[-1])
+            with page.expect_response(
+                    lambda response: response.url.endswith('/x2many/select')):
+                widget.locator('tbody .vs-select-column input').first.uncheck()
+            expect(selected).to_have_count(count - 1)
+            self.assertTrue(all_rows.evaluate('input => input.indeterminate'))
+            widget.locator('.vs-column-popup > summary').click()
+            copy.click()
+            copied = page.evaluate('window.copied')
+            self.assertNotIn(first, copied)
+            self.assertIn(last, copied)
+            with page.expect_response(
+                    lambda response: response.url.endswith('/x2many/select')):
+                all_rows.check()
+            with page.expect_response(
+                    lambda response: response.url.endswith('/x2many/select')):
+                all_rows.uncheck()
+            expect(selected).to_have_count(0)
+            expect(widget.locator('[data-copy-selected-records]')).to_be_disabled()
+
+        page.set_viewport_size(desktop)
+        expect(children.locator('.vs-list-layout')).to_be_hidden()
+        expect(groups.locator('.vs-list-layout')).to_be_hidden()
         children.get_by_text('First child', exact=True).click()
         expect(children.locator('.vs-row-selected')).to_have_count(1)
         children.get_by_text('Second child', exact=True).click(
@@ -99,6 +199,17 @@ class TestRelationSelection(WebTestCase):
         children.get_by_role('button', name='Delete', exact=True).click()
         chooser = page.locator('.vs-relation-search-dialog')
         expect(chooser.locator('input[name="value"]:checked')).to_have_count(2)
+        chooser_all = chooser.get_by_role('checkbox', name='Select all records')
+        chooser_all.uncheck()
+        expect(chooser.get_by_role('button', name='Delete')).to_be_disabled()
+        chooser_all.check()
+        expect(chooser.locator('input[name="value"]:checked')).to_have_count(2)
+        chooser.locator('.vs-column-popup > summary').click()
+        chooser.get_by_role('menuitem', name='Copy Selected Records').click()
+        copied = page.evaluate('window.copied').splitlines()
+        self.assertEqual(len(copied), 2)
+        self.assertIn('First child', copied[0])
+        self.assertIn('Second child', copied[1])
         chooser.get_by_text('First child', exact=True).click()
         chooser.get_by_role('button', name='Delete', exact=True).click()
         expect(chooser).to_have_count(0)
@@ -111,6 +222,8 @@ class TestRelationSelection(WebTestCase):
         groups.get_by_text('Selection group 19', exact=True).click(
             modifiers=['Shift'])
         expect(groups.locator('.vs-row-selected')).to_have_count(20)
+        page.set_viewport_size({'width': 390, 'height': 740})
+        expect(groups.locator('.vs-mobile-tools')).to_be_hidden()
         groups.get_by_role('button', name='Remove', exact=True).click()
         expect(chooser.locator('input[name="value"]:checked')).to_have_count(20)
         query = chooser.locator('input[name="query"]')
@@ -121,3 +234,7 @@ class TestRelationSelection(WebTestCase):
         expect(chooser).to_have_count(0)
         expect(groups.locator('.vs-x2many-row-deleted')).to_contain_text(
             ['Selection group 19'])
+        # Removing a link makes Undelete available alongside Remove.
+        groups.get_by_role('button', name='Tools', exact=True).click()
+        expect(groups.get_by_role(
+            'button', name='Undelete', exact=True)).to_be_visible()

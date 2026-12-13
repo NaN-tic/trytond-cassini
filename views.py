@@ -23,11 +23,12 @@ from trytond.transaction import Transaction
 from .engine import (
     RECORD_COUNT_LIMIT, combine_domains, encode_shared_tab, evaluate,
     menu_action_url, search_field_definitions)
-from .icons import filter_icon, icon
-from .search import search_domain_parser
+from .icons import filter_icon, icon, toolbox_icon
+from .search import date_format, search_domain_parser, to_local_datetime
 from .state import decode_value
 from .widgets import (
-    HierarchyWidget, WidgetRenderer, dom_id, stringify, tree_column_keys)
+    HierarchyWidget, WidgetRenderer, dom_id, list_layout_picker, stringify,
+    tree_column_keys)
 
 
 def help_updates(tab, filter_, *, wizard=None, update=None):
@@ -162,6 +163,8 @@ class ViewRenderer:
             data_view=tab.get('view_type'))
         if tab.get('relation_modal'):
             screen.add(self.relation_dialog_header(tab))
+            if tab.get('log_info'):
+                screen.add(self.log_details(tab))
         else:
             screen.add(self.toolbar(tab, view=view))
         if tab.get('resource_relation'):
@@ -348,6 +351,29 @@ class ViewRenderer:
                         self.dashboard_items(children)
         return grid
 
+    def log_details(self, tab):
+        info = decode_value(tab['log_info'])
+        context = dict(Transaction().context)
+        context.update(decode_value(tab.get('context', {})))
+        fields = [(_('Model'), info['model']), (_('ID'), info['id'])]
+        if info.get('xml_id'):
+            module, xml_id = info['xml_id'].split('.', 1)
+            fields.extend([(_('Module'), module), (_('XML ID'), xml_id)])
+        for prefix, user_label, date_label in (
+                ('create', _('Created by'), _('Created at')),
+                ('write', _('Modified by'), _('Modified at'))):
+            user = info.get(prefix + '_uid.') or {}
+            stamp = info.get(prefix + '_date')
+            fields.append((user_label, user.get('rec_name', '')))
+            fields.append((date_label, to_local_datetime(stamp, context).strftime(
+                        date_format(context) + ' %H:%M:%S') if stamp else ''))
+        with div(cls='vs-log-details') as details_:
+            for title, value in fields:
+                with label():
+                    span(title)
+                    input_(cls='vs-input', value=str(value), readonly=True)
+        return details_
+
     def relation_dialog_header(self, tab):
         SelectNeighbor = self.pool.get('cassini.select.neighbor')
         current = tab.get('current_record')
@@ -358,6 +384,16 @@ class ViewRenderer:
             and current in record_order else 0)
         with header(cls='vs-relation-dialog-header') as header_:
             h2(tab['title'], cls='vs-relation-dialog-title')
+            if tab.get('log_info'):
+                SwitchView = self.pool.get('cassini.switch.view')
+                tree = tab['view_type'] == 'tree'
+                with button(type='button', cls='vs-icon-button',
+                        title=_('Switch view'), aria_label=_('Switch view'),
+                        disabled=tree and not current or None,
+                        hx_post=SwitchView.url(tab=tab['id'],
+                            view='form' if tree else 'tree'),
+                        hx_target='#screen-' + tab['id'], hx_swap='outerHTML'):
+                    icon('switch')
             if tab.get('relation_navigation'):
                 with div(
                         cls='vs-relation-navigation',
@@ -396,6 +432,11 @@ class ViewRenderer:
         CloseTab = self.pool.get('cassini.close.tab')
         SaveRecords = self.pool.get('cassini.save.records')
         with div(cls='vs-dialog-actions vs-relation-dialog-actions') as tag:
+            if tab.get('log_info'):
+                button(_('Close'), type='button', cls='vs-button vs-button-primary',
+                    data_modal_cancel='true', hx_post=CloseTab.url(tab=tab['id']),
+                    hx_target='#workspace', hx_swap='outerHTML')
+                return tag
             button(
                 _('Cancel'), type='button', cls='vs-button',
                 data_modal_cancel='true',
@@ -419,7 +460,6 @@ class ViewRenderer:
         SaveRecords = self.pool.get('cassini.save.records')
         ShowRevisions = self.pool.get('cassini.show.revisions')
         SelectNeighbor = self.pool.get('cassini.select.neighbor')
-        CountRecords = self.pool.get('cassini.count.records')
         SwitchView = self.pool.get('cassini.switch.view')
         SwitchDomain = self.pool.get('cassini.switch.domain')
         ExportRecords = self.pool.get('cassini.export.records')
@@ -442,8 +482,11 @@ class ViewRenderer:
         record_position = (
             record_order.index(current) + 1
             if current in record_order else 0)
-        selected_count = len(set(tab.get('selected', [])).intersection(
-                record_order))
+        selected_count = len(tab.get('selected', []))
+        page_size = len(record_order)
+        if tab.get('view_type') == 'tree':
+            page_size += max(0, tab.get('tree_end_offset', 0)
+                - tab.get('tree_next_offset', 0))
         offset = int(tab.get('offset') or 0)
         limit = int(tab.get('limit') or RECORD_COUNT_LIMIT)
         total_count = int(tab.get('count') or len(record_order))
@@ -477,9 +520,11 @@ class ViewRenderer:
             next_view = view_types[(view_index + 1) % len(view_types)]
         else:
             next_view = view_types[0] if view_types else ''
+        searchable_views = {'tree', 'calendar', 'list-form'}
+        show_search = tab.get('view_type') in searchable_views
         search_view = next((
                 view_type for view_type in view_types
-                if view_type in {'tree', 'calendar', 'list-form'}), '')
+                if view_type in searchable_views), '')
         dirty_records = [
             item for item in tab.get('records', {}).values()
             if item.get('dirty')]
@@ -576,15 +621,22 @@ class ViewRenderer:
                     if record and record.get('dirty') else None)),
             ('copy', _('Duplicate'),
                 DuplicateRecord.url(tab=tab['id']),
-                not record or record.get('new')
+                (not record and not selected_count) or (record and record.get('new'))
                 or not access['create'] or bool(revision), None),
             ('delete', _('Delete'),
                 DeleteRecords.url(tab=tab['id']),
-                not record or not access['delete'] or bool(revision),
+                (not record and not selected_count)
+                or not access['delete'] or bool(revision),
                 (_('Delete this record?') if selected_count <= 1 else
                     _('Delete the %(count)s selected records?') % {
                         'count': selected_count})),
             )
+        mobile_counter = None
+        if show_search:
+            with span(
+                    id='toolbar-counter-' + tab['id'],
+                    cls='vs-mobile-record-counter') as mobile_counter:
+                self.record_counter(tab, record_status, exact_count)
         with div(
                 id='toolbar-' + tab['id'],
                 cls='vs-toolbar') as toolbar:
@@ -598,9 +650,13 @@ class ViewRenderer:
                     hx_swap='outerHTML')
             window_heading = div(
                 id='toolbar-heading-state-' + tab['id'],
-                cls='vs-window-heading')
+                cls='vs-window-heading',
+                data_current_record=current,
+                data_selected_count=selected_count,
+                data_selection_size=page_size)
             with window_heading:
                 with details(
+                        id='window-menu-' + tab['id'],
                         cls='vs-popup vs-window-menu'):
                     with summary(
                             cls='vs-window-title',
@@ -622,6 +678,19 @@ class ViewRenderer:
                     with div(
                             cls='vs-popup-menu vs-window-menu-list',
                             role='menu'):
+                        with button(
+                                type='button',
+                                cls=(
+                                    'vs-popup-item '
+                                    'vs-popup-item-icon'),
+                                role='menuitem',
+                                data_share_tab='true',
+                                data_share_title=tab['title'],
+                                data_share_url=ShareTab.url(
+                                    payload=encode_shared_tab(tab))):
+                            icon('link')
+                            span(_('Share tab'))
+                        hr(cls='vs-popup-separator')
                         with button(
                                 type='button',
                                 cls='vs-popup-item vs-popup-item-icon',
@@ -689,6 +758,7 @@ class ViewRenderer:
                                 role='menuitem',
                                 disabled=(
                                     not record or record.get('new') or None),
+                                data_shortcut_action='logs',
                                 hx_post=OpenRelated.url(
                                     tab=tab['id'], resource='logs'),
                                 hx_target='#workspace',
@@ -718,6 +788,7 @@ class ViewRenderer:
                                     role='menuitem',
                                     disabled=(
                                         not record or record.get('new') or None),
+                                    data_menu_shortcut=image,
                                     hx_post=OpenRelated.url(
                                         tab=tab['id'], resource=resource),
                                     hx_target='#workspace',
@@ -764,18 +835,6 @@ class ViewRenderer:
                         hr(cls='vs-popup-separator')
                         with button(
                                 type='button',
-                                cls=(
-                                    'vs-popup-item '
-                                    'vs-popup-item-icon'),
-                                role='menuitem',
-                                data_share_tab='true',
-                                data_share_title=tab['title'],
-                                data_share_url=ShareTab.url(
-                                    payload=encode_shared_tab(tab))):
-                            icon('link')
-                            span(_('Share tab'))
-                        with button(
-                                type='button',
                                 cls='vs-popup-item vs-popup-item-icon',
                                 role='menuitem',
                                 data_shortcut_action='close',
@@ -803,6 +862,7 @@ class ViewRenderer:
                                 disabled=(
                                     not relation_position
                                     or relation_position <= 1) or None,
+                                data_shortcut_action='previous',
                                 hx_post=SelectNeighbor.url(
                                     tab=tab['id'], direction='previous'),
                                 hx_target='#screen-' + tab['id'],
@@ -823,6 +883,7 @@ class ViewRenderer:
                                     not relation_position
                                     or relation_position
                                     >= len(record_order)) or None,
+                                data_shortcut_action='next',
                                 hx_post=SelectNeighbor.url(
                                     tab=tab['id'], direction='next'),
                                 hx_target='#screen-' + tab['id'],
@@ -864,20 +925,8 @@ class ViewRenderer:
                         with span(
                                 cls='vs-relation-navigation-position '
                                     'vs-record-navigation-position'):
-                            span(record_status, title=exact_count)
-                            if tab.get('count_limited'):
-                                button(
-                                    '+1k',
-                                    type='button',
-                                    cls=(
-                                        'vs-count-link '
-                                        'vs-record-count-link'),
-                                    aria_label='+1k',
-                                    title=_(
-                                        'Click to see the number of records'),
-                                    hx_post=CountRecords.url(tab=tab['id']),
-                                    hx_target='#toolbar-' + tab['id'],
-                                    hx_swap='outerHTML')
+                            self.record_counter(
+                                tab, record_status, exact_count)
                         with button(
                                 type='button', cls='vs-icon-button',
                                 title=_('Next record'),
@@ -890,7 +939,7 @@ class ViewRenderer:
                                 hx_target='#screen-' + tab['id'],
                                 hx_swap='outerHTML'):
                             icon('forward')
-                with div(cls='vs-toolbar-group', role='group'):
+                with div(cls='vs-toolbar-group vs-record-controls', role='group'):
                     for (
                             image, title, url,
                             disabled, confirm) in controls[:3]:
@@ -909,9 +958,25 @@ class ViewRenderer:
                                 hx_target='#screen-' + tab['id'],
                                 hx_swap='outerHTML'):
                             icon(image)
+                if tab.get('view_type') == 'tree':
+                    list_layout_picker(tab, view)
+                if show_search:
+                    with button(
+                            type='button', cls='vs-icon-button vs-mobile-search',
+                            title=_('Search'), aria_label=_('Search'),
+                            aria_expanded='false',
+                            aria_controls='search-toolbar-' + tab['id']):
+                        icon('search')
+                with button(
+                        type='button', cls='vs-icon-button vs-mobile-tools',
+                        title=_('Tools'), aria_label=_('Tools'),
+                        aria_expanded='false',
+                        aria_controls='tools-' + tab['id']):
+                    toolbox_icon()
                 with div(
+                        id='tools-' + tab['id'],
                         cls='vs-toolbar-group vs-toolbar-secondary',
-                        role='group'):
+                        role='group', aria_label=_('Tools')):
                     if record and record.get('id'):
                         attachment_count = resource_counts[
                             'attachment_count']
@@ -1165,14 +1230,11 @@ class ViewRenderer:
 
 
             if state_only:
-                return window_heading, toolbar_actions
+                return window_heading, toolbar_actions, mobile_counter
 
             domains = decode_value(tab.get('domain_tabs', []))
             domain_counts = decode_value(tab.get('domain_counts', []))
-            if (
-                    domains
-                    and tab.get('view_type') in {
-                        'tree', 'calendar', 'list-form'}):
+            if domains and show_search:
                 with nav(
                         cls=(
                             'vs-domain-tabs vs-local-tabs '
@@ -1208,7 +1270,7 @@ class ViewRenderer:
                                                 '%s+' if count >= 1000
                                                 else '%s') % count,
                                             aria_hidden='true')
-        if tab.get('view_type') in {'tree', 'calendar', 'list-form'}:
+        if show_search:
             if tab.get('context_form'):
                 context = tab['context_form']
                 context_view = decode_value(context['view'])
@@ -1224,10 +1286,24 @@ class ViewRenderer:
                     self.form_children(
                         parameters, root, renderer, context, record)
                 toolbar.add(parameters)
-            toolbar.add(self.search_toolbar(tab))
+            toolbar.add(self.search_toolbar(tab, mobile_counter))
         return toolbar
 
-    def search_toolbar(self, tab):
+    def record_counter(self, tab, record_status, exact_count):
+        CountRecords = self.pool.get('cassini.count.records')
+        span(record_status, title=exact_count)
+        if tab.get('count_limited'):
+            button(
+                '+1k',
+                type='button',
+                cls='vs-count-link vs-record-count-link',
+                aria_label='+1k',
+                title=_('Click to see the number of records'),
+                hx_post=CountRecords.url(tab=tab['id']),
+                hx_target='#toolbar-' + tab['id'],
+                hx_swap='outerHTML')
+
+    def search_toolbar(self, tab, mobile_counter):
         Search = self.pool.get('cassini.search')
         SearchDraft = self.pool.get('cassini.search.draft')
         ToggleActive = self.pool.get('cassini.toggle.active')
@@ -1252,7 +1328,8 @@ class ViewRenderer:
                 if (PYSONEncoder().encode(bookmark[2])
                     == PYSONEncoder().encode(search_domain))), None)
 
-        with div(cls='vs-search-toolbar') as search_toolbar:
+        with div(id='search-toolbar-' + tab['id'],
+                cls='vs-search-toolbar') as search_toolbar:
             with details(cls='vs-popup vs-filter-popup'):
                 with summary(
                         cls='vs-icon-button',
@@ -1303,7 +1380,7 @@ class ViewRenderer:
                     aria_autocomplete='list',
                     aria_controls='search-completion-' + tab['id'],
                     aria_expanded='false',
-                    hx_trigger='input changed delay:350ms',
+                    hx_trigger='input changed delay:350ms, cassini-flush',
                     hx_post=SearchDraft.url(tab=tab['id']),
                     hx_vals=json.dumps({'applied': tab.get('search', '')}),
                     hx_target='#search-completion-' + tab['id'],
@@ -1357,8 +1434,10 @@ class ViewRenderer:
                     'archive'
                     if tab.get('active_only', True)
                     else 'unarchive')
-            pagination = self.search_pagination(tab)
-            search_toolbar.add(pagination)
+            with div(cls='vs-search-navigation') as navigation:
+                navigation.add(mobile_counter)
+                pagination = self.search_pagination(tab)
+                navigation.add(pagination)
         return search_toolbar
 
     def search_bookmark_control(self, tab, current_bookmark=None):
@@ -1663,6 +1742,8 @@ class ViewRenderer:
                     page_formatted = (
                         stringify(page_total) if page_loaded else '-')
 
+                if not page_loaded and not selected.issubset(values):
+                    selected_formatted = '-'
                 with td(cls='vs-tree-total%s' % (
                             ' vs-tree-total-numeric'
                             if widget in WidgetRenderer.numeric_widgets
@@ -1748,6 +1829,7 @@ class ViewRenderer:
                     relation_origin.get('editable', True)
                     and relation_origin.get('type') == 'one2many')))
         select_column_class = 'vs-select-column'
+        selected_keys = set(tab.get('selected', []))
         partial_tree = rows is not None
         if rows is None:
             rows = self.tree_rows(tab, view)
@@ -1951,21 +2033,40 @@ class ViewRenderer:
                                         data_reset_column_widths='true'):
                                         icon('refresh')
                         with th(cls=select_column_class):
-                            if not embedded:
-                                input_(
-                                        type='checkbox', name='selected',
-                                        value='true',
-                                        checked=bool(tab.get('record_order'))
-                                        and len(tab.get('selected', []))
-                                        == len(tab.get('record_order', []))
-                                        or None,
-                                        aria_label=_(
-                                            'Select all records'),
-                                        hx_post=SelectAll.url(tab=tab['id']),
-                                        hx_trigger='change',
+                            if (not relation_search_origin
+                                    or relation_search_origin['multiple']):
+                                size = len(tab.get('record_order', []))
+                                if lazy_tree:
+                                    size += (tab['tree_end_offset']
+                                        - tab['tree_next_offset'])
+                                attrs = {}
+                                if relation_search_origin:
+                                    attrs['data_relation_select_all'] = 'true'
+                                else:
+                                    attrs.update(name='selected', value='true',
+                                        hx_trigger='change', hx_include='this',
                                         hx_target=selection_target,
-                                        hx_swap='outerHTML',
-                                        hx_include='this')
+                                        hx_swap='outerHTML')
+                                    if relation_origin:
+                                        attrs.update(
+                                            hx_post=X2ManyAction.url(
+                                                tab=tab['id'],
+                                                record=relation_origin['record'],
+                                                field=relation_origin['field'],
+                                                action='select'),
+                                            hx_vals='{"mode":"all"}')
+                                    else:
+                                        attrs['hx_post'] = SelectAll.url(
+                                            tab=tab['id'])
+                                input_(type='checkbox',
+                                    checked=bool(size)
+                                    and len(selected_keys) == size or None,
+                                    disabled=not size or None,
+                                    data_partial_selection=(
+                                        'true' if embedded
+                                        and 0 < len(selected_keys) < size
+                                        else None),
+                                    aria_label=_('Select all records'), **attrs)
                         for node in columns:
                             if node.tag == 'field':
                                 name = node.attrib['name']
@@ -2064,7 +2165,7 @@ class ViewRenderer:
                         with tr(
                                 cls='vs-row%s%s%s%s%s%s%s%s' % (
                                     ' vs-row-selected'
-                                    if key in tab.get('selected', []) else '',
+                                    if key in selected_keys else '',
                                     ' vs-row-current'
                                     if key == tab.get('current_record') else '',
                                     ' vs-row-dirty'
@@ -2083,6 +2184,14 @@ class ViewRenderer:
                                     if relation_search_origin else '',
                                     ),
                                 data_record=key,
+                                data_rec_name=(
+                                    renderer.values.get('rec_name') or (
+                                        _('New record') if record.get('new')
+                                        else key)
+                                    if not relation_search_origin else None),
+                                data_inline_new=(
+                                    'true' if editable and relation_origin
+                                    and record.get('new') else None),
                                 data_x2many_record=(
                                     key if relation_origin else None),
                                 data_relation_search_row=(
@@ -2142,7 +2251,7 @@ class ViewRenderer:
                                             if relation_search_origin[
                                                 'multiple'] else 'radio'),
                                         name='value', value=record['id'],
-                                        checked=key in tab.get('selected', []) or None,
+                                        checked=key in selected_keys or None,
                                         aria_label=_(
                                             'Select %(record)s') % {
                                             'record': (
@@ -2155,7 +2264,7 @@ class ViewRenderer:
                                         type='checkbox', name='selected',
                                         value='true',
                                         checked=(
-                                            key in tab.get('selected', []))
+                                            key in selected_keys)
                                         or None,
                                         aria_label=select_label,
                                         hx_post=X2ManyAction.url(
@@ -2174,7 +2283,7 @@ class ViewRenderer:
                                     input_(
                                         type='checkbox', name='selected',
                                         value='true',
-                                        checked=key in tab.get('selected', [])
+                                        checked=key in selected_keys
                                         or None,
                                         aria_label=select_label,
                                         hx_post=record_url.replace(
@@ -2631,6 +2740,7 @@ class ViewRenderer:
         form_style = self.form_grid_style(root, root.attrib.get('col', 4))
         with div(
                 cls='vs-form',
+                data_record_key=key,
                 data_form_cursor=cursor,
                 style=form_style) as tag:
             if root.attrib.get('scan_code'):
@@ -3882,6 +3992,14 @@ class WorkspaceRenderer:
                             cls='vs-tab%s' % (
                                 ' vs-tab-active' if tab['id'] == active_tab
                                 else '')):
+                        if tab['id'] == active_tab and tab['kind'] == 'window':
+                            with button(
+                                    type='button', cls='vs-tab-actions',
+                                    aria_label='%s: %s' % (
+                                        _('Window actions'), tab['title']),
+                                    aria_haspopup='menu', aria_expanded='false',
+                                    aria_controls='window-menu-' + tab['id']):
+                                span(cls='vs-window-title-caret')
                         button(
                             tab['title']
                             + (' •' if tab.get('dirty') else ''),
