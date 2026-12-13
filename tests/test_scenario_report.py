@@ -16,14 +16,7 @@ class TestReport(WebTestCase):
     def setUpClass(cls):
         super().setUpClass()
         with Transaction().start(cls.database, 1) as transaction:
-            Site = Pool().get('www.site')
             cls.ModelGraph = Pool().get('ir.model.graph', type='report')
-            if not Site.search([('type', '=', 'cassini')]):
-                Site.create([{
-                            'name': 'Cassini',
-                            'type': 'cassini',
-                            'url': 'http://localhost/',
-                            }])
             transaction.commit()
 
     @browser()
@@ -55,12 +48,7 @@ class TestReport(WebTestCase):
                 };
             })();
         ''')
-        page.goto(
-            f'{self.base_url}/{self.database}/cassini/',
-            wait_until='domcontentloaded')
-        page.locator('#username').fill(self.user)
-        page.locator('#password').fill(self.password)
-        page.get_by_role('button', name='Sign in').click()
+        self.login(page)
         qz_script = page.request.get(
             f'{self.base_url}/cassini-qz/qz-tray.js')
         self.assertTrue(qz_script.ok)

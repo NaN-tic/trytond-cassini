@@ -16,15 +16,8 @@ class TestPreferencesState(WebTestCase):
     def setUpClass(cls):
         super().setUpClass()
         with Transaction().start(cls.database, 1) as transaction:
-            Site = Pool().get('www.site')
             Group = Pool().get('res.group')
             User = Pool().get('res.user')
-            if not Site.search([('type', '=', 'cassini')]):
-                Site.create([{
-                            'name': 'Cassini',
-                            'type': 'cassini',
-                            'url': 'http://localhost/',
-                            }])
             long_group, = Group.create([{
                         'name': (
                             'A deliberately very long group membership name '
@@ -41,12 +34,7 @@ class TestPreferencesState(WebTestCase):
 
     @browser()
     def test(self, page: Page):
-        page.goto(
-            f'{self.base_url}/{self.database}/cassini/',
-            wait_until='domcontentloaded')
-        page.locator('#username').fill(self.user)
-        page.locator('#password').fill(self.password)
-        page.get_by_role('button', name='Sign in').click()
+        self.login(page)
         page.get_by_role('button', name='User menu').click()
         page.get_by_role(
             'menuitem', name='Preferences', exact=True).click()

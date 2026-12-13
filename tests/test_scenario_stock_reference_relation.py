@@ -22,7 +22,6 @@ class TestStockReferenceRelation(WebTestCase):
             ModelData = pool.get('ir.model.data')
             Party = pool.get('party.party')
             Shipment = pool.get('stock.shipment.in')
-            Site = pool.get('www.site')
             User = pool.get('res.user')
 
             company = create_company('Cassini Stock Company')
@@ -57,22 +56,11 @@ class TestStockReferenceRelation(WebTestCase):
                         'name': 'Cassini Supplier Shipments',
                         'action': str(action),
                         }])
-            if not Site.search([('type', '=', 'cassini')]):
-                Site.create([{
-                            'name': 'Cassini',
-                            'type': 'cassini',
-                            'url': 'http://localhost/',
-                            }])
             transaction.commit()
 
     @browser()
     def test(self, page: Page):
-        page.goto(
-            f'{self.base_url}/{self.database}/cassini/',
-            wait_until='domcontentloaded')
-        page.locator('#username').fill(self.user)
-        page.locator('#password').fill(self.password)
-        page.get_by_role('button', name='Sign in').click()
+        self.login(page)
         search = page.get_by_label('Global search')
         search.fill('Cassini Supplier Shipments')
         page.locator(

@@ -26,7 +26,6 @@ class TestPeriodWizardLayout(WebTestCase):
             ModelData = pool.get('ir.model.data')
             Party = pool.get('party.party')
             Sequence = pool.get('ir.sequence.strict')
-            Site = pool.get('www.site')
             User = pool.get('res.user')
 
             currency, = Currency.create([{
@@ -71,22 +70,11 @@ class TestPeriodWizardLayout(WebTestCase):
                         'name': 'Cassini Period Layout',
                         'action': str(action),
                         }])
-            if not Site.search([('type', '=', 'cassini')]):
-                Site.create([{
-                            'name': 'Cassini',
-                            'type': 'cassini',
-                            'url': 'http://localhost/',
-                            }])
             transaction.commit()
 
     @browser()
     def test(self, page: Page):
-        page.goto(
-            f'{self.base_url}/{self.database}/cassini/',
-            wait_until='domcontentloaded')
-        page.locator('#username').fill(self.user)
-        page.locator('#password').fill(self.password)
-        page.get_by_role('button', name='Sign in').click()
+        self.login(page)
 
         search = page.get_by_label('Global search')
         search.fill('Cassini Period Layout')

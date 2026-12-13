@@ -26,7 +26,6 @@ class TestShellDemo(WebTestCase):
             cls.settings_icon = pool.get('ir.model.data').get_id(
                 'ir', 'settings_icon')
             Notification = pool.get('res.notification')
-            Site = pool.get('www.site')
             View = pool.get('ir.ui.view')
 
             view, = View.create([{
@@ -120,22 +119,11 @@ class TestShellDemo(WebTestCase):
             Notification.fields_view_get(
                 view_id=dynamic_selection_view.id, view_type='tree')
             Notification.view_toolbar_get()
-            if not Site.search([('type', '=', 'cassini')]):
-                Site.create([{
-                            'name': 'Cassini',
-                            'type': 'cassini',
-                            'url': 'http://localhost/',
-                            }])
             transaction.commit()
 
     @browser()
     def test(self, page: Page):
-        page.goto(
-            f'{self.base_url}/{self.database}/cassini/',
-            wait_until='domcontentloaded')
-        page.locator('#username').fill(self.user)
-        page.locator('#password').fill(self.password)
-        page.get_by_role('button', name='Sign in').click()
+        self.login(page)
 
         expect(page.locator('#main-menu')).to_have_count(0)
         expect(page.locator('#help-sidebar')).to_have_count(0)

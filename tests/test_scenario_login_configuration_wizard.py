@@ -17,29 +17,17 @@ class TestLoginConfigurationWizard(WebTestCase):
             pool = Pool()
             ConfigItem = pool.get('ir.module.config_wizard.item')
             ModelData = pool.get('ir.model.data')
-            Site = pool.get('www.site')
 
             items = ConfigItem.search([])
             ConfigItem.write(items, {'state': 'done'})
             language_item = ConfigItem(ModelData.get_id(
                     'ir', 'config_wizard_item_lang'))
             ConfigItem.write([language_item], {'state': 'open'})
-            if not Site.search([('type', '=', 'cassini')]):
-                Site.create([{
-                            'name': 'Cassini',
-                            'type': 'cassini',
-                            'url': 'http://localhost/',
-                            }])
             transaction.commit()
 
     @browser()
     def test(self, page: Page):
-        page.goto(
-            f'{self.base_url}/{self.database}/cassini/',
-            wait_until='domcontentloaded')
-        page.locator('#username').fill(self.user)
-        page.locator('#password').fill(self.password)
-        page.get_by_role('button', name='Sign in').click()
+        self.login(page)
 
         wizard_tab = page.locator(
             '.vs-tab', has_text='Module Configuration')
