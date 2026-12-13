@@ -23,7 +23,6 @@ class TestURLActionsShare(WebTestCase):
             Group = pool.get('res.group')
             Menu = pool.get('ir.ui.menu')
             ModelData = pool.get('ir.model.data')
-            Site = pool.get('www.site')
             User = pool.get('res.user')
 
             window, other_window = ActionWindow.create([{
@@ -85,12 +84,6 @@ class TestURLActionsShare(WebTestCase):
                                     for group in administrator.groups])],
                         }])
             cls.recipient = recipient.login
-            if not Site.search([('type', '=', 'cassini')]):
-                Site.create([{
-                            'name': 'Cassini',
-                            'type': 'cassini',
-                            'url': 'http://localhost/',
-                            }])
             transaction.commit()
 
     @browser()
@@ -106,12 +99,7 @@ class TestURLActionsShare(WebTestCase):
                 value: async data => { window.cassiniSharedTab = data; },
             });
         ''')
-        page.goto(
-            f'{self.base_url}/{self.database}/cassini/',
-            wait_until='domcontentloaded')
-        page.locator('#username').fill(self.user)
-        page.locator('#password').fill(self.password)
-        page.get_by_role('button', name='Sign in').click()
+        self.login(page)
         page.locator('[data-panel-option="menu"]').click()
 
         external_menu = page.get_by_role(

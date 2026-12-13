@@ -21,7 +21,6 @@ class TestCompanyConfigurationWizard(WebTestCase):
             Currency = pool.get('currency.currency')
             ModelData = pool.get('ir.model.data')
             Party = pool.get('party.party')
-            Site = pool.get('www.site')
 
             ConfigItem.write(ConfigItem.search([]), {'state': 'done'})
             company_item = ConfigItem(ModelData.get_id(
@@ -35,22 +34,11 @@ class TestCompanyConfigurationWizard(WebTestCase):
                         'rounding': Decimal('0.01'),
                         'digits': 2,
                         }])
-            if not Site.search([('type', '=', 'cassini')]):
-                Site.create([{
-                            'name': 'Cassini',
-                            'type': 'cassini',
-                            'url': 'http://localhost/',
-                            }])
             transaction.commit()
 
     @browser()
     def test(self, page: Page):
-        page.goto(
-            f'{self.base_url}/{self.database}/cassini/',
-            wait_until='domcontentloaded')
-        page.locator('#username').fill(self.user)
-        page.locator('#password').fill(self.password)
-        page.get_by_role('button', name='Sign in').click()
+        self.login(page)
 
         page.get_by_role('button', name='OK', exact=True).click()
         expect(page.get_by_role(

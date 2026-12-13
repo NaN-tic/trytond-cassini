@@ -15,7 +15,6 @@ class TestRecordChat(WebTestCase):
         with Transaction().start(cls.database, 1) as transaction:
             pool = Pool()
             Chat = pool.get('office.chat')
-            Site = pool.get('www.site')
             Action = pool.get('ir.action.act_window')
             Menu = pool.get('ir.ui.menu')
             action, = Action.search([('res_model', '=', 'office.chat')])
@@ -25,20 +24,11 @@ class TestRecordChat(WebTestCase):
                         'users': [('add', [1])],
                         }])
             cls.resource = str(chat)
-            if not Site.search([('type', '=', 'cassini')]):
-                Site.create([{
-                            'name': 'Cassini',
-                            'type': 'cassini',
-                            'url': 'http://localhost/',
-                            }])
             transaction.commit()
 
     @browser()
     def test(self, page: Page):
-        page.goto(f'{self.base_url}/{self.database}/cassini/')
-        page.locator('#username').fill(self.user)
-        page.locator('#password').fill(self.password)
-        page.get_by_role('button', name='Sign in').click()
+        self.login(page)
         page.locator('[data-panel-option="menu"]').click()
         page.get_by_role('button', name='Team chats', exact=True).click()
         page.get_by_text('Planning', exact=True).dblclick()

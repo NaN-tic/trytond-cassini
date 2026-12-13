@@ -26,7 +26,6 @@ class TestViewsWidgets(WebTestCase):
             Lang = pool.get('ir.lang')
             Menu = pool.get('ir.ui.menu')
             ModelData = pool.get('ir.model.data')
-            Site = pool.get('www.site')
             View = pool.get('ir.ui.view')
             Widget = pool.get('cassini.test.widget')
             Currency = pool.get('cassini.test.widget.currency')
@@ -324,12 +323,6 @@ class TestViewsWidgets(WebTestCase):
                         'action': str(scan_action),
                         },
                     ])
-            if not Site.search([('type', '=', 'cassini')]):
-                Site.create([{
-                            'name': 'Cassini',
-                            'type': 'cassini',
-                            'url': 'http://localhost/',
-                            }])
             transaction.commit()
 
     @browser()

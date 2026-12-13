@@ -18,7 +18,6 @@ class TestFormViewPreview(WebTestCase):
         with Transaction().start(cls.database, 1) as transaction:
             pool = Pool()
             ModelData = pool.get('ir.model.data')
-            Site = pool.get('www.site')
 
             cls.show_view_action = ModelData.get_id('ir', 'act_view_show')
             cls.account_view = ModelData.get_id(
@@ -27,22 +26,11 @@ class TestFormViewPreview(WebTestCase):
                 'account_invoice', 'payment_term_line_view_form')
             cls.edocument_start_view = ModelData.get_id(
                 'account_invoice', 'edocument_start_view_form')
-            if not Site.search([('type', '=', 'cassini')]):
-                Site.create([{
-                            'name': 'Cassini',
-                            'type': 'cassini',
-                            'url': 'http://localhost/',
-                            }])
             transaction.commit()
 
     @browser()
     def test(self, page: Page):
-        page.goto(
-            f'{self.base_url}/{self.database}/cassini/',
-            wait_until='domcontentloaded')
-        page.locator('#username').fill(self.user)
-        page.locator('#password').fill(self.password)
-        page.get_by_role('button', name='Sign in').click()
+        self.login(page)
         page.wait_for_url(re.compile(r'/cassini/app'))
 
         def show(view_id):

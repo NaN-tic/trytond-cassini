@@ -24,7 +24,6 @@ class TestRelationDomainCreation(WebTestCase):
             ModelData = pool.get('ir.model.data')
             Party = pool.get('party.party')
             PartyCategory = pool.get('party.category')
-            Site = pool.get('www.site')
             User = pool.get('res.user')
 
             currency, = Currency.create([{
@@ -60,22 +59,11 @@ class TestRelationDomainCreation(WebTestCase):
                         'name': 'Cassini Party Relations',
                         'action': str(party_action),
                         }])
-            if not Site.search([('type', '=', 'cassini')]):
-                Site.create([{
-                            'name': 'Cassini',
-                            'type': 'cassini',
-                            'url': 'http://localhost/',
-                            }])
             transaction.commit()
 
     @browser()
     def test(self, page: Page):
-        page.goto(
-            f'{self.base_url}/{self.database}/cassini/',
-            wait_until='domcontentloaded')
-        page.locator('#username').fill(self.user)
-        page.locator('#password').fill(self.password)
-        page.get_by_role('button', name='Sign in').click()
+        self.login(page)
         global_search = page.get_by_label('Global search')
         global_search.fill('Cassini Fiscal Year Relations')
         fiscalyear_result = page.locator(

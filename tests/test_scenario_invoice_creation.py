@@ -15,13 +15,6 @@ class TestInvoiceCreation(WebTestCase):
         super().setUpClass()
         with Transaction().start(cls.database, 1) as transaction:
             pool = Pool()
-            Site = pool.get('www.site')
-            if not Site.search([('type', '=', 'cassini')]):
-                Site.create([{
-                            'name': 'Cassini',
-                            'type': 'cassini',
-                            'url': 'http://localhost/',
-                            }])
             Action = pool.get('ir.action.act_window')
             ModelData = pool.get('ir.model.data')
             with set_company(create_company()):
@@ -36,10 +29,7 @@ class TestInvoiceCreation(WebTestCase):
 
     @browser()
     def test(self, page: Page):
-        page.goto(f'{self.base_url}/{self.database}/cassini/')
-        page.locator('#username').fill(self.user)
-        page.locator('#password').fill(self.password)
-        page.get_by_role('button', name='Sign in').click()
+        self.login(page)
         page.locator('[data-panel-option="menu"]').click()
         for menu, invoice_type in [
                 ('Bill customers', 'out'), ('Bill suppliers', 'in')]:
