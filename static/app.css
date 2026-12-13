@@ -6141,6 +6141,42 @@ textarea.vs-input {
         border-left: 0;
     }
 
+    .vs-attachment-dialog {
+        width: min(52rem, 96vw);
+        max-width: none;
+        max-height: 94dvh;
+        margin: auto;
+        padding: 0;
+        border: 0;
+        border-radius: .85rem;
+        color: inherit;
+        background: var(--vs-panel);
+    }
+
+    .vs-attachment-dialog::backdrop {
+        background: rgb(0 0 0 / 55%);
+    }
+
+    .vs-attachment-dialog > .vs-attachment-preview {
+        width: 100% !important;
+        max-width: none;
+        max-height: 94dvh;
+        border: 0;
+        direction: ltr;
+        resize: none;
+        overscroll-behavior: contain;
+    }
+
+    .vs-attachment-dialog .vs-attachment-preview-frame,
+    .vs-attachment-dialog .vs-attachment-preview-image {
+        min-height: 0;
+        max-height: calc(94dvh - 7rem);
+    }
+
+    .vs-attachment-dialog .vs-attachment-preview-frame {
+        height: calc(94dvh - 7rem);
+    }
+
     .vs-field,
     .vs-group,
     .vs-notebook,
