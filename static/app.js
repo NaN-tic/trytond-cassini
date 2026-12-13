@@ -1300,6 +1300,34 @@
     listen(document, "scroll", scrollMobileBars, {capture: true, passive: true});
     listen(window, "resize", resetMobileBars);
 
+    function syncAttachmentPreview(app) {
+        const preview = app.querySelector(
+            ".vs-active-panel .vs-attachment-preview:not(.vs-record-chat)");
+        if (!preview) return;
+        const popup = preview.closest(".vs-attachment-dialog");
+        if (!compactLayout.matches) {
+            if (popup) {
+                popup.close();
+                popup.replaceWith(preview);
+            }
+            return;
+        }
+        if (popup) return;
+        const dialog = document.createElement("dialog");
+        dialog.className = "vs-attachment-dialog";
+        dialog.setAttribute("aria-label", preview.getAttribute("aria-label"));
+        dialog.setAttribute("closedby", "any");
+        // Keep Escape and backdrop dismissal in sync with the saved tab.
+        dialog.addEventListener("cancel", event => {
+            event.preventDefault();
+            preview.querySelector(".vs-attachment-preview-close").click();
+        });
+        dialog.addEventListener("keydown", event => event.stopPropagation());
+        preview.before(dialog);
+        dialog.append(preview);
+        dialog.showModal();
+    }
+
     function syncShellState() {
         const app = document.getElementById("cassini");
         if (!app) {
@@ -1313,6 +1341,7 @@
                 bindRecordSwipe(child.closest(".vs-x2many-panel"), child);
             }
         }
+        syncAttachmentPreview(app);
         // The same actions are inline on desktop and a native popover on mobile.
         document.getElementById("help-section-actions")?.toggleAttribute(
             "popover", compactLayout.matches);
