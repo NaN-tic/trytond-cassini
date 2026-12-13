@@ -26,7 +26,6 @@ class TestPreferencesNavigation(WebTestCase):
             Menu = pool.get('ir.ui.menu')
             Lang = pool.get('ir.lang')
             Translation = pool.get('ir.translation')
-            User = pool.get('res.user')
 
             catalan, = Lang.search([('code', '=', 'ca')], limit=1)
             Lang.write([catalan], {'translatable': True})
@@ -45,17 +44,6 @@ class TestPreferencesNavigation(WebTestCase):
                         'action': str(action),
                         }])
             Group.create([{'name': 'Existing Preference Group'}])
-            administrator = User(1)
-            user, = User.create([{
-                        'name': 'Cassini Preferences Tester',
-                        'login': 'cassini-preferences-tester',
-                        'password': cls.password,
-                        'groups': [('add', [
-                                    group.id
-                                    for group in administrator.groups])],
-                        }])
-            cls.user = user.login
-            cls.user_name = user.name
             transaction.commit()
 
     @browser()
