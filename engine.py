@@ -10,6 +10,7 @@ import uuid
 import zlib
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
+from time import time_ns
 from xml.etree import ElementTree
 
 from sql import Column, For
@@ -23,6 +24,7 @@ from trytond.tools import timezone
 from trytond.tools.domain_inversion import eval_domain
 from trytond.transaction import Transaction
 
+from . import state
 from .search import (
     COMMON_SEARCH_FIELDS as SEARCH_COMMON_SEARCH_FIELDS,
     date_format, domain_defaults, parse_date, search_domain_parser,
@@ -134,6 +136,7 @@ class CassiniEngine:
     def __init__(self, workspace):
         self.pool = Pool()
         self.open_urls = []
+        self.opened_conversation = None
         Workspace = self.pool.get('cassini.workspace')
         # HTMX requests from different parts of the same workspace may arrive
         # concurrently. ModelSQL.lock uses NOWAIT, which turns a normal overlap
@@ -314,11 +317,19 @@ class CassiniEngine:
                 'id': record['id'],
                 'ids': [record['id']],
                 }
-        if resource == 'logs':
-            return self.open_action(action, data)
-        related = self._open_window(action, data, None, reuse=False)
+        context = decode_value(tab.get('context', {})) if resource == 'logs' else None
+        related = self._open_window(action, data, context, reuse=False)
         related['relation_modal'] = True
         related['return_tab'] = tab['id']
+        if resource == 'logs':
+            with Transaction().set_context(self.context(context)):
+                info, = Model.read([record['id']], [
+                        'create_uid.rec_name', 'create_date',
+                        'write_uid.rec_name', 'write_date', 'xml_id'])
+            info['model'] = tab['model']
+            related['log_info'] = encode_value(info)
+            self.save()
+            return related
         if not tab.get('access', {}).get('write', True):
             related['access']['create'] = False
             related['access']['write'] = False
@@ -513,6 +524,7 @@ class CassiniEngine:
             agent = conversation.get_agent_info()
             assistant['nan'] = agent.get('id') if agent else None
             conversation.mark_assistant_messages_as_read()
+            self.opened_conversation = conversation
             tab = None
         else:
             raise ValueError(_('Unsupported action type %s') % action_type)
@@ -609,6 +621,8 @@ class CassiniEngine:
 
         tab['title'] = dashboard.get('name') or tab['title']
         tab['dashboard_items'] = encode_value(prepare(items))
+        tab['client_version'] = CLIENT_VERSION
+        tab['view_loaded_at'] = time_ns() // 1_000_000
         return tab
 
     def action_value(self, action):
@@ -1185,9 +1199,7 @@ class CassiniEngine:
     def activate_tab(self, tab_id):
         self.interface.activate(tab_id)
         tab = self._tab(tab_id)
-        if (tab.get('client_version') != CLIENT_VERSION
-                and self.refresh_visible(tab)):
-            return tab
+        self.revalidate_tab(tab)
         self.save()
         return tab
 
@@ -1202,6 +1214,8 @@ class CassiniEngine:
         self.interface.close(tab_id)
         if return_tab and self.interface.get_tab(return_tab):
             self.interface.activate(return_tab)
+        if self.interface.active_tab:
+            self.revalidate_tab(self.interface.active_tab)
         self.save()
         return self.interface.active_tab
 
@@ -1540,6 +1554,7 @@ class CassiniEngine:
             if not append:
                 tab['view'] = encode_value(view)
                 tab['client_version'] = CLIENT_VERSION
+                tab['view_loaded_at'] = time_ns() // 1_000_000
             if not append and not tab.get('toolbar_loaded'):
                 tab['toolbar'] = encode_value(Model.view_toolbar_get())
                 tab['toolbar_loaded'] = True
@@ -1613,7 +1628,20 @@ class CassiniEngine:
                     max(0, tree_end_offset - search_offset))
                 hierarchy_limit = TREE_RECORD_CHUNK_SIZE
             form_order = None
-            if ids is None and tab['view_type'] == 'form':
+            pending_selection = set(tab.get('selected', [])) if append else set()
+            if (not append and ids is None and tab['view_type'] == 'tree'
+                    and record_limit < tree_end_offset - search_offset
+                    and (len(tab.get('selected', [])) > record_limit
+                        or any(key not in tab['records']
+                            for key in tab.get('selected', [])))):
+                # Revalidate a selection spanning several chunks on reload,
+                # reordering or a domain change, without reading extra fields.
+                group = Model.search(domain, offset=search_offset,
+                    limit=tree_end_offset - search_offset,
+                    order=decode_value(tab.get('order')))
+                pending_selection = {str(int(r)) for r in group[record_limit:]}
+                ids = group[:record_limit]
+            elif ids is None and tab['view_type'] == 'form':
                 # Form-first actions need the IDs for navigation, not a
                 # page of fully computed records and their relations.
                 group = Model.search(
@@ -1740,7 +1768,8 @@ class CassiniEngine:
         tab['records'] = records
         tab['record_order'] = order
         tab['selected'] = [
-            key for key in tab.get('selected', []) if key in records]
+            key for key in tab.get('selected', [])
+            if key in records or key in pending_selection]
         if tab.get('current_record') not in records:
             tab['current_record'] = (
                 order[0]
@@ -1785,12 +1814,7 @@ class CassiniEngine:
         Model = self.pool.get(tab['model'])
         if not getattr(Model, '_history', False):
             raise ValueError(_('This model does not keep revisions'))
-        keys = tab.get('selected') or [tab.get('current_record')]
-        ids = [
-            tab['records'][key]['id']
-            for key in keys
-            if key in tab['records'] and tab['records'][key].get('id')
-            ]
+        ids = self.selected_ids(tab)
         if not ids:
             raise ValueError(_('Select a saved record first'))
         tab['revisions'] = encode_value(Model.history_revisions(ids))
@@ -1822,6 +1846,56 @@ class CassiniEngine:
         self.load_tab(tab)
         self.save()
         return tab
+
+    def revalidate_tab(self, tab):
+        """Rebuild a pre-restart view on first display, keeping local edits."""
+        if (tab.get('client_version') == CLIENT_VERSION
+                and tab.get('view_loaded_at', 0) >= state.SERVER_STARTED):
+            return False
+        if tab.get('kind') == 'dashboard':
+            self._load_dashboard(tab)
+            return True
+        if (tab.get('kind') != 'window' or tab.get('relation_modal')
+                or tab.get('resource_relation')):
+            return False
+
+        fresh = dict(tab)
+        fresh.pop('toolbar_loaded', None)
+        fresh.pop('client_version', None)
+        records = tab.get('records', {})
+        current = tab.get('current_record')
+        # Read the new view's fields separately from any draft. Keep the
+        # original baseline for optimistic locking, including its timestamp.
+        fresh['records'] = {}
+        if tab['view_type'] == 'form':
+            record = records.get(current, {})
+            ids = [record['id']] if record.get('id') else []
+            self.load_tab(fresh, ids=ids, refresh_count=False)
+            fresh['record_order'] = list(tab['record_order'])
+        else:
+            loaded = ((tab.get('tree_next_offset') or 0)
+                - (tab.get('offset') or 0))
+            self.load_tab(fresh, reveal_position=loaded,
+                refresh_count=not tab.get('count_exact'))
+        for key, old in records.items():
+            row = fresh['records'].get(key)
+            if old.get('new') or old.get('dirty'):
+                if row:
+                    for part in ('values', 'baseline'):
+                        old[part] = {**row[part], **old[part]}
+                fresh['records'][key] = old
+                if key not in fresh['record_order']:
+                    fresh['record_order'].insert(0, key)
+            elif row and old.get('x2many'):
+                row['x2many'] = old['x2many']
+        if current in fresh['records']:
+            fresh['current_record'] = current
+        selected = set(fresh.get('selected', []))
+        fresh['selected'] = [key for key in tab.get('selected', [])
+            if key in fresh['records'] or key in selected]
+        fresh['dirty'] = tab.get('dirty', False)
+        tab.update(fresh)
+        return True
 
     def refresh_visible(self, tab, deferred=False):
         """Revalidate a clean screen without losing drafts or paging."""
@@ -2384,7 +2458,7 @@ class CassiniEngine:
 
     def select_record(
             self, tab_id, record_key, selected=None,
-            selection=None, current=None, persist=True):
+            selection=None, current=None, persist=True, keep_unloaded=False):
         tab = self._tab(tab_id, kind='window')
         if record_key not in tab['records']:
             raise KeyError(_('Unknown record %s') % record_key)
@@ -2392,10 +2466,14 @@ class CassiniEngine:
             if any(key not in tab['records'] for key in selection):
                 raise KeyError(_('Unknown record %s') % record_key)
             selection = list(dict.fromkeys(selection))
-            tab['selected'] = selection
             tab['current_record'] = (
                 current if current in tab['records'] else
                 selection[0] if selection else None)
+            if keep_unloaded:
+                # The browser can only toggle rows it has received.
+                selection.extend(key for key in tab.get('selected', [])
+                    if key not in tab['records'])
+            tab['selected'] = selection
         else:
             tab['current_record'] = record_key
             selected_keys = tab.setdefault('selected', [])
@@ -2411,11 +2489,48 @@ class CassiniEngine:
 
     def select_all(self, tab_id, selected):
         tab = self._tab(tab_id, kind='window')
-        tab['selected'] = (
-            list(tab.get('record_order', [])) if selected else [])
-        tab['current_record'] = tab['selected'][0] if tab['selected'] else None
+        keys = list(tab.get('record_order', [])) if selected else []
+        offset = tab.get('tree_next_offset', 0)
+        remaining = tab.get('tree_end_offset', 0) - offset
+        if selected and tab.get('view_type') == 'tree' and remaining > 0:
+            Model = self.pool.get(tab['model'])
+            context = self.context(decode_value(tab.get('context', {})))
+            if not tab.get('active_only', True):
+                context['active_test'] = False
+            width = self.interface.data.get('screen_width')
+            if width:
+                context.update(screen_size=(int(width), 0), view_tree_width=True)
+            with Transaction().set_context(context):
+                domain = self._update_window_counts(
+                    tab, Model, decode_value(tab['view']), refresh_count=False)
+                # Snapshot only the IDs. Never apply a later action to rows
+                # that arrived after the user made the selection.
+                tail = Model.search(domain, offset=offset, limit=remaining,
+                    order=decode_value(tab.get('order')))
+                keys.extend(str(int(record)) for record in tail)
+                keys = list(dict.fromkeys(keys))
+        tab['selected'] = keys
+        tab['current_record'] = keys[0] if keys else None
         self.save()
         return tab
+
+    def selected_ids(self, tab, *, save_dirty=False, fallback=True):
+        """Resolve the server's selection, including unloaded tree rows."""
+        keys = tab.get('selected', [])
+        if not keys and fallback:
+            keys = [tab.get('current_record')]
+        ids = []
+        for key in keys:
+            record = tab.get('records', {}).get(key)
+            if record:
+                if save_dirty and record.get('dirty'):
+                    record = self.save_record(tab['id'], key)
+                if record.get('id'):
+                    ids.append(record['id'])
+            elif (key and tab.get('selected')
+                    and tab.get('view_type') == 'tree' and key.isdigit()):
+                ids.append(int(key))
+        return ids
 
     def _search_domain(self, tab, view):
         text = (tab.get('search') or '').strip()
@@ -3057,13 +3172,22 @@ class CassiniEngine:
     def delete_records(self, tab_id):
         tab = self._tab(tab_id, kind='window')
         keys = tab.get('selected') or [tab.get('current_record')]
-        self._remove_records(tab, [key for key in keys if key in tab['records']])
+        self._remove_records(tab, [key for key in keys if key])
         return tab
 
     def _remove_records(self, tab, keys):
         Model = self.pool.get(tab['model'])
-        records = [Model(tab['records'][key]['id']) for key in keys
-            if tab['records'][key].get('id')]
+        selected = set(tab.get('selected', []))
+        records = []
+        for key in keys:
+            if key in tab['records']:
+                record_id = tab['records'][key].get('id')
+            elif key in selected and tab['view_type'] == 'tree' and key.isdigit():
+                record_id = int(key)
+            else:
+                raise KeyError(_('Unknown record %s') % key)
+            if record_id:
+                records.append(Model(record_id))
         if records:
             Model.delete(records)
         removed = set(keys)
@@ -3071,9 +3195,9 @@ class CassiniEngine:
         current = tab.get('current_record')
         index = order.index(current) if current in order else 0
         if current in removed:
-            current = tab['records'][current].get('previous_record')
+            current = tab['records'].get(current, {}).get('previous_record')
         for key in removed:
-            del tab['records'][key]
+            tab['records'].pop(key, None)
         order = [key for key in order if key not in removed]
         tab['record_order'] = order
         tab['selected'] = [key for key in tab['selected'] if key not in removed]
@@ -3094,6 +3218,15 @@ class CassiniEngine:
                 with Transaction().set_context(context):
                     self._update_window_counts(
                         tab, Model, decode_value(tab.get('view', {})))
+                if tab['view_type'] == 'tree':
+                    offset = tab.get('offset', 0)
+                    loaded = sum(bool(tab['records'][key].get('id'))
+                        for key in order)
+                    tab['tree_next_offset'] = offset + loaded
+                    tab['tree_end_offset'] = min(
+                        offset + int(tab.get('limit') or 1000), tab['count'])
+                    if not order and offset < tab['tree_end_offset']:
+                        self.load_tab(tab, refresh_count=False)
         self.save()
 
     def revert_record(self, tab_id, record_key):
@@ -3122,16 +3255,11 @@ class CassiniEngine:
 
     def duplicate(self, tab_id):
         tab = self._tab(tab_id, kind='window')
-        keys = tab.get('selected') or [tab.get('current_record')]
-        records = [
-            tab['records'][key] for key in keys
-            if key and key in tab['records']
-            and not tab['records'][key].get('new')
-            ]
-        if not records:
+        ids = self.selected_ids(tab)
+        if not ids:
             return tab
         Model = self.pool.get(tab['model'])
-        copies = Model.copy([Model(record['id']) for record in records])
+        copies = Model.copy(Model.browse(ids))
         loaded_ids = [
             record['id']
             for record in tab['records'].values()
@@ -3153,13 +3281,14 @@ class CassiniEngine:
             self, tab_id, button_name, button_type='class',
             record_key=None):
         tab = self._tab(tab_id, kind='window')
-        if record_key:
-            if record_key not in tab['records']:
-                raise ValueError(_('Unknown record %s') % record_key)
+        open_conversation = (tab['model'] == 'nantic.chat.conversation'
+            and button_name == 'open' and record_key and not tab.get('dirty'))
+        if record_key and record_key not in tab['records']:
+            raise ValueError(_('Unknown record %s') % record_key)
+        if record_key and not open_conversation:
             tab['current_record'] = record_key
             if record_key not in tab.get('selected', []):
                 tab['selected'] = [record_key]
-        keys = tab.get('selected') or [tab.get('current_record')]
         Model = self.pool.get(tab['model'])
         if button_name not in Model._buttons:
             raise ValueError(_('Unknown button %s') % button_name)
@@ -3182,13 +3311,10 @@ class CassiniEngine:
                 record.get('dirty') for record in tab['records'].values())
             self.save()
             return tab
-        record_ids = []
-        for key in list(keys):
-            if key in tab['records'] and tab['records'][key].get('dirty'):
-                stored = self.save_record(tab_id, key)
-                record_ids.append(stored['id'])
-            elif key in tab['records'] and tab['records'][key].get('id'):
-                record_ids.append(tab['records'][key]['id'])
+        # A row's Open button targets that conversation even when other
+        # rows are selected. Keep the clean source list and its scroll intact.
+        record_ids = ([tab['records'][record_key]['id']] if open_conversation
+            else self.selected_ids(tab, save_dirty=True))
         tab = self._tab(tab_id, kind='window')
         records = [Model(record_id) for record_id in record_ids]
         if not records:
@@ -3203,6 +3329,8 @@ class CassiniEngine:
                         'ids': [record.id for record in records],
                         'id': records[0].id,
                         })
+                if open_conversation and self.opened_conversation:
+                    return None
             elif isinstance(result, int):
                 self.open_action(result, {
                         'model': tab['model'],
@@ -3219,11 +3347,13 @@ class CassiniEngine:
             return tab
         else:
             self.load_tab(tab, ids=record_ids)
-        selected = [
-            str(record_id) for record_id in record_ids
-            if str(record_id) in tab.get('records', {})]
+        available = set(tab['records'])
+        if tab['view_type'] == 'tree':
+            available.update(tab['selected'])
+        selected = [str(id_) for id_ in record_ids if str(id_) in available]
         tab['selected'] = selected
-        tab['current_record'] = selected[0] if selected else None
+        tab['current_record'] = next(
+            (key for key in selected if key in tab['records']), None)
         self.save()
         return tab
 
@@ -3265,14 +3395,7 @@ class CassiniEngine:
                     break
         if not action:
             raise KeyError(_('Toolbar action %s not found') % action_id)
-        keys = tab.get('selected') or [tab.get('current_record')]
-        ids = []
-        for key in list(keys):
-            if key in tab['records'] and tab['records'][key].get('dirty'):
-                stored = self.save_record(tab_id, key)
-                ids.append(stored['id'])
-            elif key in tab['records'] and tab['records'][key].get('id'):
-                ids.append(tab['records'][key]['id'])
+        ids = self.selected_ids(tab, save_dirty=True)
         data = {
                 'model': tab['model'],
                 'ids': ids,
@@ -3423,13 +3546,7 @@ class CassiniEngine:
             context['active_test'] = False
         with Transaction().set_context(context):
             if records == 'selected':
-                keys = tab.get('selected') or (
-                    [tab.get('current_record')]
-                    if tab.get('current_record') else [])
-                ids = [
-                    tab['records'][key]['id'] for key in keys
-                    if key in tab['records']
-                    and tab['records'][key].get('id')]
+                ids = self.selected_ids(tab)
                 rows = Model.export_data(
                     [Model(id_) for id_ in ids],
                     fields_names, header=header)

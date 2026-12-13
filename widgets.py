@@ -16,7 +16,7 @@ from trytond.pyson import PYSONDecoder
 from trytond.tools import timezone
 from trytond.transaction import Transaction
 
-from .icons import icon
+from .icons import icon, list_layout_icon, toolbox_icon
 from .search import date_format, domain_defaults, to_local_datetime
 from .state import decode_value
 
@@ -49,6 +49,20 @@ def restore_empty_binaries(Model, rows, names):
             for record in Model.search([
                     ('id', 'in', list(ambiguous)), (name, '!=', None)]):
                 ambiguous[record.id][name] = b''
+
+
+def list_layout_picker(tab, view, field=None):
+    transaction = Transaction()
+    key = [transaction.database.name, transaction.user, tab['model'],
+        tab.get('action_id'), view.get('view_id')]
+    if field:
+        key.append(field)
+    with label(cls='vs-icon-button vs-list-layout', title=_('List layout')):
+        list_layout_icon()
+        with select(aria_label=_('List layout'), data_layout_key=json.dumps(key)):
+            option(_('Record name only'), value='name')
+            option(_('Table'), value='table')
+            option(_('List'), value='cards')
 
 
 def tree_column_keys(root):
@@ -427,7 +441,7 @@ class WidgetRenderer:
             if widget in (
                     self.text_widgets | self.textarea_widgets
                     | self.numeric_widgets):
-                trigger = 'input changed delay:400ms, change changed'
+                trigger = 'input changed delay:400ms, change changed, cassini-flush'
             return {
                 'hx_post': UpdateField.url(field=name),
                 'hx_trigger': trigger,
@@ -446,7 +460,7 @@ class WidgetRenderer:
             if widget in (
                     self.text_widgets | self.textarea_widgets
                     | self.numeric_widgets):
-                trigger = 'input changed delay:400ms, change changed'
+                trigger = 'input changed delay:400ms, change changed, cassini-flush'
             return {
                 'hx_post': UpdateField.url(
                     tab=self.tab['id'], field=name),
@@ -468,7 +482,7 @@ class WidgetRenderer:
             if widget in (
                     self.text_widgets | self.textarea_widgets
                     | self.numeric_widgets):
-                trigger = 'input changed delay:400ms, change changed'
+                trigger = 'input changed delay:400ms, change changed, cassini-flush'
             return {
                 'hx_post': UpdateField.url(
                     tab=self.tab['id'], record=origin['record'],
@@ -499,7 +513,7 @@ class WidgetRenderer:
         if widget in (
                 self.text_widgets | self.textarea_widgets
                 | self.numeric_widgets):
-            trigger = 'input changed delay:400ms, change changed'
+            trigger = 'input changed delay:400ms, change changed, cassini-flush'
         values = {
             'hx_post': UpdateField.url(
                 tab=self.tab['id'], record=self.record['key'], field=name),
@@ -1652,6 +1666,7 @@ class WidgetRenderer:
                     title=title,
                     aria_label=title,
                     disabled=disabled or None,
+                    data_x2many_action=action,
                     data_relation_remove=(
                         'true' if action in {'remove', 'delete'} else None),
                     hx_post=(
@@ -1685,9 +1700,19 @@ class WidgetRenderer:
                         cls='vs-x2many-toolbar',
                         role='toolbar',
                         aria_label=_('Relation actions')):
+                    if view_type == 'tree':
+                        list_layout_picker(self.tab, relation_view, name)
                     if has_add_remove:
                         suggestions_id = field_id + '-suggestions'
                         entry_id = field_id + '-relation-input'
+                        if can_add:
+                            with button(
+                                    type='button',
+                                    cls='vs-icon-button vs-relation-search',
+                                    title=_('Search'), aria_label=_('Search'),
+                                    aria_expanded='false',
+                                    aria_controls=entry_id):
+                                icon('search')
                         with div(
                                 cls=(
                                     'vs-relation '
@@ -1757,13 +1782,6 @@ class WidgetRenderer:
                             cls='vs-x2many-badge',
                             title='%s / %s' % (
                                 position if position else '_', len(rows)))
-                        action_button(
-                            'remove', 'remove', _('Remove'),
-                            disabled=not can_delete or not active_rows)
-                        action_button(
-                            'undelete', 'undo', _('Undelete'),
-                            disabled=not can_delete
-                            or not state.get('deleted'))
                     else:
                         action_button(
                             'switch', 'switch', _('Switch'),
@@ -1780,10 +1798,6 @@ class WidgetRenderer:
                         action_button(
                             'next', 'forward', _('Next'),
                             disabled=not position or position >= len(rows))
-                        if has_add_remove:
-                            action_button(
-                                'remove', 'remove', _('Remove'),
-                                disabled=not can_delete or not active_rows)
                         with button(
                                 type='button',
                                 cls='vs-icon-button',
@@ -1809,6 +1823,7 @@ class WidgetRenderer:
                                     target if inline_create
                                     else '#workspace'),
                                 hx_swap='outerHTML',
+                                data_x2many_action='new',
                                 data_x2many_inline_new=(
                                     'true' if inline_create else None)):
                             icon('create')
@@ -1817,6 +1832,7 @@ class WidgetRenderer:
                                 cls='vs-icon-button',
                                 title=_('Open'),
                                 aria_label=_('Open'),
+                                data_x2many_action='open',
                                 disabled=(
                                     not current_row
                                     or (
@@ -1850,14 +1866,26 @@ class WidgetRenderer:
                                 hx_target='#workspace',
                                 hx_swap='outerHTML'):
                             icon('open')
-                        action_button(
-                            'delete', 'delete', _('Delete'),
-                            disabled=(
-                                not can_delete or not active_rows))
+                    if can_delete:
+                        with button(
+                                type='button',
+                                cls='vs-icon-button vs-mobile-tools',
+                                title=_('Tools'), aria_label=_('Tools'),
+                                aria_expanded='false',
+                                aria_controls=field_id + '-tools'):
+                            toolbox_icon()
+                    with div(cls='vs-relation-tools', id=field_id + '-tools'):
+                        if has_add_remove:
+                            action_button(
+                                'remove', 'remove', _('Remove'),
+                                disabled=not can_delete or not active_rows)
+                        if widget != 'many2many':
+                            action_button(
+                                'delete', 'delete', _('Delete'),
+                                disabled=not can_delete or not active_rows)
                         action_button(
                             'undelete', 'undo', _('Undelete'),
-                            disabled=not can_delete
-                            or not state.get('deleted'))
+                            disabled=not can_delete or not state.get('deleted'))
             with div(
                     cls='vs-x2many-content',
                     style=(
@@ -1965,6 +1993,7 @@ class WidgetRenderer:
             editable=can_edit, endpoint='x2many')
         with div(
                 cls='vs-form vs-x2many-form',
+                data_record_key=current_row['key'] if current_row else None,
                 style=ViewRenderer.form_grid_style(
                     root, root.attrib.get('col', 4))) as form:
             ViewRenderer(None).form_children(
@@ -2116,7 +2145,7 @@ class WidgetRenderer:
                         hx_swap='outerHTML')
         return suggestions
 
-    def display(self, name, attributes=None):
+    def display(self, name, attributes=None, *, text_only=False):
         attributes = attributes or {}
         definition = self.view.get('fields', {}).get(name, {})
         widget = attributes.get('widget') or definition.get('type', 'char')
@@ -2148,6 +2177,8 @@ class WidgetRenderer:
             value = '(%d)' % len(value or [])
         elif widget in self.binary_widgets:
             present = self.binary_present(value)
+            if text_only:
+                return self.humanize_binary_size(value) if present else ''
             if not present:
                 return span('', cls='vs-value vs-tree-binary')
             filename_field = (
@@ -2185,6 +2216,8 @@ class WidgetRenderer:
         elif widget == 'dict':
             value = json.dumps(value or {}, ensure_ascii=False, default=str)
         elif widget == 'html':
+            if text_only:
+                return value or ''
             return div(value or '', cls='vs-value vs-html')
         elif widget in self.date_widgets and value:
             context = self.format_context
@@ -2214,6 +2247,11 @@ class WidgetRenderer:
             value = self.format_numeric(name, value, attributes)
         symbol, position = self.get_symbol(
             symbol_value, definition, attributes)
+        if text_only:
+            text = stringify(value)
+            if symbol:
+                return symbol + text if position < .5 else text + symbol
+            return text
         if symbol:
             with span(cls='vs-value vs-monetary-value') as monetary:
                 if position < .5:
@@ -2235,6 +2273,13 @@ class WidgetRenderer:
                     data_relation_open='true',
                     data_open_tab_url=OpenResource.url(
                         model=relation, record=relation_id))
+        if widget == 'text' and isinstance(value, str):
+            # Keep the entire value selectable. Isolate very long tails so
+            # the browser can skip shaping off-screen text until needed.
+            if len(value) > 8192:
+                return span(value[:8192], span(value[8192:], cls='vs-text-tail'),
+                    cls='vs-value vs-tree-text', __pretty=False)
+            return span(value, cls='vs-value vs-tree-text')
         return span(
             stringify(value),
             cls='vs-value%s' % (

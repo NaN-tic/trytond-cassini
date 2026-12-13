@@ -1,0 +1,188 @@
+import csv
+import io
+
+from playwright.sync_api import Page, expect
+from trytond.pool import Pool
+from trytond.transaction import Transaction
+
+from trytond.modules.cassini.tests.tools import WebTestCase
+from trytond.modules.voyager.tests.tools import browser
+
+
+class TestConversationNavigation(WebTestCase):
+    modules = ['cassini', 'nantic_connection']
+    timeout = 10000
+    question = ('Long question ' + 'àéî  example ' * 1200 + '<test>'
+        + '\n  hx_post="literal"\tend of question')
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        with Transaction().start(cls.database, 1) as transaction:
+            pool = Pool()
+            Site = pool.get('www.site')
+            Conversation = pool.get('nantic.chat.conversation')
+            if not Site.search([('type', '=', 'cassini')]):
+                Site.create([{
+                            'name': 'Cassini',
+                            'type': 'cassini',
+                            'url': 'http://localhost/',
+                            }])
+            for title in ('First conversation', 'Second conversation'):
+                conversation = Conversation(identifier=title.split()[0], title=title)
+                conversation.save()
+                conversation.add_message(
+                    {'content': cls.question, 'metadata': {}}, 'user')
+                conversation.add_message(
+                    {'content': 'Answer to ' + title}, 'assistant')
+            transaction.commit()
+
+    @browser()
+    def test(self, page: Page):
+        page.goto(f'{self.base_url}/{self.database}/cassini/',
+            wait_until='domcontentloaded')
+        page.locator('#username').fill(self.user)
+        page.locator('#password').fill(self.password)
+        page.get_by_role('button', name='Sign in').click()
+        page.locator('[data-panel-option="help"]').click()
+        page.get_by_role('button', name='Conversations', exact=True).click()
+        panel = page.locator('.vs-active-panel')
+        rows = panel.locator('.vs-row')
+        expect(rows).to_have_count(2)
+        chat = page.locator('#assistant-chat')
+        output = chat.locator('#chat-output')
+        at_end = '''() => {
+            const node = document.getElementById('chat-output');
+            return node && node.scrollTop > 0 &&
+                node.scrollHeight - node.clientHeight - node.scrollTop <= 1;
+        }'''
+        url = page.url
+        panel_handle = panel.element_handle()
+        panel.get_by_role('checkbox', name='Select all records').check()
+        expect(panel.locator('.vs-row-selected')).to_have_count(2)
+        for title in ('First conversation', 'Second conversation'):
+            row = rows.filter(has_text=title)
+            row.get_by_role('button', name='Open', exact=True).click()
+            expect(chat.get_by_role('link', name=title)).to_be_visible()
+            expect(chat.locator('.vs-chat-assistant')).to_have_text(
+                'Answer to ' + title)
+            self.assertTrue(panel_handle.evaluate('node => node.isConnected'))
+            expect(panel.locator('.vs-row-selected')).to_have_count(1)
+            expect(panel.locator('.vs-row-current')).to_contain_text(title)
+            expect(row.get_by_role('checkbox', name='Select record')).to_be_checked()
+            expect(panel.locator('.vs-window-heading')).to_have_attribute(
+                'data-selected-count', '1')
+            self.assertEqual(page.url, url)
+            page.wait_for_function(at_end, timeout=3000)
+            # A late chart or diagram must not leave the end off-screen.
+            chat.locator('.vs-chat-assistant').evaluate(
+                'node => node.appendChild(document.createElement("div")).style.height = "400px"')
+            page.wait_for_function(at_end, timeout=3000)
+            if title == 'First conversation':
+                output.evaluate('node => node.scrollTop = 320')
+
+        # Switching between conversations keeps independent reading positions.
+        for title in ('First conversation', 'Second conversation'):
+            rows.filter(has_text=title).get_by_role(
+                'button', name='Open', exact=True).click()
+            expect(chat.get_by_role('link', name=title)).to_be_visible()
+            if title == 'First conversation':
+                expect(output).to_have_js_property('scrollTop', 320)
+            else:
+                page.wait_for_function(at_end, timeout=3000)
+
+        page.reload(wait_until='domcontentloaded')
+        expect(panel.locator('.vs-row-selected')).to_have_count(1)
+        expect(panel.locator('.vs-row-current')).to_contain_text(
+            'Second conversation')
+
+        page.locator('[data-panel-option="none"]').click()
+        expect(page.locator('#help-sidebar')).to_have_count(0)
+        panel.get_by_text('First conversation', exact=True).dblclick()
+        expect(panel.locator('.vs-screen')).to_have_attribute('data-view', 'form')
+        panel.get_by_role('tab', name='Messages', exact=True).click()
+        messages = panel.locator('[data-field="messages"]')
+        question = messages.locator('.vs-value', has_text='Long question')
+        question.select_text()
+        page.wait_for_function(
+            'text => window.getSelection().toString() === text', arg=self.question)
+        page.evaluate('''Object.defineProperty(navigator, "clipboard", {
+            value: {writeText: async text => { window.copied = text; }}
+        })''')
+        with page.expect_response(
+                lambda response: response.url.endswith('/x2many/select')):
+            messages.get_by_role('checkbox', name='Select all records').check()
+        expect(messages.locator('.vs-row-selected')).to_have_count(2)
+        messages.locator('.vs-column-popup > summary').click()
+        messages.get_by_role('menuitem', name='Copy Selected Records').click()
+        copied = list(csv.reader(io.StringIO(page.evaluate('window.copied')),
+                delimiter='\t'))
+        self.assertEqual(len(copied), 2)
+        self.assertTrue(any(self.question in row for row in copied))
+        self.assertTrue(any('Answer to First conversation' in row for row in copied))
+
+        page.set_viewport_size({'width': 390, 'height': 844})
+        panel.locator('.vs-record-button').get_by_text('Open', exact=True).click()
+        expect(chat.get_by_role('link', name='First conversation')).to_be_visible()
+        expect(chat.locator('.vs-chat-assistant')).to_have_text(
+            'Answer to First conversation')
+        expect(panel).to_be_hidden()
+        output.evaluate('node => node.scrollTop = 540')
+        page.reload(wait_until='domcontentloaded')
+        expect(chat.get_by_role('link', name='First conversation')).to_be_visible()
+        expect(output).to_have_js_property('scrollTop', 540)
+
+        accordion = page.locator('#help-accordion')
+        closed = accordion.locator('.vs-help-accordion-toggle[aria-expanded=false]')
+        current = accordion.locator('.vs-help-current[aria-current=true]')
+        expect(current).to_have_accessible_name('Assistant')
+        actions = accordion.locator('.vs-help-heading-actions')
+        for index, title in enumerate((
+                    'Documentation', 'Updates', 'Tickets and assistance',
+                    'Assistant')):
+            expect(closed).to_have_count(3)
+            expect(closed.locator('span:visible')).to_have_count(0)
+            expect(closed.locator('img:visible')).to_have_count(3)
+            boxes = [closed.nth(i).bounding_box() for i in range(3)]
+            expect(current).to_be_visible()
+            expect(current.locator('img')).to_be_visible()
+            boxes.insert(index, current.bounding_box())
+            self.assertEqual(len({box['y'] for box in boxes}), 1)
+            for left, right in zip(boxes, boxes[1:]):
+                self.assertAlmostEqual(left['x'] + left['width'],
+                    right['x'], delta=1)
+            self.assertAlmostEqual(boxes[0]['y'] + boxes[0]['height'],
+                accordion.bounding_box()['y'] + accordion.bounding_box()['height'],
+                delta=1)
+            body = accordion.locator('.vs-help-accordion-body')
+            self.assertAlmostEqual(body.bounding_box()['y'],
+                accordion.bounding_box()['y'], delta=1)
+            expect(actions).to_be_hidden()
+            arrow = current.evaluate(
+                'button => getComputedStyle(button, "::after").borderBottomStyle')
+            self.assertEqual(arrow, 'solid')
+            current.click()
+            expect(actions).to_be_visible()
+            self.assertNotEqual(current.evaluate(
+                'button => getComputedStyle(button, "::after").transform'), 'none')
+            popup = actions.bounding_box()
+            self.assertLessEqual(popup['y'] + popup['height'], boxes[0]['y'])
+            self.assertGreaterEqual(popup['x'], 0)
+            self.assertLessEqual(popup['x'] + popup['width'], 390)
+            page.keyboard.press('Escape')
+            expect(actions).to_be_hidden()
+            self.assertEqual(current.evaluate(
+                'button => getComputedStyle(button, "::after").transform'), 'none')
+            toggle = accordion.get_by_role('button', name=title, exact=True)
+            toggle.click()
+            expect(current).to_have_accessible_name(title)
+            expect(accordion.locator('.vs-help-accordion-toggle span:visible')
+                ).to_have_count(0)
+        expect(chat.get_by_role('link', name='First conversation')).to_be_visible()
+        expect(output).to_have_js_property('scrollTop', 540)
+        page.set_viewport_size({'width': 1280, 'height': 820})
+        expect(current).to_be_hidden()
+        expect(actions).to_be_visible()
+        expect(accordion.locator('.vs-help-accordion-open header')
+            ).to_be_visible()
+        expect(closed.locator('span:visible')).to_have_count(3)

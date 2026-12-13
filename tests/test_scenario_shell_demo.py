@@ -1,3 +1,6 @@
+from io import BytesIO
+
+from PIL import Image
 from playwright.sync_api import Page, expect
 from trytond.pool import Pool
 from trytond.transaction import Transaction
@@ -145,7 +148,10 @@ class TestShellDemo(WebTestCase):
             'button', name='No side panel')).to_have_count(0)
         expect(panel_controls.get_by_role(
             'button', name='Help', exact=True)).to_have_count(0)
-        expect(panel_controls.locator('.vs-icon')).to_have_count(1)
+        panel_icon = panel_controls.locator('.vs-icon')
+        expect(panel_icon).to_have_count(1)
+        self.assertIn((36, 85, 128), Image.open(
+            BytesIO(panel_icon.screenshot())).convert('RGB').getdata())
         global_search = page.get_by_label('Global search')
         expect(global_search).to_have_attribute(
             'placeholder', 'Search 🔍︎')
@@ -205,6 +211,14 @@ class TestShellDemo(WebTestCase):
         menu_icon = page.get_by_role(
             'button', name='Shell Tests', exact=True).locator('img')
         expect(menu_icon).to_have_attribute('src', icon_path)
+        gap = menu_icon.evaluate('''icon => {
+            const arrow = icon.closest('.vs-menu-row').querySelector(
+                '.vs-menu-toggle .vs-icon');
+            return icon.getBoundingClientRect().left -
+                arrow.getBoundingClientRect().right;
+        }''')
+        self.assertGreaterEqual(gap, 0)
+        self.assertLessEqual(gap, 10)
         page.wait_for_function(
             'img => img.complete && img.naturalWidth > 0',
             arg=menu_icon.element_handle())
@@ -258,6 +272,8 @@ class TestShellDemo(WebTestCase):
         page.reload(wait_until='domcontentloaded')
         expect(page.locator('html')).to_have_attribute(
             'data-theme', 'dark')
+        self.assertIn((99, 159, 210), Image.open(
+            BytesIO(panel_icon.screenshot())).convert('RGB').getdata())
 
         page.get_by_role('button', name='User menu').click()
         expect(page.locator('.vs-brand-title')).to_have_count(0)
@@ -435,6 +451,10 @@ class TestShellDemo(WebTestCase):
         expect(domain_tabs.get_by_role('tab')).to_have_count(3)
         domain_counts = domain_tabs.locator('.vs-domain-count')
         expect(domain_counts).to_have_count(2)
+        expect(domain_counts.first).to_have_css(
+            'background-color', 'rgb(128, 191, 242)')
+        expect(domain_counts.first).to_have_css(
+            'color', 'rgb(23, 23, 23)')
         expect(domain_counts.nth(0)).to_have_text(str(self.group_count))
         expect(domain_counts.nth(1)).to_have_text(
             str(self.active_group_count))
@@ -478,7 +498,7 @@ class TestShellDemo(WebTestCase):
             }''')
         self.assertEqual(domain_geometry['navBorderBottom'], '0px')
         self.assertEqual(domain_geometry['navLineHeight'], '1px')
-        self.assertEqual(domain_geometry['navBackground'], 'rgb(23, 33, 31)')
+        self.assertEqual(domain_geometry['navBackground'], 'rgb(32, 32, 32)')
         self.assertEqual(domain_geometry['navOverflowY'], 'hidden')
         self.assertEqual(domain_geometry['activeBorderLeft'], '1px')
         self.assertEqual(domain_geometry['activeBorderRight'], '1px')
@@ -654,7 +674,7 @@ class TestShellDemo(WebTestCase):
             'Shell Tests / Shell Groups')
         toolbar.locator('.vs-window-title').click()
         items = toolbar.locator('.vs-window-menu-list').get_by_role('menuitem')
-        expect(items.first).to_have_text('Switch view')
+        expect(items.first).to_have_text('Share tab')
         expect(items.last).to_have_text('Close tab')
         toolbar.locator('.vs-window-title').click()
         expect(toolbar.locator(

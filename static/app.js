@@ -1,5 +1,17 @@
-(function () {
+(function startCassini(resuming) {
     "use strict";
+
+    // Stage a new client without registering two sets of handlers. Activate
+    // it only once the new markup and styles are ready in the same frame.
+    if (document.currentScript?.dataset.cassiniStaged) {
+        document.currentScript.startCassini = startCassini;
+        return;
+    }
+    const lifetime = new AbortController();
+    function listen(target, type, handler, options) {
+        const settings = typeof options === "boolean" ? {capture: options} : options;
+        target.addEventListener(type, handler, {...settings, signal: lifetime.signal});
+    }
 
     const focusState = {
         id: null,
@@ -24,7 +36,7 @@
     let pendingColumnPopup = null;
     const observedWorkspaceToolbars = new WeakSet();
 
-    document.addEventListener("change", event => {
+    listen(document, "change", event => {
         const model = event.target.closest?.("[data-reference-model]");
         if (!model) return;
         const widget = model.closest("[data-reference-widget]");
@@ -36,7 +48,7 @@
         htmx.trigger(hidden, "change");
     });
 
-    document.addEventListener("click", event => {
+    listen(document, "click", event => {
         const choice = event.target.closest?.("[data-reference-choice]");
         if (!choice) return;
         const widget = choice.closest("[data-reference-widget]");
@@ -86,13 +98,13 @@
             "vs-relation-modifier", Boolean(event.ctrlKey || event.metaKey));
     }
 
-    document.addEventListener("keydown", updateRelationModifier, true);
-    document.addEventListener("keyup", updateRelationModifier, true);
-    document.addEventListener("pointerover", updateRelationModifier, true);
-    window.addEventListener("blur", updateRelationModifier);
-    document.addEventListener("visibilitychange", updateRelationModifier);
+    listen(document, "keydown", updateRelationModifier, true);
+    listen(document, "keyup", updateRelationModifier, true);
+    listen(document, "pointerover", updateRelationModifier, true);
+    listen(window, "blur", updateRelationModifier);
+    listen(document, "visibilitychange", updateRelationModifier);
 
-    document.addEventListener("click", event => {
+    listen(document, "click", event => {
         const link = event.target.closest?.("[data-url-open]");
         if (!link) return;
         syncURLWidget(link.closest("[data-url-widget]"));
@@ -203,6 +215,8 @@
             key: "f", ctrl: true, scope: "tab"},
         {shortcut: "Alt+W", label: tr("Close Tab"), action: "close",
             key: "w", alt: true, scope: "tab"},
+        {shortcut: "Ctrl+Shift+L", label: tr("View logs"), action: "logs",
+            key: "l", ctrl: true, shift: true, scope: "tab"},
         {shortcut: "Ctrl+Shift+T", label: tr("Attachment"),
             action: "attach", key: "t", ctrl: true, shift: true,
             scope: "tab"},
@@ -229,6 +243,50 @@
             action: "accesskeys", key: "f1", ctrl: true,
             scope: "global"},
     ]);
+    listen(document, "toggle", function (event) {
+        const menu = event.target;
+        if (menu.matches("details.vs-column-popup") &&
+                menu.closest(".vs-x2many-content, .vs-relation-selection-form")) {
+            // Short relation lists clip their column menu at the last row.
+            const popup = menu.querySelector(".vs-popup-menu");
+            if (!menu.open) {
+                if (popup.matches("[popover]")) {
+                    popup.hidePopover();
+                    popup.removeAttribute("popover");
+                }
+                return;
+            }
+            if (!menu.isConnected) return;
+            popup.style.removeProperty("max-height");
+            if (popup.showPopover) {
+                popup.setAttribute("popover", "manual");
+                popup.showPopover();
+            }
+            const anchor = menu.querySelector("summary").getBoundingClientRect();
+            const below = window.innerHeight - anchor.bottom - 8;
+            const above = anchor.top - 8;
+            const up = below < popup.offsetHeight && above > below;
+            popup.style.maxHeight = Math.max(0, up ? above : below) + "px";
+            popup.style.left = Math.max(4, Math.min(anchor.left,
+                window.innerWidth - popup.offsetWidth - 4)) + "px";
+            popup.style.top = (up ? anchor.top - popup.offsetHeight - 4 :
+                anchor.bottom + 4) + "px";
+            return;
+        }
+        if (!menu.matches("details.vs-window-menu")) return;
+        const trigger = document.querySelector("#workspace-tabs .vs-tab-actions");
+        if (trigger?.getAttribute("aria-controls") === menu.id) {
+            trigger.setAttribute("aria-expanded", String(menu.open));
+        }
+        if (!menu.open) return;
+        for (const item of menu.querySelectorAll("[role='menuitem']")) {
+            const action = item.dataset.shortcutAction ||
+                item.dataset.menuShortcut || item.dataset.openToolbarPopup;
+            const definition = shortcutDefinitions.find(entry => entry.action === action);
+            if (definition) item.dataset.shortcut = definition.shortcut;
+        }
+    }, true);
+
     let workspaceStickyFrame = null;
     let focusSearchAfterSwap = false;
     const workspaceResizeObserver = (
@@ -250,14 +308,14 @@
     const reloadFocusKey = "cassini.focus";
     // A browser may restore a frozen document without a server request.
     // Revalidate the tab against the current session, not a shared action.
-    window.addEventListener("pageshow", event => {
+    listen(window, "pageshow", event => {
         if (!event.persisted) return;
         const app = document.getElementById("cassini");
         if (!app) return;
         const active = app.querySelector("#workspace-tabs .vs-tab-active .vs-tab-title");
         window.location.replace(active?.getAttribute("hx-post") || app.dataset.shellUrl);
     });
-    window.addEventListener("pagehide", function () {
+    listen(window, "pagehide", function () {
         const field = document.activeElement;
         try {
             const panel = document.getElementById("workspace")?.dataset.compactPanel;
@@ -294,8 +352,12 @@
                 performance.getEntriesByType("navigation")[0]?.type !== "reload") {
             return;
         }
+        focusRenderedField(saved);
+    }
+
+    function focusRenderedField(saved) {
         const field = document.getElementById(saved.id);
-        if (!field?.closest(".vs-form") || field.disabled || field.readOnly) {
+        if (!field || field.disabled || field.readOnly) {
             return;
         }
         if (field.matches("[data-numeric-editor]")) {
@@ -303,7 +365,7 @@
                 ?.querySelector("[data-numeric-display]");
             if (isVisible(display)) activateNumericEditor(display);
         } else if (isVisible(field)) {
-            field.focus();
+            field.focus({preventScroll: true});
             if (field.selectionStart != null && saved.start != null) {
                 field.setSelectionRange(saved.start, saved.end, saved.direction);
             }
@@ -703,39 +765,576 @@
         }
     }
 
-    compactLayout.addEventListener("change", () => {
+    listen(compactLayout, "change", () => {
+        rowPress?.cancel();
+        rowPress = null;
+        if (rowTools) closeTools(rowTools.previousElementSibling);
         initializeCompactLayout();
         syncShellState();
     });
 
-    // Chromium can start a history swipe when a gesture begins at an
-    // edge. Keep native scrolling and momentum everywhere else.
-    function bindTabSwipe(tabs) {
-        let start;
-        tabs.addEventListener("touchstart", event => {
-            start = event.touches.length === 1 ? event.touches[0] : null;
-        }, {passive: true});
-        tabs.addEventListener("touchmove", event => {
-            if (!start || !event.cancelable || event.touches.length !== 1) return;
-            const touch = event.touches[0];
-            const dx = touch.clientX - start.clientX;
-            if (Math.abs(dx) <= Math.abs(touch.clientY - start.clientY)) return;
-            if (dx > 0 ? tabs.scrollLeft <= 0 :
-                    tabs.scrollLeft + tabs.clientWidth >= tabs.scrollWidth - 1) {
-                event.preventDefault();
-            }
-        }, {passive: false});
+    let expandedSearchTab = resuming?.expandedSearchTab;
+    function revealSearch(input) {
+        const screen = input.closest(".vs-screen");
+        if (compactLayout.matches && screen) {
+            expandedSearchTab = screen.dataset.tab;
+            screen.querySelector(".vs-mobile-search")?.setAttribute("aria-expanded", "true");
+        }
+        input.focus({preventScroll: true});
     }
+
+    function closeTools(toggle) {
+        toggle.setAttribute("aria-expanded", "false");
+        const tools = toggle.nextElementSibling;
+        if (tools === rowTools) rowTools = null;
+        tools.querySelector(".vs-row-switch")?.remove();
+        tools.classList.remove("vs-row-tools", "vs-open-up");
+        tools.style.removeProperty("--press-y");
+        for (const popup of tools.querySelectorAll("details[open]")) {
+            popup.open = false;
+        }
+    }
+
+    let rowPress, rowTools;
+
+    async function openRowTools(press) {
+        const {row, y} = press;
+        const screen = row.closest(".vs-screen");
+        const heading = screen.querySelector(".vs-window-heading");
+        const selected = heading.dataset.currentRecord === row.dataset.record &&
+            heading.dataset.selectedCount === "1";
+        press.held = true;
+        press.consumeClick = true;
+        window.clearTimeout(rowClickTimer);
+        rowClickTimer = null;
+        markTreeRowSelected(row, press, false);
+        if (!selected) {
+            // The selection response supplies record-specific actions and badges.
+            await window.htmx.ajax("POST", row.dataset.rowSelectUrl, {
+                source: row,
+                target: row.dataset.rowSelectTarget,
+                swap: row.dataset.rowSelectSwap,
+            });
+        }
+        if (rowPress !== press || !screen.isConnected || !compactLayout.matches ||
+                screen.querySelector(".vs-window-heading")?.dataset.currentRecord !==
+                    row.dataset.record) return;
+        const toggle = screen.querySelector(".vs-mobile-tools");
+        const tools = toggle.nextElementSibling;
+        rowTools = tools;
+        const switchView = screen.querySelector(
+            '.vs-toolbar-actions [data-shortcut-action="switch"]');
+        const shortcut = document.createElement("button");
+        shortcut.type = "button";
+        shortcut.className = "vs-icon-button vs-row-switch";
+        shortcut.title = switchView.title;
+        shortcut.setAttribute("aria-label", switchView.title);
+        shortcut.disabled = switchView.disabled;
+        shortcut.append(switchView.firstElementChild.cloneNode(true));
+        shortcut.addEventListener("click", () => switchView.click());
+        tools.prepend(shortcut);
+        tools.classList.add("vs-row-tools");
+        tools.style.setProperty("--press-y", y + "px");
+        tools.classList.toggle("vs-open-up", y > innerHeight / 2);
+        toggle.setAttribute("aria-expanded", "true");
+    }
+
+    listen(document, "pointerdown", event => {
+        rowPress?.cancel();
+        rowPress = null;
+        if (!compactLayout.matches) return;
+        if (rowTools && !rowTools.contains(event.target) &&
+                !event.target.closest(".vs-mobile-tools")) {
+            closeTools(rowTools.previousElementSibling);
+        }
+        if (!event.isPrimary || event.button !== 0 ||
+                event.target.closest("[contenteditable], [draggable=true], .vs-field")) return;
+        const row = treeRowFromEvent(event, false);
+        if (row?.dataset.rowSelectionKind !== "screen" ||
+                !row.closest('.vs-active-panel > .vs-screen[data-view="tree"]')) return;
+        const controller = new AbortController();
+        const signal = controller.signal;
+        const press = rowPress = {
+            row, y: event.clientY,
+            cancel() {
+                clearTimeout(timer);
+                row.classList.remove("vs-pressing");
+                controller.abort();
+                if (!press.held) rowPress = null;
+            },
+        };
+        if (event.pointerType !== "mouse") row.classList.add("vs-pressing");
+        const timer = setTimeout(() => {
+            if (row.isConnected && compactLayout.matches) openRowTools(press);
+        }, 450);
+        document.addEventListener("pointermove", move => {
+            if (Math.hypot(move.clientX - event.clientX, move.clientY - press.y) > 10) {
+                press.cancel();
+            }
+        }, {signal, passive: true});
+        document.addEventListener("pointerup", press.cancel, {signal});
+        document.addEventListener("pointercancel", press.cancel, {signal});
+    }, true);
+
+    listen(document, "contextmenu", event => {
+        if (rowPress?.row.contains(event.target) &&
+                (rowPress.held || rowPress.row.classList.contains("vs-pressing"))) {
+            event.preventDefault();
+        }
+    });
+
+    listen(document, "scroll", event => {
+        if ((!rowPress && !rowTools) || rowTools?.contains(event.target)) return;
+        rowPress?.cancel();
+        rowPress = null;
+        if (rowTools) closeTools(rowTools.previousElementSibling);
+    }, true);
+
+    listen(document, "click", event => {
+        if (!compactLayout.matches) return;
+        if (rowPress?.consumeClick && rowPress.row.contains(event.target)) {
+            // Releasing the finger may click before the selection reply arrives.
+            rowPress.consumeClick = false;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            return;
+        }
+        const search = event.target.closest(".vs-relation-search");
+        if (search) {
+            const expand = search.getAttribute("aria-expanded") !== "true";
+            search.setAttribute("aria-expanded", String(expand));
+            if (expand) document.getElementById(search.getAttribute("aria-controls"))?.focus();
+        }
+        const toggle = event.target.closest(".vs-mobile-tools");
+        const open = document.querySelector('.vs-mobile-tools[aria-expanded="true"]');
+        if (open && (!event.target.closest(".vs-toolbar-secondary") ||
+                event.target.closest(".vs-popup-item, .vs-resource-button"))) {
+            closeTools(open);
+        }
+        if (toggle && toggle !== open) toggle.setAttribute("aria-expanded", "true");
+    }, true);
+
+    // Shortcuts and the window menu can open a nested popup directly.
+    listen(document, "toggle", event => {
+        if (compactLayout.matches && event.target.open &&
+                event.target.matches(".vs-toolbar-secondary > details")) {
+            event.target.parentElement.previousElementSibling.setAttribute(
+                "aria-expanded", "true");
+        }
+    }, true);
+
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const mainForm = ":scope > .vs-form, :scope > .vs-window-content > .vs-form";
+
+    function slideForm(form, from, to = 0) {
+        if (!reducedMotion.matches && from !== to) {
+            return form.animate([
+                {translate: from + "px"}, {translate: to + "px"},
+            ], {duration: 190, easing: "ease-out", fill: to ? "forwards" : "none"});
+        }
+    }
+
+    function navigateBySwipe(screen, form, button, distance, width) {
+        // Use the ordinary neighbour request, including the unsaved changes dialog.
+        const side = Math.sign(distance);
+        let requested = false;
+        function start(event) {
+            requested = true;
+            const offset = distance + (side * width - distance) * .35;
+            const outgoing = slideForm(form, distance, offset);
+            event.detail.xhr.addEventListener("loadend", () => {
+                const next = document.getElementById(screen.id)?.querySelector(
+                    form.matches(".vs-x2many-form") ? ".vs-x2many-form" : mainForm);
+                if (next === form && outgoing) {
+                    outgoing.reverse();
+                } else if (next && next.dataset.recordKey !== form.dataset.recordKey) {
+                    slideForm(next, -offset);
+                }
+            }, {once: true});
+        }
+        button.addEventListener("htmx:beforeRequest", start, {once: true});
+        button.click();
+        button.removeEventListener("htmx:beforeRequest", start);
+        if (!requested) slideForm(form, distance);
+    }
+
+    const swipeForms = new WeakMap();
+    // Inertia continues on the replacement form after the HTMX swap.
+    let wheelMomentum;
+
+    function bindRecordSwipe(screen, form) {
+        const bound = swipeForms.get(screen);
+        if (bound?.form === form) return;
+        if (bound) screen.removeEventListener("wheel", bound.wheel);
+        swipeForms.set(screen, {form, wheel});
+        let drag;
+        let wheelTimer;
+        const embedded = form.matches(".vs-x2many-form");
+
+        function begin(event) {
+            if (!compactLayout.matches || event.target.closest(".vs-form") !== form ||
+                    (document.querySelector(".vs-modal-backdrop") &&
+                    !form.closest(".vs-modal-backdrop")) ||
+                    !window.getSelection().isCollapsed || event.target.closest(
+                        "[contenteditable], [draggable=true], .vs-table-wrap, " +
+                        ".vs-x2many-menu, .vs-local-tabs, .vs-code-widget, .vs-popup-menu")) return;
+            // Keep nested scroll surfaces native, including at either end.
+            for (let node = event.target; node !== form; node = node.parentElement) {
+                if (node.scrollWidth > node.clientWidth &&
+                        (node.matches("input, textarea") ||
+                        /auto|scroll/.test(getComputedStyle(node).overflowX))) return;
+            }
+            const previous = screen.querySelector(embedded
+                ? '[data-x2many-action="previous"]:enabled'
+                : '.vs-toolbar-actions [data-shortcut-action="previous"]:enabled');
+            const next = screen.querySelector(embedded
+                ? '[data-x2many-action="next"]:enabled'
+                : '.vs-toolbar-actions [data-shortcut-action="next"]:enabled');
+            if (!previous && !next) return;
+            const width = form.clientWidth;
+            drag = {previous, next, width, limit: Math.min(90, width * .22), distance: 0};
+        }
+
+        function move(dx) {
+            drag.button = dx < 0 ? drag.next : drag.previous;
+            drag.distance = drag.button ? dx : dx * .14;
+            if (!reducedMotion.matches) form.style.translate = drag.distance + "px";
+        }
+
+        function finish(commit = false) {
+            if (!drag) return;
+            clearTimeout(wheelTimer);
+            const {distance, button, width, limit} = drag;
+            drag = null;
+            form.style.removeProperty("translate");
+            if (commit && compactLayout.matches && form.isConnected &&
+                    button?.isConnected && !button.disabled &&
+                    Math.abs(distance) >= limit) {
+                navigateBySwipe(screen, form, button, distance, width);
+            } else {
+                slideForm(form, distance);
+            }
+        }
+
+        // Firefox responsive mode delivers trackpad gestures as wheel deltas.
+        // Consume one horizontal burst, leaving vertical scrolling and zoom alone.
+        function wheel(event) {
+            if (!compactLayout.matches || event.ctrlKey || event.metaKey ||
+                    drag?.start || !event.deltaX ||
+                    Math.abs(event.deltaX) < Math.abs(event.deltaY) * 1.4) return;
+            // The form can slide out from under the pointer. Continue on its
+            // stationary background, but never start there or over the toolbar.
+            const inside = form.contains(event.target);
+            if (!inside && event.target !== screen && event.target !== form.parentElement) return;
+            const direction = Math.sign(event.deltaX);
+            const now = performance.now();
+            if (wheelMomentum?.screen === screen.id &&
+                    wheelMomentum.direction === direction && now - wheelMomentum.time < 180) {
+                wheelMomentum.time = now;
+                event.preventDefault();
+                return;
+            }
+            if (!drag && inside) begin(event);
+            if (!drag) return;
+            event.preventDefault();
+            clearTimeout(wheelTimer);
+            const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 :
+                event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? drag.width : 1;
+            const {limit} = drag;
+            const dx = (drag.dx || 0) - event.deltaX * unit;
+            drag.dx = dx;
+            move(Math.max(-limit, Math.min(limit, dx)));
+            if (Math.abs(dx) >= limit) {
+                wheelMomentum = {screen: screen.id, direction, time: now};
+                finish(true);
+            } else {
+                wheelTimer = setTimeout(finish, 150);
+            }
+        }
+        screen.addEventListener("wheel", wheel, {passive: false});
+
+        form.addEventListener("touchstart", event => {
+            finish();
+            if (event.touches.length > 2 ||
+                    event.target.closest("input, textarea, select, button, a")) return;
+            begin(event);
+            if (drag) drag.start = Array.from(event.touches);
+        }, {passive: true});
+
+        form.addEventListener("touchmove", event => {
+            if (!drag?.start) return;
+            if (!event.cancelable || event.touches.length !== drag.start.length) return finish();
+            let dx = event.touches[0].clientX - drag.start[0].clientX;
+            let dy = event.touches[0].clientY - drag.start[0].clientY;
+            if (drag.start.length === 2) {
+                // Only parallel motion is a swipe. Leave pinch zoom to the browser.
+                const dx2 = event.touches[1].clientX - drag.start[1].clientX;
+                const dy2 = event.touches[1].clientY - drag.start[1].clientY;
+                if (Math.hypot(dx - dx2, dy - dy2) > 24) return finish();
+                if (dx * dx2 <= 0) return;
+                dx = (dx + dx2) / 2;
+                dy = (dy + dy2) / 2;
+            }
+            if (!drag.horizontal) {
+                if (Math.max(Math.abs(dx), Math.abs(dy)) < 8) return;
+                if (Math.abs(dx) < Math.abs(dy) * 1.4) return finish();
+                drag.horizontal = true;
+            }
+            event.preventDefault();
+            move(dx);
+        }, {passive: false});
+        form.addEventListener("touchend", () => finish(true));
+        form.addEventListener("touchcancel", () => finish());
+    }
+
+    // Intercept only the active window on compact screens, before HTMX
+    // reactivates the tab. The menu stays in the toolbar across row swaps.
+    listen(document, "click", event => {
+        if (!compactLayout.matches) return;
+        const button = event.target.closest(
+            "#workspace-tabs .vs-tab-active :is(.vs-tab-actions, .vs-tab-title)");
+        const trigger = button?.parentElement.querySelector(".vs-tab-actions");
+        if (!trigger) return;
+        const menu = document.getElementById(trigger.getAttribute("aria-controls"));
+        if (!menu) return;
+        event.preventDefault();
+        event.stopPropagation();
+        for (const other of document.querySelectorAll("details.vs-popup[open]")) {
+            if (other !== menu) other.open = false;
+        }
+        menu.open = !menu.open;
+        if (menu.open && event.detail === 0) {
+            menu.querySelector("[role='menuitem']:not(:disabled)")?.focus(
+                {preventScroll: true});
+        }
+    }, true);
+
+    // Reveal the active tab on replacement or resize. Scroll only the strip,
+    // leaving the workspace and the user's subsequent swipes untouched.
+    const tabStripResize = new ResizeObserver(([entry]) => {
+        const tabs = entry.target;
+        if (!compactLayout.matches || !entry.contentRect.width) return;
+        const active = tabs.querySelector(".vs-tab-active");
+        if (!active) return;
+        const strip = tabs.getBoundingClientRect();
+        const tab = active.getBoundingClientRect();
+        if (tab.left < strip.left) tabs.scrollLeft += tab.left - strip.left;
+        else if (tab.right > strip.right) tabs.scrollLeft += tab.right - strip.right;
+    });
+
+    // Keep the original cells and controls in place, including editable fields
+    // and hierarchy toggles. A layout change never needs another record read.
+    function syncListLayout(app, changed = null) {
+        if (!compactLayout.matches && !app.querySelector(".vs-table[data-layout]")) return;
+        const pickers = changed ? [changed] : app.querySelectorAll(".vs-list-layout select");
+        for (const picker of pickers) {
+            const panel = picker.closest(".vs-x2many-panel");
+            const table = panel
+                ? panel.querySelector(":scope > .vs-x2many-content > .vs-table-wrap > .vs-table")
+                : picker.closest(".vs-screen")?.querySelector(":scope > .vs-table-wrap > .vs-table");
+            if (table) applyListLayout(table, picker, picker === changed);
+        }
+    }
+
+    function applyListLayout(table, picker, changed) {
+        // The same list receives a new tab id every time it is reopened.
+        const key = "cassini.layout." + picker.dataset.layoutKey;
+        if (changed) {
+            try { localStorage.setItem(key, picker.value); } catch {}
+        } else if (!picker.dataset.initialized) {
+            let mode;
+            try { mode = localStorage.getItem(key); } catch {}
+            picker.value = mode === "table" || mode === "cards" ? mode : "name";
+            picker.dataset.initialized = "true";
+        }
+        const mode = compactLayout.matches ? picker.value : "table";
+        // Relation updates replace their whole table, unlike lazy main lists.
+        if (table.classList.contains("vs-x2many-table") &&
+                table.dataset.layout === mode) return;
+        if (table.dataset.layout === "name" && mode !== "name") {
+            for (const name of table.querySelectorAll(".vs-rec-name")) {
+                name.closest("td").removeAttribute("data-name-cell");
+                name.closest("tr").removeAttribute("data-named");
+                name.remove();
+            }
+        }
+        if (mode === "table") {
+            delete table.dataset.layout;
+            return;
+        }
+        if (table.dataset.layout !== mode) table.dataset.layout = mode;
+        if (mode === "name") {
+            // Only prepare newly appended rows on lazy loads.
+            for (const row of table.querySelectorAll(
+                    "tr[data-rec-name]:not([data-named], [data-inline-new])")) {
+                row.dataset.named = "true";
+                const content = row.querySelector(".vs-tree-content");
+                const cell = content?.closest("td") || row.cells[2] || row.insertCell();
+                cell.dataset.nameCell = "";
+                const name = document.createElement("span");
+                name.className = "vs-rec-name";
+                name.textContent = row.dataset.recName;
+                (content?.parentElement || cell).append(name);
+            }
+        }
+        // Unsaved inline rows still need their editors in name mode.
+        const rows = table.querySelectorAll(mode === "name"
+            ? "tr[data-inline-new]:not([data-labelled])"
+            : ":is(.vs-row, .vs-tree-total-row):not([data-labelled])");
+        if (rows.length) {
+            const labels = Array.from(table.tHead.rows[0].cells,
+                cell => cell.querySelector(".vs-sort-label")?.textContent);
+            for (const row of rows) {
+                for (const cell of row.cells) {
+                    const label = labels[cell.cellIndex];
+                    if (label && cell.childElementCount) cell.dataset.title = label;
+                }
+                row.dataset.labelled = "true";
+            }
+        }
+    }
+
+    listen(document, "change", event => {
+        if (event.target.matches(".vs-list-layout select")) {
+            syncListLayout(document, event.target);
+        }
+    });
+
+    // A trackpad swipe at a list boundary can trigger browser Back/Forward,
+    // reactivating a different Cassini tab. Allow native movement whenever
+    // the table (or a control inside it) can still scroll in that direction.
+    function guardListEdge(event, dx, dy) {
+        if (!event.cancelable || !dx || Math.abs(dx) <= Math.abs(dy)) return;
+        for (let node = event.target; node; node = node.parentElement) {
+            const limit = node.scrollWidth - node.clientWidth;
+            if (limit > 0 && /auto|scroll/.test(getComputedStyle(node).overflowX)) {
+                if (dx < 0 ? node.scrollLeft > 0 : node.scrollLeft < limit) return;
+            }
+            if (node.matches(".vs-main, .vs-x2many-content, .vs-wide-tree")) break;
+        }
+        event.preventDefault();
+    }
+
+    function listWheel(event) {
+        if (!event.ctrlKey && !event.metaKey) {
+            guardListEdge(event, event.deltaX, event.deltaY);
+        }
+    }
+
+    const listTouches = new WeakMap();
+    function listTouchStart(event) {
+        listTouches.set(event.currentTarget, Array.from(event.touches));
+    }
+
+    function listTouchMove(event) {
+        const start = listTouches.get(event.currentTarget);
+        const touches = event.touches;
+        if (!start || start.length !== touches.length || start.length > 2) return;
+        const dx = start[0].clientX - touches[0].clientX;
+        const dy = start[0].clientY - touches[0].clientY;
+        if (start.length === 2) {
+            const dx2 = start[1].clientX - touches[1].clientX;
+            const dy2 = start[1].clientY - touches[1].clientY;
+            if (dx * dx2 <= 0 || Math.hypot(dx - dx2, dy - dy2) > 24) return;
+        }
+        guardListEdge(event, dx, dy);
+    }
+
+    // The workspace, wide tables and embedded lists scroll independently.
+    // Track vertical movement per surface, but hide the active screen's bars together.
+    let mobileScreen;
+    const scrollStarts = new WeakMap();
+
+    function resetMobileBars() {
+        if (!mobileScreen) return;
+        const {app} = mobileScreen;
+        app.classList.remove("vs-bars-hidden");
+        app.style.removeProperty("--vs-bars-height");
+        mobileScreen = null;
+    }
+
+    function scrollMobileBars(event) {
+        const scroller = event.target;
+        if (!compactLayout.matches ||
+                !scroller.matches?.(".vs-main, .vs-wide-tree, .vs-x2many-content, .vs-attachment-preview")) return;
+        const main = scroller.closest(".vs-main");
+        const app = main?.closest("#cassini.vs-panel-none");
+        if (!app) return;
+        const screen = main.querySelector("#active-panel > :first-child");
+        if (!screen || (scroller !== main && !screen.contains(scroller))) return;
+        if (mobileScreen?.screen !== screen) {
+            resetMobileBars();
+            mobileScreen = {app, screen};
+        }
+        const max = scroller.scrollHeight - scroller.clientHeight;
+        const top = Math.max(0, Math.min(scroller.scrollTop, max));
+        const start = scrollStarts.get(scroller) ?? 0;
+        if (top === start) return;
+        if (app.classList.contains("vs-bars-hidden")) {
+            // Expanding the viewport at the bottom can clamp scrollTop.
+            // That is not an upward gesture.
+            if (top > 0 && (top >= max - 1 || top > start - 10)) {
+                if (top >= max - 1 || top > start) scrollStarts.set(scroller, top);
+                return;
+            }
+            app.classList.remove("vs-bars-hidden");
+        } else {
+            if (top > start && top - start < 16 && top < max - 1) return;
+            if (top > start) {
+                if (app.querySelector(".vs-header details[open], .vs-toolbar details[open], " +
+                        '.vs-mobile-tools[aria-expanded="true"]')) return;
+                // Measure the start of the view, including any domain tabs
+                // extending below the sticky toolbar's own box.
+                const header = app.querySelector(":scope > .vs-header");
+                const content = screen.querySelector(":scope > .vs-toolbar + *");
+                const height = header.getBoundingClientRect().height + (content
+                    ? content.getBoundingClientRect().top + main.scrollTop -
+                        main.getBoundingClientRect().top : 0);
+                app.style.setProperty("--vs-bars-height", height + "px");
+                app.classList.add("vs-bars-hidden");
+            }
+        }
+        scrollStarts.set(scroller, top);
+    }
+
+    listen(document, "scroll", scrollMobileBars, {capture: true, passive: true});
+    listen(window, "resize", resetMobileBars);
 
     function syncShellState() {
         const app = document.getElementById("cassini");
         if (!app) {
             return;
         }
+        if (compactLayout.matches) {
+            const screen = app.querySelector('.vs-active-panel > .vs-screen[data-view="form"]');
+            const form = screen?.querySelector(mainForm);
+            if (form) bindRecordSwipe(screen, form);
+            for (const child of app.querySelectorAll(".vs-x2many-form")) {
+                bindRecordSwipe(child.closest(".vs-x2many-panel"), child);
+            }
+        }
+        // The same actions are inline on desktop and a native popover on mobile.
+        document.getElementById("help-section-actions")?.toggleAttribute(
+            "popover", compactLayout.matches);
+        syncListLayout(app);
+        for (const list of app.querySelectorAll(".vs-table-wrap")) {
+            list.addEventListener("wheel", listWheel, {passive: false});
+            list.addEventListener("touchstart", listTouchStart, {passive: true});
+            list.addEventListener("touchmove", listTouchMove, {passive: false});
+        }
+        if (compactLayout.matches && expandedSearchTab) {
+            const toggle = app.querySelector(".vs-active-panel .vs-mobile-search[aria-controls]");
+            if (toggle?.closest(".vs-screen").dataset.tab === expandedSearchTab) {
+                toggle.setAttribute("aria-expanded", "true");
+            } else {
+                expandedSearchTab = null;
+            }
+        }
         const tabs = app.querySelector("#workspace-tabs");
         if (tabs && !observedWorkspaceTabs.has(tabs)) {
             observedWorkspaceTabs.add(tabs);
-            bindTabSwipe(tabs);
+            tabStripResize.disconnect();
+            tabStripResize.observe(tabs);
         }
         let panel = app.querySelector("#sidebar-host")?.dataset.panel;
         if (compactLayout.matches && app.querySelector("#workspace-tabs .vs-tab") &&
@@ -752,6 +1351,8 @@
                 option.classList.toggle("vs-button-active", active);
             }
         }
+        if (mobileScreen && (!mobileScreen.screen.isConnected ||
+                !compactLayout.matches || panel !== "none")) resetMobileBars();
         const theme = app.querySelector("#user-menu-host")?.dataset.theme || app.dataset.theme;
         if (document.documentElement.dataset.theme !== theme) {
             const monaco = window.CassiniMonaco || window.monaco;
@@ -999,7 +1600,25 @@
         }
     }
 
-    async function listenForChat(watch, url, channel) {
+    let busWatch;
+    function syncBus(chat) {
+        const app = document.getElementById("cassini");
+        const url = !document.hidden && app &&
+            (app.dataset.busUrl || chat?.dataset.chatBusUrl);
+        const channel = chat?.dataset.chatChannel;
+        if (busWatch?.url === url && busWatch?.channel === channel) return;
+        busWatch?.controller.abort();
+        busWatch = null;
+        if (!url) return;
+        busWatch = {url, channel, serverChannel: app.dataset.serverChannel,
+            controller: new AbortController()};
+        listenForBus(busWatch);
+    }
+
+    async function listenForBus(watch) {
+        const {url, channel, serverChannel} = watch;
+        const channels = [serverChannel, channel].filter(Boolean);
+        let retry = 1000;
         let lastMessage;
         const signal = watch.controller.signal;
         while (!signal.aborted) {
@@ -1008,21 +1627,29 @@
                     method: "POST", credentials: "include", signal,
                     headers: {"Content-Type": "application/json"},
                     body: JSON.stringify({
-                        channels: [channel], last_message: lastMessage,
+                        channels, last_message: lastMessage,
                     }),
                 });
                 if ([401, 403, 404, 501].includes(response.status)) return;
                 if (!response.ok) throw new Error();
                 const event = await response.json();
+                if (signal.aborted) return;
+                retry = 1000;
                 if (!event.message) continue;
                 lastMessage = event.message.message_id;
-                if (event.channel === channel &&
+                if (event.channel === serverChannel && event.message.type === "started" &&
+                        Number(event.message.started) > pageLoaded) {
+                    probeVersion();
+                } else if (channel && event.channel === channel && chatWatch &&
                         (event.message.type !== "activity" || event.message.finished)) {
-                    refreshChat(watch);
+                    refreshChat(chatWatch);
                 }
             } catch {
                 if (signal.aborted) return;
-                await new Promise(resolve => window.setTimeout(resolve, 5000));
+                await new Promise(resolve => window.setTimeout(resolve, retry));
+                retry = Math.min(15000, retry * 2);
+                // The old connection may have died before the broadcast.
+                if (!signal.aborted) probeVersion();
             }
         }
     }
@@ -1031,17 +1658,12 @@
         const chat = document.querySelector("[data-chat-poll-url]");
         const id = !document.hidden && chat?.dataset.conversation;
         if (chatWatch && chatWatch.id !== id) {
-            chatWatch.controller.abort();
             window.clearTimeout(chatWatch.timer);
             chatWatch = null;
         }
+        syncBus(id ? chat : null);
         if (!id) return;
-        if (!chatWatch) {
-            chatWatch = {id, controller: new AbortController()};
-            if (chat.dataset.chatBusUrl) {
-                listenForChat(chatWatch, chat.dataset.chatBusUrl, chat.dataset.chatChannel);
-            }
-        }
+        if (!chatWatch) chatWatch = {id};
         const watch = chatWatch;
         // Don't postpone this fallback on unrelated HTMX updates.
         if (!chat.dataset.chatWorking && !watch.pending) {
@@ -1057,7 +1679,7 @@
         }
     }
 
-    document.addEventListener("visibilitychange", () => {
+    listen(document, "visibilitychange", () => {
         scheduleChatPolling();
         if (chatWatch) refreshChat(chatWatch);
     });
@@ -1072,11 +1694,11 @@
         if (modal) {
             const content = modal.querySelector("[data-close-url]");
             if (content) {
-                fetch(content.dataset.closeUrl, {
+                actionFetch(content.dataset.closeUrl, {
                     method: "POST",
                     credentials: "same-origin",
                     headers: {"HX-Request": "true"},
-                });
+                }).catch(() => {}); // actionFetch already reports disconnection.
             }
             modal.replaceChildren();
         }
@@ -1251,13 +1873,13 @@
         if (action === "search") {
             const search = screen.querySelector(".vs-search-input");
             if (search) {
-                search.focus({preventScroll: true});
+                revealSearch(search);
                 return true;
             }
             const switchView = screen.querySelector(
                 "[data-search-view-switch]");
             if (switchView) {
-                focusSearchAfterSwap = true;
+                focusSearchAfterSwap = screen.dataset.tab;
                 switchView.click();
                 return true;
             }
@@ -1283,9 +1905,9 @@
         }
         const search = document.querySelector(
             ".vs-active-panel > .vs-screen .vs-search-input");
-        if (search) {
+        if (search && search.closest(".vs-screen").dataset.tab === focusSearchAfterSwap) {
             focusSearchAfterSwap = false;
-            search.focus({preventScroll: true});
+            revealSearch(search);
         }
     }
 
@@ -1699,7 +2321,7 @@
     }
 
     async function downloadOrPrint(url) {
-        const response = await fetch(url, {credentials: "same-origin"});
+        const response = await actionFetch(url, {credentials: "same-origin"});
         if (!response.ok) {
             throw new Error(await response.text());
         }
@@ -1781,7 +2403,7 @@
     function scheduleNoticeDismissal() {
         const host = document.getElementById("notifications");
         const notice = host && host.lastElementChild;
-        if (!notice) {
+        if (!notice || notice.classList.contains("vs-copy-pending")) {
             return;
         }
         window.setTimeout(function () {
@@ -2240,14 +2862,14 @@
         }
     }
 
-    document.addEventListener("submit", event => {
+    listen(document, "submit", event => {
         const button = event.target.querySelector("[data-help-voice]");
         const capture = voiceRecorders.get(button);
         if (capture) {
             event.preventDefault();
             event.stopImmediatePropagation();
-            capture.send = true;
             if (capture.recorder.state === "recording") {
+                capture.send = true;
                 capture.recorder.stop();
             }
         }
@@ -2256,7 +2878,9 @@
     async function toggleVoiceRecording(button) {
         const active = voiceRecorders.get(button);
         if (active) {
-            active.recorder.stop();
+            if (active.recorder.state === "recording") {
+                active.recorder.stop();
+            }
             return;
         }
         if (!navigator.mediaDevices?.getUserMedia ||
@@ -2313,7 +2937,18 @@
                 }
                 frame = requestAnimationFrame(draw);
             }
-            button.classList.add("vs-recording");
+            const send = form.querySelector("[data-chat-send]");
+            const controls = [button, send];
+            const titles = controls.map(control => control.title);
+            function setRecording(recording) {
+                form.classList.toggle("vs-voice-active", recording);
+                button.classList.toggle("vs-recording", recording);
+                controls.forEach((control, index) => {
+                    control.title = recording ?
+                        control.dataset.recordingTitle : titles[index];
+                    control.setAttribute("aria-label", control.title);
+                });
+            }
             recorder.addEventListener("dataavailable", event => {
                 if (event.data.size) {
                     chunks.push(event.data);
@@ -2324,23 +2959,21 @@
                 cancelAnimationFrame(frame);
                 waveform.remove();
                 audio?.close();
-                voiceRecorders.delete(button);
-                button.classList.remove("vs-recording");
-                if (!chunks.length) {
+                setRecording(false);
+                const url = form.closest("#help-panel")?.dataset.transcribeUrl;
+                if (!chunks.length || !message.isConnected || !url) {
+                    voiceRecorders.delete(button);
                     return;
                 }
-                const panel = button.closest("#help-panel");
-                const input = panel?.querySelector("#message");
-                const url = panel?.dataset.transcribeUrl;
-                if (!input?.isConnected || !url) {
-                    return;
-                }
-                const data = new FormData();
-                data.append("audio", new Blob(chunks, {
-                    type: recorder.mimeType || "audio/webm",
-                }), "voice.webm");
+                button.disabled = send.disabled = true;
+                form.setAttribute("aria-busy", "true");
+                let text;
                 try {
-                    const response = await fetch(url, {
+                    const data = new FormData();
+                    data.append("audio", new Blob(chunks, {
+                        type: recorder.mimeType || "audio/webm",
+                    }), "voice.webm");
+                    const response = await actionFetch(url, {
                         method: "POST",
                         credentials: "same-origin",
                         body: data,
@@ -2348,21 +2981,28 @@
                     if (!response.ok) {
                         throw new Error(await response.text());
                     }
-                    const result = await response.json();
-                    input.value = [
-                        input.value.trim(), result.text || "",
-                    ].filter(Boolean).join(" ");
-                    if (capture.send && result.text?.trim() && input.isConnected) {
-                        form.requestSubmit();
-                    } else {
-                        input.focus();
-                    }
+                    text = (await response.json()).text?.trim();
                 } catch (error) {
                     showClientNotice(tr(
                         "The audio could not be transcribed."), true);
+                    return;
+                } finally {
+                    voiceRecorders.delete(button);
+                    button.disabled = send.disabled = false;
+                    form.removeAttribute("aria-busy");
+                }
+                if (!message.isConnected) return;
+                if (text) {
+                    message.value = [message.value.trim(), text].filter(Boolean).join(" ");
+                }
+                if (capture.send && text) {
+                    form.requestSubmit();
+                } else {
+                    message.focus();
                 }
             }, {once: true});
             recorder.start();
+            setRecording(true);
         } catch (error) {
             stream?.getTracks().forEach(track => track.stop());
             cancelAnimationFrame(frame);
@@ -2417,7 +3057,80 @@
         }
     }
 
-    function initializeHelp() {
+    const chatPositions = new Map();
+    let chatScroll;
+
+    function trackChatScroll(chat, sent) {
+        const output = chat.querySelector("#chat-output");
+        const id = chat.dataset.conversation;
+        if (!output || !id) return;
+        const key = "cassini.chat.scroll." + cassiniDatabasePrefix() + "." + id;
+        const items = Array.from(output.querySelectorAll("[data-chat-item]"));
+        let saved = chatPositions.get(key);
+        if (!chatPositions.has(key)) {
+            try {
+                saved = JSON.parse(sessionStorage.getItem(key));
+            } catch {
+                // In-memory positions still work when storage is disabled.
+            }
+        }
+        // A missing anchor means follow the latest reply. The oldest messages
+        // may have fallen out of the server's 50-message window.
+        let anchor = !sent && saved && items.find(item => item.dataset.chatItem === saved.id);
+        let offset = saved?.offset || 0;
+        let lastTop;
+
+        function remember() {
+            if (!output.clientHeight || output.scrollTop === lastTop) return;
+            lastTop = output.scrollTop;
+            if (output.scrollHeight - output.clientHeight - lastTop <= 2) {
+                anchor = null;
+                return;
+            }
+            const top = output.getBoundingClientRect().top;
+            anchor = items.find(item => item.getBoundingClientRect().bottom > top);
+            if (anchor) offset = anchor.getBoundingClientRect().top - top;
+        }
+
+        function restore() {
+            if (!output.clientHeight) return;
+            output.scrollTop = anchor ? output.scrollTop +
+                anchor.getBoundingClientRect().top - output.getBoundingClientRect().top - offset
+                : output.scrollHeight;
+            lastTop = output.scrollTop;
+        }
+
+        function save() {
+            if (lastTop === undefined) return;
+            remember();
+            const position = anchor ? {id: anchor.dataset.chatItem, offset} : null;
+            chatPositions.set(key, position);
+            try {
+                if (position) sessionStorage.setItem(key, JSON.stringify(position));
+                else sessionStorage.removeItem(key);
+            } catch {
+                // Never store message content.
+            }
+        }
+
+        // Markdown, charts, fonts and the sidebar width can settle later.
+        const observer = new ResizeObserver(restore);
+        observer.observe(output);
+        for (const child of output.children) observer.observe(child);
+        output.addEventListener("scroll", remember, {passive: true});
+        chatScroll = {chat, observer, save};
+        restore();
+    }
+
+    listen(window, "pagehide", () => chatScroll?.save());
+    listen(document, "htmx:beforeCleanupElement", event => {
+        if (!chatScroll || event.detail.elt !== chatScroll.chat) return;
+        chatScroll.save();
+        chatScroll.observer.disconnect();
+        chatScroll = null;
+    });
+
+    function initializeHelp(sent = false) {
         const panel = document.getElementById("help-panel");
         if (!panel) {
             return;
@@ -2426,10 +3139,7 @@
         if (!chat || chat.dataset.initialized) return;
         chat.dataset.initialized = "true";
         renderChatMarkdown(panel);
-        const output = panel.querySelector(".vs-chat-messages");
-        if (output) {
-            output.scrollTop = output.scrollHeight;
-        }
+        trackChatScroll(chat, sent);
         const speech = panel.querySelector("[data-help-speech]");
         speech?.classList.toggle("vs-recording", speechEnabled);
         if (speechEnabled) {
@@ -2455,7 +3165,7 @@
 
     // Stop native range selection before the browser paints it. Ordinary
     // drags and text selection inside editors keep their default behaviour.
-    document.addEventListener("mousedown", event => {
+    listen(document, "mousedown", event => {
         if (event.button !== 0 ||
                 !(event.shiftKey || event.ctrlKey || event.metaKey)) return;
         const row = treeRowFromEvent(event, false);
@@ -2463,6 +3173,25 @@
         event.preventDefault();
         window.getSelection()?.removeAllRanges();
     });
+
+    function syncTreeSelection(root) {
+        for (const input of root.querySelectorAll("input[data-partial-selection]")) {
+            input.indeterminate = true;
+            delete input.dataset.partialSelection;
+        }
+        const heading = root.matches?.("[data-selected-count]") ? root :
+            root.querySelector?.(".vs-window-heading[data-selected-count]");
+        if (!heading) return;
+        const table = heading.closest(".vs-screen[data-view='tree']")?.querySelector(
+            ".vs-table-wrap > table");
+        const all = table?.querySelector("thead input[name='selected']");
+        if (!all) return;
+        const count = Number(heading.dataset.selectedCount);
+        all.checked = count > 0 && count === Number(heading.dataset.selectionSize);
+        all.indeterminate = count > 0 && !all.checked;
+        const copy = table.querySelector("[data-copy-selected-records]");
+        if (copy) copy.disabled = !count;
+    }
 
     function markTreeRowSelected(row, event, multiple, checkbox=null) {
         const tree = row.closest(".vs-table-wrap");
@@ -2544,7 +3273,7 @@
         treeDragState = null;
     }
 
-    document.addEventListener("dragstart", function (event) {
+    listen(document, "dragstart", function (event) {
         const handle = event.target.closest?.("[data-tree-drag-handle]");
         const row = handle?.closest(".vs-row");
         const tree = row?.closest("[data-tree-reorder]");
@@ -2558,7 +3287,7 @@
         event.dataTransfer.setDragImage(row, 8, 8);
     });
 
-    document.addEventListener("dragover", function (event) {
+    listen(document, "dragover", function (event) {
         if (!treeDragState) {
             return;
         }
@@ -2583,7 +3312,7 @@
         treeDragState.position = position;
     });
 
-    document.addEventListener("drop", function (event) {
+    listen(document, "drop", function (event) {
         if (!treeDragState?.target) {
             return;
         }
@@ -2605,7 +3334,7 @@
         action.click();
     });
 
-    document.addEventListener("dragend", clearTreeDropState);
+    listen(document, "dragend", clearTreeDropState);
 
     function addCSVSelectedField(list, field, label) {
         if (!list || !field || Array.from(list.children).some(
@@ -2671,7 +3400,7 @@
         }
     }
 
-    document.addEventListener("click", function (event) {
+    listen(document, "click", function (event) {
         const expand = event.target.closest?.("[data-csv-expand]");
         if (expand) {
             const target = expand.getAttribute("hx-target");
@@ -2739,7 +3468,7 @@
         }
     });
 
-    document.addEventListener("dblclick", function (event) {
+    listen(document, "dblclick", function (event) {
         const choice = event.target.closest?.("[data-csv-field-choice]");
         if (!choice) {
             return;
@@ -2753,7 +3482,7 @@
     });
 
     let csvDraggedField = null;
-    document.addEventListener("dragstart", function (event) {
+    listen(document, "dragstart", function (event) {
         const item = event.target.closest?.("[data-csv-selected-field]");
         if (!item || !event.dataTransfer) {
             return;
@@ -2764,7 +3493,7 @@
         event.dataTransfer.setData(
             "text/plain", item.dataset.csvSelectedField || "");
     });
-    document.addEventListener("dragover", function (event) {
+    listen(document, "dragover", function (event) {
         if (!csvDraggedField) {
             return;
         }
@@ -2780,17 +3509,16 @@
             event.clientY < rectangle.top + rectangle.height / 2
                 ? target : target.nextSibling);
     });
-    document.addEventListener("drop", function (event) {
+    listen(document, "drop", function (event) {
         if (csvDraggedField) {
             event.preventDefault();
         }
     });
-    document.addEventListener("dragend", function () {
+    listen(document, "dragend", function () {
         csvDraggedField?.classList.remove("vs-dragging");
         csvDraggedField = null;
     });
-    document.body.addEventListener(
-        "cassini-csv-autodetected", function () {
+    listen(document.body, "cassini-csv-autodetected", function () {
             const skip = document.querySelector(
                 "[data-csv-dialog='import'] [name='skip']");
             if (skip) {
@@ -2802,7 +3530,7 @@
         return event.target.closest?.("[data-attachment-drop]");
     }
 
-    document.addEventListener('dragenter', function (event) {
+    listen(document, 'dragenter', function (event) {
         const target = attachmentDropTarget(event);
         if (!target || !Array.from(
                 event.dataTransfer?.types || []).includes("Files")) {
@@ -2812,7 +3540,7 @@
         target.classList.add("vs-attachment-drop-active");
     });
 
-    document.addEventListener('dragover', function (event) {
+    listen(document, 'dragover', function (event) {
         const target = attachmentDropTarget(event);
         if (!target || !Array.from(
                 event.dataTransfer?.types || []).includes("Files")) {
@@ -2823,14 +3551,14 @@
         target.classList.add("vs-attachment-drop-active");
     });
 
-    document.addEventListener('dragleave', function (event) {
+    listen(document, 'dragleave', function (event) {
         const target = attachmentDropTarget(event);
         if (target && !target.contains(event.relatedTarget)) {
             target.classList.remove("vs-attachment-drop-active");
         }
     });
 
-    document.addEventListener('drop', function (event) {
+    listen(document, 'drop', function (event) {
         const target = attachmentDropTarget(event);
         if (!target || !event.dataTransfer?.files?.length) {
             return;
@@ -2887,7 +3615,7 @@
         data.set(
             "screen_width",
             Math.round(window.screen.width || window.innerWidth));
-        fetch(url, {
+        actionFetch(url, {
             method: "POST",
             body: data,
             credentials: "same-origin",
@@ -2903,32 +3631,98 @@
         });
     }
 
-    function copySelectedTreeRecords(action) {
+    function treeCellText(cell) {
+        // innerText omits text whose layout is deferred by content-visibility.
+        const text = cell.querySelector(".vs-tree-text:only-child");
+        if (text) return text.textContent;
+        const field = cell.querySelector(".vs-field-compact");
+        if (!field) {
+            const content = cell.querySelector(".vs-tree-content");
+            return (cell.hasAttribute("data-name-cell") && content ? content : cell).innerText;
+        }
+        const controls = field.querySelectorAll(
+            "input:not([type=hidden], [type=password], [type=file]), textarea, select");
+        const values = [];
+        for (const control of controls) {
+            if (!control.getClientRects().length &&
+                    !cell.closest('.vs-table[data-layout="name"]')) continue;
+            if (control.type === "checkbox") {
+                values.push(control.checked ? "✓" : "");
+            } else if (control instanceof HTMLSelectElement) {
+                values.push(Array.from(control.selectedOptions,
+                    option => option.text).join(", "));
+            } else {
+                values.push(control.value);
+            }
+        }
+        return values.length ? values.join(" ") : cell.innerText;
+    }
+
+    let copyingTreeRecords = false;
+
+    async function copySelectedTreeRecords(action) {
+        action.closest("details")?.removeAttribute("open");
         const table = action.closest(".vs-resizable-table");
-        if (!table || !navigator.clipboard) {
+        if (!table || copyingTreeRecords) {
             return;
         }
         const fields = Array.from(table.querySelectorAll(
             ":scope > colgroup > col")).map(
                 column => Boolean(column.dataset.columnField));
-        const rows = Array.from(table.querySelectorAll("tbody > tr")).filter(
-            row => row.querySelector('input[name="selected"]:checked'));
-        const data = rows.map(function (row) {
-            return Array.from(row.children).reduce(
-                function (values, cell, index) {
-                    if (fields[index]) {
-                        values.push('"' + cell.innerText.replaceAll(
-                            '"', '""') + '"');
-                    }
-                    return values;
-                }, []).join("\t");
-        }).join("\n");
-        navigator.clipboard.writeText(data).then(function () {
-            action.closest("details")?.removeAttribute("open");
-        }).catch(function () {
+        const rows = Array.from(table.tBodies[0].rows).filter(
+            row => row.querySelector(":scope > .vs-select-column input:checked"));
+        const loader = table.querySelector(".vs-tree-loader");
+        const heading = table.closest(".vs-screen")?.querySelector(
+            ".vs-window-heading[data-selected-count]");
+        const count = Number(heading?.dataset.selectedCount);
+        const remote = loader && count > rows.length;
+        copyingTreeRecords = true;
+        const notice = document.createElement("div");
+        notice.className = "vs-notice vs-copy-pending";
+        notice.setAttribute("role", "status");
+        const timer = window.setTimeout(function () {
+            notice.textContent = tr("Copying %(count)s records to the clipboard…", {
+                count: remote ? count : rows.length,
+            });
+            document.getElementById("notifications")?.append(notice);
+        }, 150);
+        try {
+            let data;
+            if (remote) {
+                const url = new URL(loader.getAttribute("hx-get"), location.href);
+                url.searchParams.set("clipboard", "true");
+                const response = await actionFetch(url);
+                if (!response.ok || !response.headers.get("content-type")
+                        ?.startsWith("text/plain")) {
+                    throw new Error();
+                }
+                data = await response.text();
+            } else {
+                data = rows.map(function (row) {
+                    return Array.from(row.children).reduce(
+                        function (values, cell, index) {
+                            if (fields[index]) {
+                                const value = treeCellText(cell);
+                                values.push('"' + value.replaceAll('"', '""') + '"');
+                            }
+                            return values;
+                        }, []).join("\t");
+                }).join("\n");
+            }
+            await navigator.clipboard.writeText(data);
+            if (notice.isConnected) {
+                notice.classList.remove("vs-copy-pending");
+                notice.textContent = tr("Copied to the clipboard.");
+                window.setTimeout(() => notice.remove(), 2000);
+            }
+        } catch {
+            notice.remove();
             showClientNotice(tr(
                 "Failed to copy selected records to the clipboard."), true);
-        });
+        } finally {
+            window.clearTimeout(timer);
+            copyingTreeRecords = false;
+        }
     }
 
     function resetTableColumnWidths(action) {
@@ -2944,7 +3738,7 @@
         data.set(
             "screen_width",
             Math.round(window.screen.width || window.innerWidth));
-        fetch(url, {
+        actionFetch(url, {
             method: "POST",
             body: data,
             credentials: "same-origin",
@@ -2987,7 +3781,7 @@
         persistTableColumnWidths(table);
     }
 
-    document.addEventListener("pointerdown", function (event) {
+    listen(document, "pointerdown", function (event) {
         const resizer = event.target.closest("[data-column-resizer]");
         if (!resizer || (event.button !== undefined && event.button !== 0)) {
             return;
@@ -3042,7 +3836,7 @@
         document.addEventListener("pointercancel", cancel);
     });
 
-    document.addEventListener("input", function (event) {
+    listen(document, "input", function (event) {
         const urlInput = event.target.closest("[data-url-input]");
         if (urlInput) {
             syncURLWidget(urlInput.closest("[data-url-widget]"));
@@ -3074,7 +3868,7 @@
         welcome.value = "";
     });
 
-    document.addEventListener("change", function (event) {
+    listen(document, "change", function (event) {
         const popup = event.target.closest(
             ".vs-column-popup .vs-column-option");
         if (popup) {
@@ -3083,7 +3877,7 @@
         }
     });
 
-    document.addEventListener("pointerdown", function (event) {
+    listen(document, "pointerdown", function (event) {
         const numericDisplay = event.target.closest?.(
             "[data-numeric-display]");
         if (activateNumericEditor(numericDisplay)) {
@@ -3091,7 +3885,7 @@
         }
     });
 
-    document.addEventListener("focusin", function (event) {
+    listen(document, "focusin", function (event) {
         const numericDisplay = event.target.closest?.(
             "[data-numeric-display]");
         activateNumericEditor(numericDisplay, true);
@@ -3106,7 +3900,7 @@
         }
     });
 
-    document.addEventListener("focusout", function (event) {
+    listen(document, "focusout", function (event) {
         const numericEditor = event.target.closest?.(
             "[data-numeric-editor]");
         if (numericEditor && numericEditor.checkValidity()) {
@@ -3141,7 +3935,7 @@
         }
     });
 
-    document.addEventListener("click", function (event) {
+    listen(document, "click", function (event) {
         const copySelected = event.target.closest(
             "[data-copy-selected-records]");
         if (copySelected) {
@@ -3170,7 +3964,7 @@
             pushUrl: true,
         });
     }, true);
-    document.addEventListener("click", function (event) {
+    listen(document, "click", function (event) {
         const popupAction = event.target.closest(
             "[data-dismiss-popup-client]");
         if (popupAction) {
@@ -3183,37 +3977,48 @@
                 "aria-expanded", "false");
         }
         dismissPopupsOutside(event.target);
+        const searchToggle = event.target.closest(".vs-mobile-search");
+        if (searchToggle?.getAttribute("aria-expanded") === "true") {
+            expandedSearchTab = null;
+            searchToggle.setAttribute("aria-expanded", "false");
+        } else if (searchToggle || event.target.closest(".vs-window-menu [data-shortcut-action='search']")) {
+            activateShortcut("search");
+        }
         if (event.target.closest("[data-close-relation-modal]")) {
             document.getElementById("relation-modal")?.replaceChildren();
             return;
         }
         const relationSearchRow = event.target.closest(
             "[data-relation-search-row]");
-        if (relationSearchRow &&
-                !event.target.closest("[data-relation-select-action]")) {
-            const input = relationSearchRow.querySelector(
-                'input[name="value"]');
-            const form = relationSearchRow.closest(
-                ".vs-relation-selection-form");
+        const selectAll = event.target.closest("[data-relation-select-all]");
+        if (selectAll || (relationSearchRow &&
+                !event.target.closest("[data-relation-select-action]"))) {
+            const table = event.target.closest("table");
+            const form = table.closest(".vs-relation-selection-form");
+            const input = relationSearchRow?.querySelector('input[name="value"]');
             if (input && event.detail > 1) {
                 input.checked = true;
-            } else if (input &&
-                    !event.target.matches('input[name="value"]')) {
+            } else if (input && event.target !== input) {
                 input.checked = input.type === "radio" ? true : !input.checked;
             }
-            for (const row of form?.querySelectorAll(
-                    "[data-relation-search-row]") || []) {
-                const checked = Boolean(row.querySelector(
-                    'input[name="value"]:checked'));
-                row.classList.toggle("vs-row-current", checked);
-                row.classList.toggle("vs-row-selected", checked);
+            const rows = table.querySelectorAll("[data-relation-search-row]");
+            let count = 0;
+            for (const row of rows) {
+                const checkbox = row.querySelector('input[name="value"]');
+                if (selectAll) checkbox.checked = selectAll.checked;
+                row.classList.toggle("vs-row-current", checkbox.checked);
+                row.classList.toggle("vs-row-selected", checkbox.checked);
+                if (checkbox.checked) count++;
             }
-            const confirm = form?.querySelector(
-                "[data-relation-search-confirm]");
-            if (confirm) {
-                confirm.disabled = !form.querySelector(
-                    'input[name="value"]:checked');
+            const all = table.querySelector("[data-relation-select-all]");
+            if (all) {
+                all.checked = count > 0 && count === rows.length;
+                all.indeterminate = count > 0 && count < rows.length;
             }
+            const copy = table.querySelector("[data-copy-selected-records]");
+            if (copy) copy.disabled = !count;
+            const confirm = form?.querySelector("[data-relation-search-confirm]");
+            if (confirm) confirm.disabled = !count;
         }
         const notebookTab = event.target.closest(
             "[data-notebook][data-notebook-page][role='tab']");
@@ -3318,6 +4123,7 @@
             }
         }
         if (event.target.closest("[data-close-modal]")) {
+            focusSearchAfterSwap = false;
             closeModal();
         }
         const fullscreen = event.target.closest("[data-toggle-fullscreen]");
@@ -3371,6 +4177,8 @@
                         values.current = selection.current;
                         if (selectionKind === "relation") {
                             values.item = row.dataset.record;
+                        } else if (!event.shiftKey && (event.ctrlKey || event.metaKey)) {
+                            values.keep_unloaded = true;
                         }
                     }
                     window.htmx.ajax("POST", row.dataset.rowSelectUrl, {
@@ -3384,7 +4192,7 @@
             }, 220);
         }
     });
-    document.addEventListener("dblclick", function (event) {
+    listen(document, "dblclick", function (event) {
         const relationSearchRow = event.target.closest(
             "[data-relation-search-row]");
         if (relationSearchRow) {
@@ -3422,7 +4230,7 @@
             });
         }
     }, true);
-    document.addEventListener("keydown", function (event) {
+    listen(document, "keydown", function (event) {
         const temporal = event.target.closest?.("[data-temporal-input]");
         if (temporal && !temporal.disabled && !temporal.readOnly &&
                 !event.ctrlKey && !event.altKey && !event.metaKey &&
@@ -3507,13 +4315,36 @@
             }
         }
         if (event.key === "Escape") {
+            const columns = document.querySelector("details.vs-column-popup[open]");
+            if (columns) {
+                columns.open = false;
+                columns.querySelector("summary").focus({preventScroll: true});
+                event.preventDefault();
+                return;
+            }
+            const tools = compactLayout.matches &&
+                document.querySelector('.vs-mobile-tools[aria-expanded="true"]');
+            if (tools) {
+                closeTools(tools);
+                tools.focus({preventScroll: true});
+                event.preventDefault();
+                return;
+            }
+            const menu = compactLayout.matches &&
+                document.querySelector(".vs-window-menu[open]");
+            if (menu) {
+                menu.open = false;
+                document.querySelector(".vs-tab-actions")?.focus({preventScroll: true});
+                event.preventDefault();
+                return;
+            }
             if (cancelTopModal()) {
                 event.preventDefault();
                 event.stopImmediatePropagation();
             }
         }
     });
-    document.addEventListener("change", function (event) {
+    listen(document, "change", function (event) {
         const picker = event.target.closest?.(
             "[data-temporal-picker-input]");
         if (picker?.value) {
@@ -3548,7 +4379,7 @@
             }
         }
     }, true);
-    document.addEventListener("keydown", function (event) {
+    listen(document, "keydown", function (event) {
         if (event.defaultPrevented || event.isComposing || event.repeat) {
             return;
         }
@@ -3562,7 +4393,7 @@
         event.stopImmediatePropagation();
         activateShortcut(definition.action);
     });
-    document.addEventListener("change", function (event) {
+    listen(document, "change", function (event) {
         const input = event.target.closest("[data-relation-input]");
         if (input) {
             const list = document.getElementById(input.getAttribute("list"));
@@ -3590,7 +4421,7 @@
             hidden.value = match ? match.dataset.id : "";
         }
     });
-    document.addEventListener("click", function (event) {
+    listen(document, "click", function (event) {
         const choice = event.target.closest("[data-relation-choice]");
         if (choice) {
             const widget = choice.closest("[data-relation-widget]");
@@ -3627,7 +4458,7 @@
             return;
         }
     });
-    document.addEventListener("keydown", function (event) {
+    listen(document, "keydown", function (event) {
         const completionOption = event.target.closest?.(
             ".vs-relation-option, .vs-relation-completion-action");
         if (completionOption && [
@@ -3700,7 +4531,7 @@
             }
         }
     });
-    document.addEventListener("keydown", function (event) {
+    listen(document, "keydown", function (event) {
         const input = event.target.closest("[data-relation-input]");
         if (!input) {
             return;
@@ -3755,7 +4586,7 @@
             hidden.dispatchEvent(new Event("change", {bubbles: true}));
         }
     });
-    document.addEventListener("keydown", function (event) {
+    listen(document, "keydown", function (event) {
         const filename = event.target.closest?.("[data-binary-filename]");
         if (!filename) {
             return;
@@ -3771,7 +4602,7 @@
             widget?.querySelector(".vs-binary-actions a")?.click();
         }
     });
-    document.addEventListener("keydown", function (event) {
+    listen(document, "keydown", function (event) {
         if (event.key !== "Enter" || event.defaultPrevented ||
                 event.isComposing || event.shiftKey || event.ctrlKey ||
                 event.altKey || event.metaKey) {
@@ -3819,7 +4650,7 @@
             finish();
         }
     });
-    document.addEventListener("click", function (event) {
+    listen(document, "click", function (event) {
         const shortcutHelp = event.target.closest("[data-shortcut-help]");
         if (shortcutHelp) {
             event.preventDefault();
@@ -3862,6 +4693,7 @@
         }
         const cobrowse = event.target.closest("[data-help-cobrowse]");
         if (cobrowse) {
+            cobrowse.closest("[popover]")?.hidePopover();
             if (typeof window.cobrowsingPopup === "function") {
                 window.cobrowsingPopup();
             } else {
@@ -3881,7 +4713,7 @@
             });
         }
     });
-    document.addEventListener("change", function (event) {
+    listen(document, "change", function (event) {
         const input = event.target.closest("[data-chat-files]");
         if (input) {
             renderChatFiles(input);
@@ -3921,12 +4753,12 @@
         return true;
     }
 
-    document.addEventListener("mousedown", function (event) {
+    listen(document, "mousedown", function (event) {
         if (event.target.closest("[data-global-search-assistant-tip]")) {
             event.preventDefault();
         }
     });
-    document.addEventListener("click", function (event) {
+    listen(document, "click", function (event) {
         const tip = event.target.closest("[data-global-search-assistant-tip]");
         if (!tip) {
             return;
@@ -3937,7 +4769,7 @@
             event.preventDefault();
         }
     });
-    document.addEventListener("keydown", function (event) {
+    listen(document, "keydown", function (event) {
         const globalSearch = event.target.closest(
             "[data-global-search-input]");
         if (globalSearch && event.key === "ArrowDown" &&
@@ -3996,7 +4828,7 @@
             }
         }
     });
-    document.addEventListener("dragover", function (event) {
+    listen(document, "dragover", function (event) {
         const input = event.target.closest(
             "[data-chat-form] #message");
         if (input && event.dataTransfer?.types.includes("Files")) {
@@ -4004,11 +4836,11 @@
             input.classList.add("vs-dragging");
         }
     });
-    document.addEventListener("dragleave", function (event) {
+    listen(document, "dragleave", function (event) {
         event.target.closest(
             "[data-chat-form] #message")?.classList.remove("vs-dragging");
     });
-    document.addEventListener("drop", function (event) {
+    listen(document, "drop", function (event) {
         const message = event.target.closest(
             "[data-chat-form] #message");
         if (!message || !event.dataTransfer?.files.length) {
@@ -4020,7 +4852,7 @@
             message.closest("form").querySelector("[data-chat-files]"),
             event.dataTransfer.files);
     });
-    document.addEventListener("paste", function (event) {
+    listen(document, "paste", function (event) {
         const message = event.target.closest(
             "[data-chat-form] #message");
         if (!message) {
@@ -4036,7 +4868,7 @@
                 files);
         }
     });
-    document.addEventListener("click", function (event) {
+    listen(document, "click", function (event) {
         const option = event.target.closest?.("[data-panel-option]");
         if (!option) return;
         if (compactLayout.matches && document.querySelector("#workspace-tabs .vs-tab")) {
@@ -4056,7 +4888,7 @@
     }, true);
     // Keep the source attached for HTMX's workspace queue. Only a
     // confirmed background close can leave the current screen untouched.
-    document.addEventListener("htmx:beforeSend", function (event) {
+    listen(document, "htmx:beforeSend", function (event) {
         const {elt, xhr} = event.detail;
         if (!elt.matches(".vs-tab-close")) {
             return;
@@ -4079,10 +4911,10 @@
             workspace.style.removeProperty("visibility");
         }, {once: true});
     });
-    document.addEventListener("htmx:beforeRequest", function () {
+    listen(document, "htmx:beforeRequest", function () {
         rememberFocus();
     });
-    document.addEventListener("htmx:confirm", function (event) {
+    listen(document, "htmx:confirm", function (event) {
         const message = event.detail && event.detail.question;
         if (!message) {
             return;
@@ -4094,9 +4926,8 @@
             }
         });
     });
-    document.addEventListener(
-        "htmx:beforeSwap", prepareFocusedPreservation);
-    document.addEventListener("htmx:beforeSwap", function (event) {
+    listen(document, "htmx:beforeSwap", prepareFocusedPreservation);
+    listen(document, "htmx:beforeSwap", function (event) {
         const responseURL = event.detail?.xhr?.responseURL;
         if (responseURL && /\/help\/chat(?:\/refresh)?$/.test(new URL(responseURL).pathname)) {
             const chat = document.getElementById("assistant-chat");
@@ -4160,21 +4991,21 @@
 
     // A refresh or action on the current tab must not add another
     // identical history entry or discard the user's forward history.
-    document.addEventListener("htmx:beforeHistoryUpdate", event => {
+    listen(document, "htmx:beforeHistoryUpdate", event => {
         const change = event.detail.history;
         if (change.type === "push" &&
                 new URL(change.path, document.baseURI).href === location.href) {
             change.type = "replace";
         }
     });
-    document.addEventListener("change", event => {
+    listen(document, "change", event => {
         const select = event.target;
         if (!select.matches(".vs-chat-notify")) return;
         select.parentElement.dataset.notify = select.value;
         select.title = select.selectedOptions[0].textContent;
     }, true);
 
-    document.addEventListener("htmx:beforeRequest", event => {
+    listen(document, "htmx:beforeRequest", event => {
         const select = event.detail.elt;
         if (!select.matches(".vs-chat-notify")) return;
         select.disabled = true;
@@ -4192,8 +5023,18 @@
         }, {once: true});
     });
 
-    document.addEventListener("htmx:configRequest", event => {
+    listen(document, "htmx:configRequest", event => {
         const log = event.detail.elt;
+        if (log.matches(".vs-record-button")) {
+            const row = log.closest('.vs-row[data-row-selection-kind="screen"]');
+            if (row) {
+                // Commit the row selection with the action, after any confirmation.
+                window.clearTimeout(rowClickTimer);
+                rowClickTimer = null;
+                markTreeRowSelected(row, event, false);
+                event.detail.parameters.row = true;
+            }
+        }
         if (log.matches("[data-relation-remove]")) {
             const table = log.closest(".vs-x2many-panel").querySelector(
                 ".vs-x2many-table");
@@ -4207,13 +5048,17 @@
                     Array.from(rows, row => row.dataset.record));
             }
         }
-        if (log.matches(".vs-select-column input[hx-target^='#toolbar-heading-state-']")) {
+        if (log.matches(".vs-select-column input[hx-target^='#toolbar-heading-state-'], " +
+                ".vs-x2many-table .vs-select-column input[name='selected']")) {
             // Include any pending single click in this checkbox change.
             window.clearTimeout(rowClickTimer);
             rowClickTimer = null;
             const row = log.closest("tr");
             const selection = markTreeRowSelected(row, event, true, log);
             if (row.dataset.record && selection) {
+                if (!row.dataset.x2manyRecord) {
+                    event.detail.parameters.keep_unloaded = true;
+                }
                 event.detail.parameters.selection = JSON.stringify(selection.records);
                 event.detail.parameters.current = selection.current;
             }
@@ -4242,20 +5087,16 @@
             }
         }
     });
-    document.addEventListener("htmx:afterSwap", function (event) {
+    listen(document, "htmx:afterSwap", function (event) {
+        if (event.detail.cassiniRestart) return;
         const xhr = event.detail.xhr;
         if (xhr && event.detail.target?.matches(".vs-tree-loader")) {
             // HTMX fires afterSwap for each inserted row. Run the global
             // focus, layout and widget updates once for the whole batch.
             if (xhr.treeRowsInitialized) return;
             xhr.treeRowsInitialized = true;
-            const selectAll = event.detail.elt.closest("table")?.querySelector(
-                "thead .vs-select-column input[name='selected']");
-            if (selectAll?.checked) {
-                selectAll.checked = false;
-                selectAll.indeterminate = true;
-            }
         }
+        syncTreeSelection(event.detail.elt);
         if (xhr && xhr.previousArtifact !== undefined) {
             const chat = document.getElementById("assistant-chat");
             if (chat && (!xhr.previousChat || xhr.previousChat === chat.dataset.conversation) &&
@@ -4306,7 +5147,7 @@
         syncWorkspaceStickyOffsets();
         window.requestAnimationFrame(syncWorkspaceStickyOffsets);
         scheduleChatPolling();
-        initializeHelp();
+        initializeHelp(event.detail.requestConfig?.elt?.matches("[data-chat-form]"));
         initializeSeasonalLogo();
         initializeDynamicWidgets();
         scheduleNoticeDismissal();
@@ -4321,7 +5162,7 @@
             pendingColumnPopup = null;
         }
     });
-    document.addEventListener("htmx:beforeCleanupElement", function (event) {
+    listen(document, "htmx:beforeCleanupElement", function (event) {
         const root = event.detail?.elt;
         if (!root) {
             return;
@@ -4342,20 +5183,65 @@
             capture.recorder.stop();
         }
     });
-    document.addEventListener(
-        "htmx:afterRequest", scheduleInitialFormFocus);
-    document.addEventListener("htmx:responseError", function (event) {
-        const host = document.getElementById("notifications");
-        if (!host) {
+    listen(document, "htmx:afterRequest", scheduleInitialFormFocus);
+    const unavailable = new Set([408, 502, 503, 504]);
+    let connectionNotice;
+    let reconnectTimer;
+    let reconnectDelay;
+
+    function connectionLost() {
+        if (connectionNotice || lifetime.signal.aborted) return;
+        // Keep this separate from transient HTMX notices and shell swaps.
+        document.querySelector(".vs-connection-status")?.remove();
+        connectionNotice = document.createElement("div");
+        connectionNotice.className = "vs-notice vs-connection-status vs-reconnecting";
+        connectionNotice.setAttribute("role", "status");
+        document.body.append(connectionNotice);
+        connectionNotice.textContent = tr("Trying to reconnect to the server…");
+        // Probe a read-only endpoint. The failed action may have committed.
+        reconnectDelay = 1000;
+        reconnectTimer = window.setTimeout(probeVersion, reconnectDelay);
+    }
+
+    function connectionRestored() {
+        if (!connectionNotice) return;
+        window.clearTimeout(reconnectTimer);
+        const notice = connectionNotice;
+        connectionNotice = null;
+        notice.classList.remove("vs-reconnecting");
+        notice.textContent = tr("Connection restored. Check whether the action went through.");
+        window.setTimeout(() => notice.remove(), 5000);
+    }
+
+    async function actionFetch(url, options) {
+        try {
+            const response = await fetch(url, options);
+            if (unavailable.has(response.status)) connectionLost();
+            return response;
+        } catch (error) {
+            if (error.name !== "AbortError") connectionLost();
+            throw error;
+        }
+    }
+
+    function requestError(event) {
+        const {xhr, requestConfig, elt} = event.detail;
+        const headers = requestConfig?.headers;
+        if (headers?.["X-Cassini-Refresh"] === "idle" ||
+                headers?.["X-Cassini-Conversation"] ||
+                elt?.matches(".vs-record-messages, [data-seen-url]")) return;
+        if (!xhr?.status || unavailable.has(xhr.status)) {
+            connectionLost();
             return;
         }
-        const notice = document.createElement("div");
-        notice.className = "vs-notice vs-notice-error";
-        notice.textContent = event.detail.xhr.responseText ||
-            tr("The server could not complete this action.");
-        host.replaceChildren(notice);
-        scheduleNoticeDismissal();
-    });
+        // Preserve application errors, but never display a proxy's HTML page.
+        const text = xhr.responseText?.trim();
+        showClientNotice(text && !text.startsWith("<") ? text :
+            tr("The server could not complete this action."), true);
+    }
+    for (const type of ["htmx:sendError", "htmx:timeout", "htmx:responseError"]) {
+        listen(document, type, requestError);
+    }
 
     const deferredScreenActions = new Set();
     const pendingFieldRequests = new WeakMap();
@@ -4364,7 +5250,7 @@
         return editor?.value ?? "";
     }
 
-    document.addEventListener("focusin", function (event) {
+    listen(document, "focusin", function (event) {
         const editor = event.target.closest?.(
             "input[hx-post], textarea[hx-post]");
         if (editor && editor.dataset.serverValue === undefined) {
@@ -4372,7 +5258,7 @@
         }
     });
 
-    document.addEventListener("htmx:beforeRequest", function (event) {
+    listen(document, "htmx:beforeRequest", function (event) {
         const editor = event.detail?.elt;
         if (!editor?.matches?.("input[hx-post], textarea[hx-post]")) {
             return;
@@ -4392,7 +5278,7 @@
     });
 
     // A 204 has no swap and consequently no afterSettle event.
-    document.addEventListener("htmx:afterRequest", function (event) {
+    listen(document, "htmx:afterRequest", function (event) {
         const request = event.detail?.xhr || event.detail?.elt;
         const fieldRequest = request && pendingFieldRequests.get(request);
         if (!fieldRequest) {
@@ -4400,8 +5286,10 @@
         }
         pendingFieldRequests.delete(request);
         if (event.detail.successful && fieldRequest.editor.isConnected &&
+                event.detail.xhr.getResponseHeader("HX-Reswap") !== "none" &&
                 editorValue(fieldRequest.editor) === fieldRequest.value) {
             fieldRequest.editor.dataset.serverValue = fieldRequest.value;
+            delete fieldRequest.editor.dataset.draftPending;
         }
         const owner = document.getElementById(fieldRequest.ownerId);
         if (!owner) {
@@ -4491,9 +5379,9 @@
         window.setTimeout(resume, 25);
     }
 
-    document.addEventListener("click", deferActionUntilFieldsAreStored, true);
+    listen(document, "click", deferActionUntilFieldsAreStored, true);
 
-    document.addEventListener("mousedown", function (event) {
+    listen(document, "mousedown", function (event) {
         const option = event.target.closest(
             ".vs-field[data-widget='multiselection'] " +
             "select[multiple] option");
@@ -4510,7 +5398,7 @@
             select.scrollTop = scrollTop;
         });
     });
-    document.addEventListener("click", function (event) {
+    listen(document, "click", function (event) {
         if (!event.target.closest?.("[hx-post], [hx-get]")) {
             return;
         }
@@ -4519,33 +5407,222 @@
         }
     });
 
-    const clientVersion = document.querySelector('meta[name="cassini-version"]')?.content;
+    let clientVersion = document.querySelector('meta[name="cassini-version"]')?.content;
+    let pageLoaded = Number(document.querySelector('meta[name="cassini-loaded"]')?.content);
     let upgradePending = false;
     let checkingVersion = false;
+    let lastInput = -Infinity;
     const editing = "input, textarea, select, [contenteditable=true]";
-    function checkVersion(responseVersion) {
-        if (responseVersion && clientVersion && responseVersion !== clientVersion) {
+    const scrollAreas = ".vs-main, #workspace-tabs, #main-menu, .vs-wide-tree, .vs-x2many-content";
+
+    // A user action while the new shell is in flight invalidates its snapshot.
+    let interaction = 0;
+    for (const type of ["input", "change", "pointerdown", "keydown", "htmx:beforeRequest"]) {
+        listen(document, type, () => interaction++, true);
+    }
+
+    function stopClient() {
+        lifetime.abort();
+        busWatch?.controller.abort();
+        window.clearTimeout(chatWatch?.timer);
+        chatWatch = null;
+        window.clearInterval(versionTimer);
+        window.clearTimeout(reconnectTimer);
+        connectionNotice?.remove();
+        window.clearInterval(seasonalLogoTimer);
+        window.clearTimeout(sidebarWidthTimer);
+        window.cancelAnimationFrame(workspaceStickyFrame);
+        for (const observer of [workspaceResizeObserver, sidebarResizeObserver,
+                initialFormFocusObserver, tabStripResize, treeSizes, chartSizes, seenMessages]) {
+            observer?.disconnect();
+        }
+    }
+
+    async function stageAssets(version, staged) {
+        // Load only Cassini's own assets. Keep the existing styles active
+        // until every replacement has loaded successfully.
+        const assets = document.head.querySelectorAll(
+            'link[rel="stylesheet"][href^="/cassini-static/"], script[src^="/cassini-static/app.js?"]');
+        await Promise.all(Array.from(assets, old => new Promise((resolve, reject) => {
+            const node = document.createElement(old.localName);
+            if (node.tagName === "SCRIPT") {
+                node.dataset.cassiniStaged = "true";
+                node.src = "/cassini-static/app.js?v=" + encodeURIComponent(version);
+            } else {
+                node.rel = "stylesheet";
+                node.media = "not all";
+                const url = new URL(old.href);
+                url.searchParams.set("v", version);
+                node.href = url.href;
+            }
+            node.onload = () => node.tagName === "SCRIPT" && !node.startCassini
+                ? reject(new Error("Cannot initialize Cassini")) : resolve();
+            node.onerror = reject;
+            staged.push({old, node});
+            old.after(node);
+        })));
+    }
+
+    async function refreshShell() {
+        const app = document.getElementById("cassini");
+        if (!app || lifetime.signal.aborted) return;
+        const snapshot = interaction;
+        const staged = [];
+        try {
+            const response = await fetch(app.dataset.shellUrl, {cache: "no-store"});
+            if (!response.ok || response.redirected) return;
+            const page = new DOMParser().parseFromString(await response.text(), "text/html");
+            const shell = page.getElementById("cassini");
+            const version = page.querySelector('meta[name="cassini-version"]')?.content;
+            const loaded = Number(page.querySelector('meta[name="cassini-loaded"]')?.content);
+            if (!shell || !version || !loaded || loaded < pageLoaded) return;
+            if (version !== clientVersion) await stageAssets(version, staged);
+            if (!app.isConnected || snapshot !== interaction || document.hidden ||
+                    busyScreen() || app.querySelector("[data-draft-pending]")) return;
+
+            const positions = Array.from(app.querySelectorAll(scrollAreas),
+                area => [area.scrollLeft, area.scrollTop]);
+            const panel = app.querySelector("#workspace")?.dataset.compactPanel;
+            if (panel) shell.querySelector("#workspace").dataset.compactPanel = panel;
+            // Do not retain obsolete field markup through hx-preserve.
+            for (const node of shell.querySelectorAll("[hx-preserve], [autofocus]")) {
+                node.removeAttribute("hx-preserve");
+                node.removeAttribute("autofocus");
+            }
+            shell.querySelector("#active-panel .vs-screen")?.setAttribute("data-initial-focus", "false");
+            const field = document.activeElement;
+            const focus = field?.id && {
+                id: field.id, start: field.selectionStart, end: field.selectionEnd,
+                direction: field.selectionDirection,
+            };
+            const nextClient = staged.find(({node}) => node.startCassini)?.node;
+            for (const {old, node} of staged) {
+                node.removeAttribute("media");
+                delete node.dataset.cassiniStaged;
+                old.remove();
+            }
+            staged.length = 0;
+            for (const meta of page.head.querySelectorAll('meta[name^="cassini-"]')) {
+                document.head.querySelector('meta[name="' + meta.name + '"]')?.replaceWith(meta);
+            }
+            clientVersion = version;
+            pageLoaded = loaded;
+            window.htmx.swap(app, shell.outerHTML, {
+                swapStyle: "outerHTML", settleDelay: 0, ignoreTitle: true,
+            }, {eventInfo: {cassiniRestart: true}});
+            if (nextClient) {
+                stopClient();
+                nextClient.startCassini({expandedSearchTab});
+            } else {
+                initializeShell();
+            }
+            // The refreshed value may have changed on the server. Restore
+            // only the cursor, never the old field contents.
+            if (focus) focusRenderedField(focus);
+            document.querySelectorAll(scrollAreas).forEach((area, i) => {
+                if (positions[i]) area.scrollTo(...positions[i]);
+            });
+            upgradePending = false;
+        } catch (error) {
+            console.warn("Cassini refresh failed", error);
+        } finally {
+            for (const {node} of staged) node.remove();
+            if (upgradePending && !lifetime.signal.aborted) {
+                window.setTimeout(refreshWhenReady, snapshot === interaction ? 5000 : 500);
+            }
+        }
+    }
+
+    listen(document, "input", event => {
+        lastInput = performance.now();
+        const field = event.target;
+        if (field.matches?.('[hx-post][hx-trigger*="cassini-flush"]') &&
+                field.closest(".vs-screen")) {
+            field.dataset.draftPending = "true";
+        }
+    }, true);
+
+    function busyScreen() {
+        return deferredScreenActions.size || document.querySelector(
+            ".htmx-request, [data-pending-field-requests], .vs-recording, details[open]") ||
+            // The filter dialog can have a layout box inside closed details.
+            Array.from(document.querySelectorAll("[role=dialog], [role=alertdialog]"))
+                .some(dialog => !dialog.closest("details:not([open])") && isVisible(dialog));
+    }
+
+    function refreshWhenReady() {
+        if (document.hidden || !navigator.onLine || busyScreen() ||
+                performance.now() - lastInput < 800 ||
+                document.querySelector("#message")?.value ||
+                document.querySelector(".vs-record-chat textarea")?.value ||
+                Array.from(document.querySelectorAll("input[type=file]")).some(input => input.files.length)) {
+            window.setTimeout(refreshWhenReady, 500);
+            return;
+        }
+        // Only retry a field update, never a business action. Its usual
+        // change event may already have fired while the server was down.
+        const draft = document.querySelector("[data-draft-pending]");
+        if (draft) {
+            if (draft.dataset.draftPending === "true" && draft.validity?.valid) {
+                draft.dataset.draftPending = "retry";
+                draft.dispatchEvent(new Event("cassini-flush", {bubbles: true}));
+            }
+            window.setTimeout(refreshWhenReady, 1000);
+            return;
+        }
+        const field = document.activeElement;
+        if (field?.matches(editing) && !field.readOnly &&
+                (field.isContentEditable || !field.validity?.valid ||
+                    field.value !== (field.dataset.serverValue ?? field.defaultValue ?? field.value))) {
+            window.setTimeout(refreshWhenReady, 500);
+            return;
+        }
+        refreshShell();
+    }
+
+    function checkVersion(version, started) {
+        if (upgradePending || !clientVersion || !document.getElementById("cassini")) return;
+        // A worker started before this page was rendered is not a restart.
+        const changed = started && pageLoaded ? Number(started) > pageLoaded :
+            version && version !== clientVersion;
+        if (changed) {
             upgradePending = true;
-            window.setTimeout(refreshVisibleScreen, 250);
+            window.setTimeout(refreshWhenReady, 250);
+        }
+    }
+
+    async function probeVersion() {
+        if (checkingVersion || document.hidden || lifetime.signal.aborted) return;
+        if (!connectionNotice && (!clientVersion || upgradePending ||
+                !document.getElementById("cassini"))) return;
+        window.clearTimeout(reconnectTimer);
+        checkingVersion = true;
+        try {
+            const response = await fetch(cassiniDatabasePrefix() + "/cassini/version",
+                {cache: "no-store", signal: AbortSignal.timeout(6000)});
+            const version = response.headers.get("X-Cassini-Version");
+            if (response.ok && version && !lifetime.signal.aborted) {
+                connectionRestored();
+                checkVersion(version, response.headers.get("X-Cassini-Started"));
+            }
+        } catch {
+            // A dropped connection alone is not evidence of a restart.
+        } finally {
+            checkingVersion = false;
+            if (connectionNotice && !lifetime.signal.aborted) {
+                window.clearTimeout(reconnectTimer);
+                reconnectDelay = Math.min(15000, reconnectDelay * 2);
+                reconnectTimer = window.setTimeout(probeVersion, reconnectDelay);
+            }
         }
     }
 
     function refreshVisibleScreen() {
+        if (connectionNotice) return probeVersion();
         if (!clientVersion || !document.getElementById("cassini") ||
-                checkingVersion || document.hidden || document.querySelector(
-                ".htmx-request, [data-pending-field-requests], [role=dialog], " +
-                "[role=alertdialog], .vs-recording, details[open]")) {
-            return;
-        }
+                checkingVersion || document.hidden || upgradePending) return;
+        if (busyScreen() || document.querySelector("[data-draft-pending]")) return probeVersion();
         const focused = document.activeElement?.matches(editing);
-        if (upgradePending) {
-            if (!focused && !document.querySelector("#message")?.value &&
-                    !document.querySelector(".vs-record-chat textarea")?.value &&
-                    !Array.from(document.querySelectorAll("input[type=file]")).some(input => input.files.length)) {
-                window.location.reload();
-            }
-            return;
-        }
         const screen = document.querySelector("#active-panel > [data-refresh-url]");
         if (!focused && screen && !screen.querySelector(".vs-record-chat")) {
             screen.dataset.initialFocus = "false";
@@ -4557,32 +5634,34 @@
                 },
             }).catch(() => {}); // Retry on the next visible interval.
         } else {
-            checkingVersion = true;
-            fetch(cassiniDatabasePrefix() + "/cassini/version", {cache: "no-store"})
-                .then(response => checkVersion(response.headers.get("X-Cassini-Version")))
-                .catch(() => {})
-                .finally(() => checkingVersion = false);
+            probeVersion();
         }
     }
 
-    document.addEventListener("htmx:afterRequest", event => {
+    listen(document, "htmx:afterRequest", event => {
         const mode = event.detail.requestConfig?.headers["X-Cassini-Branch"];
         if (mode && mode !== "load" && (event.detail.failed ||
                 event.detail.xhr?.getResponseHeader("HX-Reswap") === "none")) {
             const row = event.detail.elt.closest(".vs-menu-row");
             if (row) setMenuExpanded(row, mode === "close");
         }
-        checkVersion(event.detail.xhr?.getResponseHeader("X-Cassini-Version"));
+        const xhr = event.detail.xhr;
+        if (xhr?.status >= 200 && xhr.status < 300) {
+            if (xhr.getResponseHeader("X-Cassini-Version")) connectionRestored();
+            checkVersion(xhr.getResponseHeader("X-Cassini-Version"),
+                xhr.getResponseHeader("X-Cassini-Started"));
+        }
     });
-    document.addEventListener("visibilitychange", refreshVisibleScreen);
-    window.setInterval(refreshVisibleScreen, 30000);
+    listen(document, "visibilitychange", refreshVisibleScreen);
+    listen(window, "online", probeVersion);
+    const versionTimer = window.setInterval(refreshVisibleScreen, 30000);
 
-    window.addEventListener("DOMContentLoaded", function () {
-        document.addEventListener("voyager-download", function (event) {
+    function initializeClient() {
+        listen(document, "voyager-download", function (event) {
             startDownloads(event.detail && (
                 event.detail.value || event.detail));
         });
-        document.addEventListener("cassini-open-url", function (event) {
+        listen(document, "cassini-open-url", function (event) {
             openURLs(event.detail && (
                 event.detail.value || event.detail));
         });
@@ -4592,8 +5671,17 @@
         window.htmx.config.refreshOnHistoryMiss = true;
         // Tab buttons must be usable as soon as the new strip appears.
         window.htmx.config.defaultSettleDelay = 0;
-        initializeCompactLayout(
-            performance.getEntriesByType("navigation")[0]?.type === "reload");
+        if (!resuming) {
+            initializeCompactLayout(
+                performance.getEntriesByType("navigation")[0]?.type === "reload");
+        }
+        initializeShell();
+        if (!resuming) restoreReloadFocus();
+        scheduleInitialFormFocus();
+    }
+
+    function initializeShell() {
+        syncTreeSelection(document);
         syncShellState();
         syncWorkspaceStickyOffsets();
         window.requestAnimationFrame(syncWorkspaceStickyOffsets);
@@ -4602,11 +5690,11 @@
         initializeSeasonalLogo();
         initializeSearchCompletions();
         initializeDynamicWidgets();
-        restoreReloadFocus();
-        scheduleInitialFormFocus();
-    });
-    window.addEventListener("load", syncWorkspaceStickyOffsets);
-    window.addEventListener("resize", syncWorkspaceStickyOffsets);
-    document.addEventListener(
-        "scroll", scheduleWorkspaceStickyOffsets, true);
+    }
+
+    if (resuming) initializeClient();
+    else listen(window, "DOMContentLoaded", initializeClient);
+    listen(window, "load", syncWorkspaceStickyOffsets);
+    listen(window, "resize", syncWorkspaceStickyOffsets);
+    listen(document, "scroll", scheduleWorkspaceStickyOffsets, true);
 }());
