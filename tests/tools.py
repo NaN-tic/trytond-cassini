@@ -2,10 +2,13 @@ import os
 from unittest.mock import patch
 
 from proteus import config as pconfig
-from trytond import backend
+from trytond import __series__, backend
 from trytond.pool import Pool
 from trytond.tests import test_tryton
 from trytond.transaction import Transaction
+from trytond.wsgi import SharedDataMiddlewareIndex
+
+from trytond.modules.cassini.routes import PRIVATE_SAO_PATH, SAO_ICON_PATH
 
 from trytond.modules.voyager.tests import tools as voyager
 from trytond.modules.voyager.tests.tools import activate_modules
@@ -18,7 +21,7 @@ def _activate_modules(modules, database_name):
     # Voyager needs a named database shared with the HTTP server threads.
     # Cache only the activation, before Voyager sets the random password
     # and before individual scenarios create their records.
-    key = 'cassini-web-' + '-'.join(sorted(modules))
+    key = f'cassini-web-{__series__}-' + '-'.join(sorted(modules))
     with patch.object(test_tryton, 'DB_NAME', database_name):
         if test_tryton.restore_db_cache(key):
             with patch.dict(os.environ):
@@ -30,6 +33,15 @@ def _activate_modules(modules, database_name):
 
 
 class WebTestCase(voyager.WebTestCase):
+    # Standalone module builds have Sao but no roots/private checkout.
+    # Keep real image requests and layout checks in those builds.
+    if not os.path.isdir(PRIVATE_SAO_PATH):
+        app = SharedDataMiddlewareIndex(voyager.WebTestCase.app, {
+                '/cassini-private-images': os.path.join(
+                    SAO_ICON_PATH, 'tryton-star.svg'),
+                '/cassini-help-icons': os.path.join(
+                    SAO_ICON_PATH, 'tryton-info.svg'),
+                })
 
     @classmethod
     def setUpClass(cls):

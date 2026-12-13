@@ -1,9 +1,11 @@
+import os
 from unittest.mock import patch
 
 from playwright.sync_api import Page, expect
 from trytond.pool import Pool
 from trytond.transaction import Transaction
 
+from trytond.modules.cassini.routes import PRIVATE_SAO_PATH
 from trytond.modules.cassini.tests.tools import WebTestCase
 from trytond.modules.voyager.tests.tools import browser
 
@@ -21,18 +23,24 @@ class TestReport(WebTestCase):
 
     @browser()
     def test(self, page: Page):
-        page.add_init_script('''
+        qz_stub = '''
             (() => {
                 let active = false;
                 window.qz = {
                     security: {
-                        setCertificatePromise() {},
+                        setCertificatePromise(load) {
+                            this.certificate = new Promise(load);
+                        },
                         setSignatureAlgorithm() {},
                         setSignaturePromise() {},
                     },
                     websocket: {
                         isActive() { return active; },
-                        connect() { active = true; return Promise.resolve(); },
+                        async connect() {
+                            const certificate = await window.qz.security.certificate;
+                            active = /certificate/i.test(certificate);
+                            if (!active) throw new Error('Invalid certificate');
+                        },
                         disconnect() { active = false; return Promise.resolve(); },
                     },
                     printers: {
@@ -47,16 +55,20 @@ class TestReport(WebTestCase):
                     },
                 };
             })();
-        ''')
+        '''
+        # Exercise the lazy script loader and certificate request even
+        # without the separately distributed QZ files.
+        page.route('**/cassini-qz/qz-tray.js', lambda route: route.fulfill(
+                content_type='application/javascript', body=qz_stub))
+        if os.path.isdir(PRIVATE_SAO_PATH):
+            script = page.request.get(
+                f'{self.base_url}/cassini-qz/qz-tray.js')
+            self.assertTrue(script.ok)
+            self.assertIn('qz', script.text().lower())
+        else:
+            page.route('**/cassini-qz/certificate.txt',
+                lambda route: route.fulfill(body='Test certificate'))
         self.login(page)
-        qz_script = page.request.get(
-            f'{self.base_url}/cassini-qz/qz-tray.js')
-        self.assertTrue(qz_script.ok)
-        self.assertIn('qz', qz_script.text().lower())
-        qz_certificate = page.request.get(
-            f'{self.base_url}/cassini-qz/certificate.txt')
-        self.assertTrue(qz_certificate.ok)
-        self.assertIn('certificate', qz_certificate.text().lower())
         page.locator('[data-panel-option="menu"]').click()
         page.get_by_role(
             'button', name='Expand Administration').click()
