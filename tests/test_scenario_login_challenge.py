@@ -1,4 +1,5 @@
 import json
+from time import time_ns
 from unittest.mock import patch
 
 from playwright.sync_api import Page, expect
@@ -61,9 +62,15 @@ class TestLoginChallenge(WebTestCase):
         expect(page.locator('html')).to_have_attribute('data-theme', 'dark')
         expect(page.locator('.htmx-request')).to_have_count(0)
         page.evaluate('document.activeElement.blur()')
-        with patch('trytond.modules.cassini.routes.CLIENT_VERSION', 'updated'):
-            with page.expect_event('domcontentloaded'):
+        loaded = page.locator('meta[name="cassini-loaded"]')
+        before = loaded.get_attribute('content')
+        page.evaluate('window.originalDocument = document')
+        with patch('trytond.modules.cassini.state.SERVER_STARTED',
+                time_ns() // 1_000_000):
+            with page.expect_response('**/cassini/app'):
                 page.evaluate(
                     "document.dispatchEvent(new Event('visibilitychange'))")
+            expect(loaded).not_to_have_attribute('content', before)
+        self.assertTrue(page.evaluate('window.originalDocument === document'))
         expect(page.locator('#cassini')).to_be_visible()
         expect(page.locator('html')).to_have_attribute('data-theme', 'dark')
