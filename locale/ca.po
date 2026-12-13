@@ -3574,3 +3574,7 @@ msgstr "Intentant reconnectar amb el servidor…"
 msgctxt "xgettext:x:"
 msgid "Connection restored. Check whether the action went through."
 msgstr "S’ha restablert la connexió. Comprova si s’ha completat l’acció."
+
+msgctxt "xgettext:x:"
+msgid "Show/Hide legend"
+msgstr "Mostra/amaga la llegenda"

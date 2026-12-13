@@ -62,6 +62,7 @@ def javascript_translations():
         'Search': _('Search'),
         'Show this help': _('Show this help'),
         'Show/Hide access keys': _('Show/Hide access keys'),
+        'Show/Hide legend': _('Show/Hide legend'),
         'Speech recognition is not available.': _(
             'Speech recognition is not available.'),
         'Start a support session by sharing the current browser tab.': _(

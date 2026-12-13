@@ -2013,14 +2013,15 @@
     }
 
     function loadPlotly() {
-        if (window.Plotly?.newPlot) {
+        const version = "4.3.1";
+        if (window.Plotly?.newPlot && window.Plotly.version === version) {
             return Promise.resolve(window.Plotly);
         }
         if (!plotlyPromise) {
             plotlyPromise = loadExternalScript(
-                "https://cdn.plot.ly/plotly-3.6.0.min.js")
+                `https://cdn.plot.ly/plotly-${version}.min.js`)
                 .then(function () {
-                    if (!window.Plotly?.newPlot) {
+                    if (!window.Plotly?.newPlot || window.Plotly.version !== version) {
                         throw new Error(tr("Plotly could not be initialized."));
                     }
                     return window.Plotly;
@@ -2088,9 +2089,29 @@
                 t: 40, l: 40, r: 40, b: 40,
             }, chart.layout?.margin || {}),
         });
-        const config = Object.assign({}, chart.config || {}, {
+        const config = Object.assign({showSendToCloud: false}, chart.config || {}, {
+            displaylogo: false,
+            watermark: false,
             responsive: true,
         });
+        if (node.closest(".vs-chat-content")) {
+            const legend = {
+                name: "toggleLegend",
+                title: tr("Show/Hide legend"),
+                icon: {
+                    width: 24, height: 24,
+                    path: "M2 3h4v4H2zM9 4h13v2H9zM2 10h4v4H2zM9 11h13v2H9z" +
+                        "M2 17h4v4H2zM9 18h13v2H9z",
+                },
+                click: graph => Plotly.relayout(graph, {showlegend: !graph.layout.showlegend}),
+            };
+            config.displayModeBar = true;
+            if (Array.isArray(config.modeBarButtons)) {
+                config.modeBarButtons = [...config.modeBarButtons, [legend]];
+            } else {
+                config.modeBarButtonsToAdd = [...(config.modeBarButtonsToAdd || []), legend];
+            }
+        }
         await Plotly.newPlot(node, chart.data, layout, config);
         if (!node.isConnected) {
             Plotly.purge(node);
@@ -2469,7 +2490,8 @@
             const payload = JSON.parse(text);
             if (code.classList.contains("language-chart")) {
                 if (!Array.isArray(payload?.data) || !payload.data[0]) return;
-                if (payload.layout) delete payload.layout.width;
+                payload.layout = {showlegend: false, ...payload.layout};
+                delete payload.layout.width;
                 widget.className = "vs-chart";
                 widget.dataset.cassiniChart = "true";
                 widget.dataset.chartInitialized = "true";
