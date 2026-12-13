@@ -19,7 +19,6 @@ class TestOnChange(WebTestCase):
             ActionWindowView = pool.get('ir.action.act_window.view')
             Menu = pool.get('ir.ui.menu')
             ModelData = pool.get('ir.model.data')
-            Site = pool.get('www.site')
 
             action, = ActionWindow.create([{
                         'name': 'Cassini Sequences',
@@ -39,22 +38,11 @@ class TestOnChange(WebTestCase):
                         'name': 'Cassini Sequences',
                         'action': str(action),
                         }])
-            if not Site.search([('type', '=', 'cassini')]):
-                Site.create([{
-                            'name': 'Cassini',
-                            'type': 'cassini',
-                            'url': 'http://localhost/',
-                            }])
             transaction.commit()
 
     @browser()
     def test(self, page: Page):
-        page.goto(
-            f'{self.base_url}/{self.database}/cassini/',
-            wait_until='domcontentloaded')
-        page.locator('#username').fill(self.user)
-        page.locator('#password').fill(self.password)
-        page.get_by_role('button', name='Sign in').click()
+        self.login(page)
         page.locator('[data-panel-option="menu"]').click()
         page.get_by_role(
             'button', name='Cassini Sequences', exact=True).click()

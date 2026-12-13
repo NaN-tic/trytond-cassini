@@ -1,7 +1,7 @@
 from playwright.sync_api import Page, expect
 from trytond.modules.company.tests import create_company
 from trytond.pool import Pool
-from trytond.pyson import Eval, PYSONEncoder
+from trytond.pyson import Date, Eval, If, PYSONEncoder
 from trytond.transaction import Transaction
 
 from trytond.modules.cassini.tests.tools import WebTestCase
@@ -21,7 +21,6 @@ class TestContextForm(WebTestCase):
             Location = pool.get('stock.location')
             Menu = pool.get('ir.ui.menu')
             ModelData = pool.get('ir.model.data')
-            Site = pool.get('www.site')
             User = pool.get('res.user')
 
             company = create_company('Cassini Stock Company')
@@ -53,27 +52,32 @@ class TestContextForm(WebTestCase):
                         'context_domain': PYSONEncoder().encode([
                                 ('id', '=', Eval('location', -1))]),
                         }])
+            # The stock form computes the hidden stock_date_end from the
+            # date entered by the user. An empty date means no upper bound.
+            forecast, = ActionWindow.create([{
+                        'name': 'Forecast Context',
+                        'res_model': 'company.company',
+                        'context_model': 'stock.products_by_locations.context',
+                        'context_domain': PYSONEncoder().encode([
+                                ('id', '=', If(
+                                        Eval('stock_date_end', Date())
+                                        == Date(9999, 12, 31),
+                                        company.id, -1))]),
+                        }])
+            margins = ActionWindow(ModelData.get_id(
+                    'stock', 'act_reporting_margin_main'))
             for name, action in [
                     ('Context Inventory', inventory),
                     ('Context Turnover', turnover),
-                    ('Context Locations', by_location)]:
+                    ('Context Locations', by_location),
+                    ('Forecast Context', forecast),
+                    ('Margin Context', margins)]:
                 Menu.create([{'name': name, 'action': str(action)}])
-            if not Site.search([('type', '=', 'cassini')]):
-                Site.create([{
-                            'name': 'Cassini',
-                            'type': 'cassini',
-                            'url': 'http://localhost/',
-                            }])
             transaction.commit()
 
     @browser()
     def test(self, page: Page):
-        page.goto(
-            f'{self.base_url}/{self.database}/cassini/',
-            wait_until='domcontentloaded')
-        page.locator('#username').fill(self.user)
-        page.locator('#password').fill(self.password)
-        page.get_by_role('button', name='Sign in').click()
+        self.login(page)
         search = page.get_by_label('Global search')
         search.fill('Context Inventory')
         page.locator('[data-global-search-result]',
@@ -139,3 +143,36 @@ class TestContextForm(WebTestCase):
         expect(entry).to_have_value('Cassini Storage')
         expect(rows.first).to_contain_text('Cassini Storage')
         expect(page.locator('.vs-window-dirty')).to_have_count(0)
+
+        search.fill('Forecast Context')
+        page.locator('[data-global-search-result]',
+            has_text='Forecast Context').click()
+        date = params.locator('[data-field="forecast_date"] input[type="text"]')
+        expect(date).to_be_visible()
+        expect(rows).to_have_count(0)
+        date.fill('')
+        date.press('Tab')
+        expect(rows).to_have_count(1)
+        page.reload()
+        expect(date).to_have_value('')
+        expect(rows).to_have_count(1)
+
+        search.fill('Margin Context')
+        page.locator('[data-global-search-result]',
+            has_text='Margin Context').click()
+        period = params.locator('[data-field="period"] select')
+        expect(period).to_have_value('month')
+        with page.expect_response(
+                lambda r: '/record/context/field/period' in r.url):
+            period.select_option('year')
+        lost = params.locator('[data-field="include_lost"] input')
+        with page.expect_response(
+                lambda r: '/record/context/field/include_lost' in r.url):
+            lost.check()
+        page.reload()
+        expect(lost).to_be_checked()
+        expect(period).to_have_value('year')
+        page.set_viewport_size({'width': 390, 'height': 844})
+        expect(params).to_be_visible()
+        self.assertTrue(params.evaluate(
+            'form => form.scrollWidth <= form.clientWidth'))

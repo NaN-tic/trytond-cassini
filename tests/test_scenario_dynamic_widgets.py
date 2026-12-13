@@ -25,7 +25,6 @@ class TestDynamicWidgets(WebTestCase):
             Dashboard = pool.get('babi.dashboard')
             DashboardItem = pool.get('babi.dashboard.item')
             Menu = pool.get('ir.ui.menu')
-            Site = pool.get('www.site')
             View = pool.get('ir.ui.view')
             Widget = pool.get('cassini.test.widget')
 
@@ -107,12 +106,6 @@ class TestDynamicWidgets(WebTestCase):
                         'name': 'Cassini Dynamic Widgets',
                         'action': str(window),
                         }])
-            if not Site.search([('type', '=', 'cassini')]):
-                Site.create([{
-                            'name': 'Cassini',
-                            'type': 'cassini',
-                            'url': 'http://localhost/',
-                            }])
             cls.widget_id = widget.id
             cls.BabiWidget = BabiWidget
             cls.Dashboard = Dashboard
@@ -160,12 +153,7 @@ class TestDynamicWidgets(WebTestCase):
                 purge() {},
             };
         ''')
-        page.goto(
-            f'{self.base_url}/{self.database}/cassini/',
-            wait_until='domcontentloaded')
-        page.locator('#username').fill(self.user)
-        page.locator('#password').fill(self.password)
-        page.get_by_role('button', name='Sign in').click()
+        self.login(page)
         page.locator('[data-panel-option="menu"]').click()
         page.get_by_role(
             'button', name='Cassini Dynamic Widgets', exact=True).click()

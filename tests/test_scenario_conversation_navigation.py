@@ -20,14 +20,7 @@ class TestConversationNavigation(WebTestCase):
         super().setUpClass()
         with Transaction().start(cls.database, 1) as transaction:
             pool = Pool()
-            Site = pool.get('www.site')
             Conversation = pool.get('nantic.chat.conversation')
-            if not Site.search([('type', '=', 'cassini')]):
-                Site.create([{
-                            'name': 'Cassini',
-                            'type': 'cassini',
-                            'url': 'http://localhost/',
-                            }])
             for title in ('First conversation', 'Second conversation'):
                 conversation = Conversation(identifier=title.split()[0], title=title)
                 conversation.save()

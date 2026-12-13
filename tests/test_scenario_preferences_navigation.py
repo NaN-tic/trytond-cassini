@@ -24,7 +24,6 @@ class TestPreferencesNavigation(WebTestCase):
             ActionWindow = pool.get('ir.action.act_window')
             Group = pool.get('res.group')
             Menu = pool.get('ir.ui.menu')
-            Site = pool.get('www.site')
             Lang = pool.get('ir.lang')
             Translation = pool.get('ir.translation')
             User = pool.get('res.user')
@@ -57,12 +56,6 @@ class TestPreferencesNavigation(WebTestCase):
                         }])
             cls.user = user.login
             cls.user_name = user.name
-            if not Site.search([('type', '=', 'cassini')]):
-                Site.create([{
-                            'name': 'Cassini',
-                            'type': 'cassini',
-                            'url': 'http://localhost/',
-                            }])
             transaction.commit()
 
     @browser()
@@ -74,12 +67,7 @@ class TestPreferencesNavigation(WebTestCase):
                     None,
                     SimpleNamespace(args={'_cassini_reload': '1'})))
 
-        page.goto(
-            f'{self.base_url}/{self.database}/cassini/',
-            wait_until='domcontentloaded')
-        page.locator('#username').fill(self.user)
-        page.locator('#password').fill(self.password)
-        page.get_by_role('button', name='Sign in').click()
+        self.login(page)
         page.locator('[data-panel-option="menu"]').click()
         page.get_by_role(
             'button', name='Preference Navigation Groups',

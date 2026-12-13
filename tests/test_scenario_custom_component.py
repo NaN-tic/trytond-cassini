@@ -2,7 +2,6 @@ import json
 
 from dominate.tags import div, span
 from playwright.sync_api import Page, expect
-from trytond.pool import Pool
 from trytond.transaction import Transaction
 
 from trytond.modules.cassini.tests.tools import WebTestCase
@@ -29,13 +28,6 @@ class TestCustomComponent(WebTestCase):
         register_state_component('playwright-counter', cls.counter)
         super().setUpClass()
         with Transaction().start(cls.database, 1) as transaction:
-            Site = Pool().get('www.site')
-            if not Site.search([('type', '=', 'cassini')]):
-                Site.create([{
-                            'name': 'Cassini',
-                            'type': 'cassini',
-                            'url': 'http://localhost/',
-                            }])
             transaction.commit()
 
     @browser()

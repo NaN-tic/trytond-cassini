@@ -41,13 +41,6 @@ class TestWizard(WebTestCase):
                         },
                     ])
             sites = Site.search([('type', '=', 'cassini')])
-            if not sites:
-                Site.create([{
-                            'name': 'Cassini',
-                            'type': 'cassini',
-                            'url': 'http://localhost/',
-                            }])
-                sites = Site.search([('type', '=', 'cassini')])
             if len(sites) == 1:
                 Site.create([{
                             'name': 'Cassini Secondary',
@@ -58,12 +51,7 @@ class TestWizard(WebTestCase):
 
     @browser()
     def test(self, page: Page):
-        page.goto(
-            f'{self.base_url}/{self.database}/cassini/',
-            wait_until='domcontentloaded')
-        page.locator('#username').fill(self.user)
-        page.locator('#password').fill(self.password)
-        page.get_by_role('button', name='Sign in').click()
+        self.login(page)
         page.locator('[data-panel-option="menu"]').click()
         page.get_by_role(
             'button', name='Cassini URI Wizard', exact=True).click()

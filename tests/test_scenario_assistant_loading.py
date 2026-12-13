@@ -30,13 +30,6 @@ class TestAssistantLoading(WebTestCase):
             Update = pool.get('nantic_connection.notification')
             UpdateWizard = pool.get(
                 'nantic_connection.notification.wizard')
-            Site = pool.get('www.site')
-            if not Site.search([('type', '=', 'cassini')]):
-                Site.create([{
-                            'name': 'Cassini',
-                            'type': 'cassini',
-                            'url': 'http://localhost/',
-                            }])
             Documentation = pool.get('nantic_connection.documentation')
             Paragraph = pool.get('nantic_connection.documentation.paragraph')
             manual, = Documentation.create([{
@@ -171,12 +164,7 @@ class TestAssistantLoading(WebTestCase):
         # A previous client may already have loaded Plotly before a hot update.
         page.add_init_script(
             'window.Plotly = {version: "3.6.0", newPlot() {}};')
-        page.goto(
-            f'{self.base_url}/{self.database}/cassini/',
-            wait_until='domcontentloaded')
-        page.locator('#username').fill(self.user)
-        page.locator('#password').fill(self.password)
-        page.get_by_role('button', name='Sign in').click()
+        self.login(page)
 
         version_dialog = page.locator('.vs-version-changes-dialog')
         expect(version_dialog).to_be_visible()

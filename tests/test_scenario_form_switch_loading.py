@@ -25,7 +25,6 @@ class TestFormSwitchLoading(WebTestCase):
             Export = pool.get('ir.export')
             Group = pool.get('res.group')
             Menu = pool.get('ir.ui.menu')
-            Site = pool.get('www.site')
 
             first, second = Group.create([
                     {'name': 'Cassini Form Loading A'},
@@ -48,22 +47,11 @@ class TestFormSwitchLoading(WebTestCase):
                         'name': 'Cassini Form Loading',
                         'action': str(action),
                         }])
-            if not Site.search([('type', '=', 'cassini')]):
-                Site.create([{
-                            'name': 'Cassini',
-                            'type': 'cassini',
-                            'url': 'http://localhost/',
-                            }])
             transaction.commit()
 
     @browser()
     def test(self, page: Page):
-        page.goto(
-            f'{self.base_url}/{self.database}/cassini/',
-            wait_until='domcontentloaded')
-        page.locator('#username').fill(self.user)
-        page.locator('#password').fill(self.password)
-        page.get_by_role('button', name='Sign in').click()
+        self.login(page)
         page.locator('[data-panel-option="menu"]').click()
         page.get_by_role(
             'button', name='Cassini Form Loading', exact=True).click()

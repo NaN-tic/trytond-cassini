@@ -19,7 +19,6 @@ class TestWebClient(WebTestCase):
             Group = pool.get('res.group')
             Menu = pool.get('ir.ui.menu')
             Notification = pool.get('res.notification')
-            Site = pool.get('www.site')
 
             action, = ActionWindow.create([{
                         'name': 'Cassini Groups',
@@ -43,19 +42,7 @@ class TestWebClient(WebTestCase):
                         'label': 'Cassini notification',
                         'description': 'Persistent notification menu',
                         }])
-            if not Site.search([('type', '=', 'cassini')]):
-                Site.create([{
-                            'name': 'Cassini',
-                            'type': 'cassini',
-                            'url': 'http://localhost/',
-                            }])
             transaction.commit()
-
-    def setUp(self):
-        super().setUp()
-
-    def tearDown(self):
-        super().tearDown()
 
     @browser()
     def test(self, page: Page):

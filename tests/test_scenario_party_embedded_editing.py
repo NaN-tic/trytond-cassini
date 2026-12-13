@@ -22,7 +22,6 @@ class TestPartyEmbeddedEditing(WebTestCase):
             Menu = pool.get('ir.ui.menu')
             ModelData = pool.get('ir.model.data')
             Party = pool.get('party.party')
-            Site = pool.get('www.site')
             View = pool.get('ir.ui.view')
 
             categories = Category.create([
@@ -59,22 +58,11 @@ class TestPartyEmbeddedEditing(WebTestCase):
                         'name': 'Cassini Party Embedded Editing',
                         'action': str(action),
                         }])
-            if not Site.search([('type', '=', 'cassini')]):
-                Site.create([{
-                            'name': 'Cassini',
-                            'type': 'cassini',
-                            'url': 'http://localhost/',
-                            }])
             transaction.commit()
 
     @browser()
     def test(self, page: Page):
-        page.goto(
-            f'{self.base_url}/{self.database}/cassini/',
-            wait_until='domcontentloaded')
-        page.locator('#username').fill(self.user)
-        page.locator('#password').fill(self.password)
-        page.get_by_role('button', name='Sign in').click()
+        self.login(page)
         page.locator('[data-panel-option="menu"]').click()
         page.get_by_role(
             'button', name='Cassini Party Embedded Editing',

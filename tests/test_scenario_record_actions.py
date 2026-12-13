@@ -22,7 +22,6 @@ class TestRecordActions(WebTestCase):
             Group = pool.get('res.group')
             Menu = pool.get('ir.ui.menu')
             Note = pool.get('ir.note')
-            Site = pool.get('www.site')
 
             action, = ActionWindow.create([{
                         'name': 'Cassini Record Actions',
@@ -65,22 +64,11 @@ class TestRecordActions(WebTestCase):
                         'resource': str(group),
                         }])
             Note.write([note], {'unread': True})
-            if not Site.search([('type', '=', 'cassini')]):
-                Site.create([{
-                            'name': 'Cassini',
-                            'type': 'cassini',
-                            'url': 'http://localhost/',
-                            }])
             transaction.commit()
 
     @browser()
     def test(self, page: Page):
-        page.goto(
-            f'{self.base_url}/{self.database}/cassini/',
-            wait_until='domcontentloaded')
-        page.locator('#username').fill(self.user)
-        page.locator('#password').fill(self.password)
-        page.get_by_role('button', name='Sign in').click()
+        self.login(page)
         page.locator('[data-panel-option="menu"]').click()
         expect(page.locator('.vs-sidebar[data-panel-kind="menu"]')).to_have_css(
             'background-color', 'rgb(248, 248, 248)')

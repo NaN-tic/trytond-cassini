@@ -15,13 +15,6 @@ class TestPartyNavigation(WebTestCase):
         super().setUpClass()
         with Transaction().start(cls.database, 1) as transaction:
             pool = Pool()
-            Site = pool.get('www.site')
-            if not Site.search([('type', '=', 'cassini')]):
-                Site.create([{
-                            'name': 'Cassini',
-                            'type': 'cassini',
-                            'url': 'http://localhost/',
-                            }])
             Action = pool.get('ir.action.act_window')
             action = Action(pool.get('ir.model.data').get_id(
                     'party', 'act_party_form'))
@@ -64,10 +57,7 @@ class TestPartyNavigation(WebTestCase):
 
     @browser()
     def test(self, page: Page):
-        page.goto(f'{self.base_url}/{self.database}/cassini/')
-        page.locator('#username').fill(self.user)
-        page.locator('#password').fill(self.password)
-        page.get_by_role('button', name='Sign in').click()
+        self.login(page)
         page.locator('[data-panel-option="menu"]').click()
         menu = page.get_by_role('button', name='Browse parties', exact=True)
         expect(menu).to_be_visible()
