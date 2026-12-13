@@ -54,6 +54,11 @@ class TestAssistantLoading(WebTestCase):
                             '# Conversation history',
                             'Browse {model:nantic.chat.conversation} here.',
                             'Read the **complete message**.',
+                            '## Details',
+                            'Review the {model:nantic.chat.conversation}.',
+                            '### Next steps',
+                            'Open {model:nantic.chat.conversation}.',
+                            '- Reply\n- Archive',
                             '# Conversation lines',
                             'Browse {model:nantic.chat.conversation.line}.',
                             ], 1)])
@@ -197,14 +202,18 @@ class TestAssistantLoading(WebTestCase):
             'button', name='Help', exact=True)
         global_search = page.get_by_label('Global search')
         expect(no_panel).to_have_attribute('aria-pressed', 'true')
+        expect(no_panel).to_have_css('background-color', 'rgb(223, 223, 223)')
         with page.expect_response(
                 lambda response: response.url.endswith('/shell/menu')):
             press_f1()
         expect(menu_panel).to_have_attribute('aria-pressed', 'true')
+        expect(menu_panel).to_have_css('background-color', 'rgb(223, 223, 223)')
+        expect(no_panel).to_have_css('background-color', 'rgb(248, 248, 248)')
         with page.expect_response(
                 lambda response: response.url.endswith('/shell/help')):
             press_f1()
         expect(help_panel).to_have_attribute('aria-pressed', 'true')
+        expect(help_panel).to_have_css('background-color', 'rgb(223, 223, 223)')
         with page.expect_response(
                 lambda response: response.url.endswith('/shell/none')):
             press_f1()
@@ -254,7 +263,7 @@ class TestAssistantLoading(WebTestCase):
             exact=True)).to_have_attribute('aria-expanded', 'true')
         expect(page.locator('.vs-help-accordion-arrow')).to_have_count(0)
         help_icons = page.locator(
-            '#help-panel img[src^="/cassini-help-icons/"]')
+            '.vs-help-accordion-panel img[src^="/cassini-help-icons/"]')
         self.assertGreaterEqual(help_icons.count(), 10)
         self.assertTrue(help_icons.evaluate_all(
             '''icons => icons.every(icon =>
@@ -302,7 +311,7 @@ class TestAssistantLoading(WebTestCase):
         self.assertTrue(subscriptions)
         subscription = subscriptions.pop()
         self.assertEqual(subscription.request.post_data_json['channels'],
-            [f'nantic.chat.conversation:{identifier}'])
+            ['cassini:server', f'nantic.chat.conversation:{identifier}'])
         # An idle conversation only refreshes when notified.
         with Transaction().start(self.database, 1) as transaction:
             conversation, = Pool().get('nantic.chat.conversation').search([
@@ -541,19 +550,36 @@ class TestAssistantLoading(WebTestCase):
         page.get_by_role(
             'button', name='Documentation', exact=True).click()
         results = page.locator('.vs-help-document-result')
-        expect(results).to_have_count(1)
+        expect(results).to_have_count(3)
         links = page.locator('.vs-help-document-links')
         expect(links.get_by_role('link')).to_have_text(['Full manual', 'Shortcuts'])
-        self.assertGreater(links.bounding_box()['y'], results.bounding_box()['y'])
-        expect(results).to_contain_text('Conversation history')
-        expect(results).to_contain_text('Browse')
-        expect(results).not_to_contain_text('complete message')
-        results.click()
-        expect(links).to_have_count(0)
-        expect(page.locator('.vs-help-document-content strong',
-                has_text='complete message')).to_be_visible()
-        page.get_by_role('button', name='Back', exact=True).click()
-        expect(results).to_have_count(1)
+        self.assertGreater(links.bounding_box()['y'], results.last.bounding_box()['y'])
+        expect(results.first).to_contain_text('Conversation history')
+        expect(results.first).to_contain_text('Browse')
+        expect(results.first).not_to_contain_text('complete message')
+        content = page.locator('.vs-help-document-content')
+        paragraph = content.locator('p').first
+        sizes = []
+        for level in (1, 2, 3):
+            results.nth(level - 1).click()
+            expect(links).to_have_count(0)
+            title = content.locator(f'h{level}')
+            expect(title).to_be_visible()
+            sizes.append(title.evaluate(
+                'node => parseFloat(getComputedStyle(node).fontSize)'))
+            box = title.bounding_box()
+            self.assertGreaterEqual(paragraph.bounding_box()['y']
+                - box['y'] - box['height'], 8)
+            if level == 1:
+                body_size = paragraph.evaluate(
+                    'node => parseFloat(getComputedStyle(node).fontSize)')
+                expect(content.locator(
+                    'strong', has_text='complete message')).to_be_visible()
+            if level == 3:
+                expect(content.locator('ul')).to_have_css('list-style-type', 'disc')
+            page.get_by_role('button', name='Back', exact=True).click()
+            expect(results).to_have_count(3)
+        self.assertTrue(sizes[0] > sizes[1] > sizes[2] > body_size)
         page.get_by_role('button', name='Assistant', exact=True).click()
 
         with page.expect_response(
@@ -570,10 +596,57 @@ class TestAssistantLoading(WebTestCase):
         notify.select_option('always')
         expect(heading.locator('.vs-notify-muted')).not_to_be_visible()
         expect(notify).to_have_attribute('title', 'Always')
-        page.get_by_label('Message').fill('Show the loading indicator')
-        with page.expect_response(
-                lambda response: '/help/chat' in response.url):
-            page.get_by_label('Message').press('Enter')
+        # Exercise the composer without accessing a microphone or speech API.
+        page.evaluate("""() => {
+            Object.defineProperty(navigator, "mediaDevices", {
+                configurable: true,
+                value: {getUserMedia: async () => ({getTracks: () => []})},
+            });
+            window.AudioContext = undefined;
+            window.MediaRecorder = class extends EventTarget {
+                start() { this.state = "recording"; }
+                stop() {
+                    this.state = "inactive";
+                    this.dispatchEvent(new BlobEvent("dataavailable", {
+                        data: new Blob(["voice"], {type: "audio/webm"}),
+                    }));
+                    this.dispatchEvent(new Event("stop"));
+                }
+            };
+        }""")
+        transcriptions = []
+        page.route('**/help/chat/transcribe',
+            lambda route: transcriptions.append(route))
+        voice = page.get_by_role('button', name='Speech to text', exact=True)
+        end_voice = page.get_by_role('button', name='Stop recording')
+        send_voice = page.get_by_role('button', name='Send transcription')
+        message.fill('Show')
+        voice.click()
+        expect(end_voice.locator('svg')).to_be_visible()
+        expect(send_voice.locator('svg')).to_be_visible()
+        expect(stop).to_be_hidden()
+        with page.expect_request('**/help/chat/transcribe'):
+            end_voice.click()
+        expect(send).to_be_disabled()
+        transcriptions.pop().fulfill(json={'text': 'the loading'})
+        expect(message).to_have_value('Show the loading')
+        expect(message).to_be_focused()
+        expect(voice).to_be_enabled()
+        expect(send).to_have_accessible_name('Send')
+
+        voice.click()
+        with page.expect_request('**/help/chat/transcribe'):
+            send_voice.click()
+        expect(send).to_be_disabled()
+        transcriptions.pop().fulfill(json={'text': '  '})
+        expect(voice).to_be_enabled()
+        expect(message).to_have_value('Show the loading')
+
+        voice.click()
+        with page.expect_request('**/help/chat/transcribe'):
+            send_voice.click()
+        with page.expect_response('**/help/chat'):
+            transcriptions.pop().fulfill(json={'text': 'indicator'})
 
         indicator = page.get_by_role(
             'status', name='Assistant is working')
@@ -683,18 +756,12 @@ class TestAssistantLoading(WebTestCase):
                 background: getComputedStyle(element).backgroundColor,
                 color: getComputedStyle(element).color,
             })''')
-        active_panel_button = page.locator(
-            '.vs-shell-controls .vs-button-active')
-        active_colors = active_panel_button.evaluate(
+        active_colors = contextual.evaluate(
             '''element => ({
                 background: getComputedStyle(element).backgroundColor,
                 color: getComputedStyle(element).color,
             })''')
-        self.assertEqual(contextual.evaluate(
-            '''element => ({
-                background: getComputedStyle(element).backgroundColor,
-                color: getComputedStyle(element).color,
-            })'''), active_colors)
+        self.assertNotEqual(active_colors['background'], toolbar_colors['background'])
         self.assertEqual(search_words.evaluate(
             '''element => ({
                 background: getComputedStyle(element).backgroundColor,
@@ -720,6 +787,11 @@ class TestAssistantLoading(WebTestCase):
         expect(search_words).to_have_class(
             'vs-help-heading-button vs-button-active')
         expect(search_words).to_have_attribute('aria-pressed', 'true')
+        self.assertEqual(search_words.evaluate(
+            '''element => ({
+                background: getComputedStyle(element).backgroundColor,
+                color: getComputedStyle(element).color,
+            })'''), active_colors)
         with page.expect_response(
                 lambda response:
                 '/help/documentation/target' in response.url):

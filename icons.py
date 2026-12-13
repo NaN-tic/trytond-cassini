@@ -62,6 +62,23 @@ def fullscreen_icon(cls='vs-icon'):
         '160 Z m 0,0 v -480 z"/></svg>' % cls)
 
 
+def list_layout_icon():
+    return raw(
+        '<svg class="vs-icon" viewBox="0 0 24 24" fill="none" '
+        'stroke="currentColor" stroke-width="2" stroke-linecap="round" '
+        'aria-hidden="true" focusable="false">'
+        '<path d="M3 5h1m4 0h13M3 12h1m4 0h13M3 19h1m4 0h13"/></svg>')
+
+
+def toolbox_icon():
+    return raw(
+        '<svg class="vs-icon" viewBox="0 0 24 24" fill="none" '
+        'stroke="currentColor" stroke-width="2" stroke-linejoin="round" '
+        'aria-hidden="true" focusable="false">'
+        '<path d="M8 7V4h8v3M2 12V9l2-2h16l2 2v3M2 12v8h20v-8H2Z"/>'
+        '<path d="M7 10v5m10-5v5"/></svg>')
+
+
 def filter_icon(cls='vs-icon'):
     """Return the funnel glyph used for Sao's advanced filter."""
     return raw(

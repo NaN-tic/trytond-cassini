@@ -1,0 +1,172 @@
+from decimal import Decimal
+
+from playwright.sync_api import Page, expect
+from trytond.pool import Pool
+from trytond.transaction import Transaction
+
+from trytond.modules.cassini.tests.tools import WebTestCase
+from trytond.modules.voyager.tests.tools import browser
+
+
+class TestTreePageSelection(WebTestCase):
+    modules = ['cassini']
+    timeout = 15000
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        with Transaction().start(cls.database, 1) as transaction:
+            pool = Pool()
+            ActionWindow = pool.get('ir.action.act_window')
+            ActionWindowDomain = pool.get('ir.action.act_window.domain')
+            ActionWindowView = pool.get('ir.action.act_window.view')
+            Menu = pool.get('ir.ui.menu')
+            Node = pool.get('cassini.test.tree.node')
+            Site = pool.get('www.site')
+            View = pool.get('ir.ui.view')
+
+            Node.create([
+                    {
+                        'name': 'Lazy record %04d' % index,
+                        'sequence': index,
+                        'amount': Decimal('10.25'),
+                        }
+                    for index in range(1005)
+                    ])
+            view, = View.create([{
+                        'model': 'cassini.test.tree.node',
+                        'type': 'tree',
+                        'data': (
+                            '<tree><field name="name"/>'
+                            + '<field name="amount"/>' * 9 + '</tree>'),
+                        }])
+            action, = ActionWindow.create([{
+                        'name': 'Cassini Lazy Tree',
+                        'res_model': 'cassini.test.tree.node',
+                        'context': '{}',
+                        'search_value': '[]',
+                        'order': '[["sequence", "ASC"]]',
+                        }])
+            ActionWindowView.create([{
+                        'sequence': 1,
+                        'view': view.id,
+                        'act_window': action.id,
+                        }])
+            ActionWindowDomain.create([{
+                        'sequence': 1,
+                        'name': 'All records',
+                        'domain': '[]',
+                        'count': True,
+                        'act_window': action.id,
+                        }, {
+                        'sequence': 2,
+                        'name': 'Last records',
+                        'domain': '[["sequence", ">=", 960]]',
+                        'count': True,
+                        'act_window': action.id,
+                        }])
+            Menu.create([{
+                        'name': 'Cassini Lazy Tree',
+                        'action': str(action),
+                        }])
+            if not Site.search([('type', '=', 'cassini')]):
+                Site.create([{
+                            'name': 'Cassini',
+                            'type': 'cassini',
+                            'url': 'http://localhost/',
+                            }])
+            transaction.commit()
+
+    @browser()
+    def test(self, page: Page):
+        page.goto(
+            f'{self.base_url}/{self.database}/cassini/',
+            wait_until='domcontentloaded')
+        page.locator('#username').fill(self.user)
+        page.locator('#password').fill(self.password)
+        page.get_by_role('button', name='Sign in').click()
+        page.locator('[data-panel-option="menu"]').click()
+        page.get_by_role(
+            'button', name='Cassini Lazy Tree', exact=True).click()
+
+        record_position = page.locator('.vs-record-navigation-position')
+        rows = page.locator('.vs-active-panel .vs-row')
+        select_all = page.get_by_role('checkbox', name='Select all records')
+        expect(rows).to_have_count(32)
+        for selector in (select_all, rows.first.get_by_role(
+                    'checkbox', name='Select record')):
+            expect(selector).to_have_css('width', '18px')
+            expect(selector).to_have_css('height', '18px')
+        domains = page.get_by_role('navigation', name='Domains')
+        domains.get_by_role('tab', name='Last records').click()
+        expect(rows.first).to_contain_text('Lazy record 0960')
+        select_all.check()
+        expect(record_position).to_contain_text('#45')
+        expect(rows).to_have_count(32)
+        rows.first.get_by_text('Lazy record 0960').click(modifiers=['Control'])
+        expect(record_position).to_contain_text('#44')
+        select_all.check()
+        expect(record_position).to_contain_text('#45')
+        select_all.uncheck()
+        expect(record_position).to_have_text('_/45')
+        domains.get_by_role('tab', name='All records').click()
+        expect(rows.first).to_contain_text('Lazy record 0000')
+        select_all.check()
+        expect(record_position).to_contain_text('#1000')
+        expect(rows).to_have_count(32)
+        page.reload(wait_until='domcontentloaded')
+        expect(select_all).to_be_checked()
+        expect(rows).to_have_count(32)
+        rows.nth(1).get_by_role('checkbox', name='Select record').uncheck()
+        expect(record_position).to_contain_text('#999')
+
+        page.evaluate('''() => Object.defineProperty(navigator, "clipboard", {
+            value: {writeText: text => new Promise(resolve => {
+                window.copied = text;
+                window.finishCopy = resolve;
+            })}
+        })''')
+        page.locator('.vs-column-popup > summary').click()
+        page.get_by_role('menuitem', name='Copy Selected Records').click()
+        expect(page.locator('.vs-column-popup')).not_to_have_attribute('open')
+        notice = page.locator('#notifications [role="status"]')
+        expect(notice).to_have_text('Copying 999 records to the clipboard…')
+        page.wait_for_function('() => Boolean(window.copied)', timeout=15000)
+        expect(notice).to_have_text('Copying 999 records to the clipboard…')
+        page.evaluate('window.finishCopy()')
+        expect(notice).to_have_text('Copied to the clipboard.')
+        copied = page.evaluate('window.copied').splitlines()
+        self.assertEqual(len(copied), 999)
+        self.assertIn('Lazy record 0002', copied[1])
+        self.assertIn('Lazy record 0999', copied[-1])
+        expect(rows).to_have_count(32)
+
+        page.locator('.vs-window-title').click()
+        page.get_by_role('menuitem', name='Export', exact=True).click()
+        dialog = page.get_by_role('dialog', name='CSV Export: Cassini Lazy Tree')
+        dialog.locator('[name="records"]').select_option('selected')
+        with page.expect_download() as download:
+            dialog.get_by_role('button', name='Save As...', exact=True).click()
+        content = download.value.path().read_text()
+        self.assertEqual(content.count('Lazy record '), 999)
+        self.assertNotIn('Lazy record 0001', content)
+        self.assertIn('Lazy record 0999', content)
+        self.assertNotIn('Lazy record 1000', content)
+        dialog.get_by_role('button', name='Close', exact=True).click()
+
+        page.get_by_role('button', name='Next page', exact=True).click()
+        expect(rows).to_have_count(5)
+        expect(select_all).not_to_be_checked()
+        select_all.check()
+        expect(record_position).to_contain_text('#5')
+        page.get_by_role('button', name='Previous page', exact=True).click()
+        expect(rows).to_have_count(32)
+        select_all.check()
+        expect(record_position).to_contain_text('#1000')
+        page.locator('.vs-window-title').click()
+        page.get_by_role('menuitem', name='Delete', exact=True).click()
+        confirmation = page.get_by_role('alertdialog', name='Confirm action')
+        expect(confirmation).to_contain_text('Delete the 1000 selected records?')
+        confirmation.get_by_role('button', name='Continue', exact=True).click()
+        expect(rows).to_have_count(5)
+        expect(rows.first).to_contain_text('Lazy record 1000')

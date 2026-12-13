@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from pathlib import Path
+from time import time_ns
 from types import MappingProxyType
 
 from dominate.tags import div
@@ -17,6 +18,11 @@ from trytond.modules.xgettext import _
 from trytond.modules.voyager.voyager import Component
 from trytond.transaction import Transaction
 from werkzeug.wrappers import Response
+
+# Compare startup with the time a page/view was built, not with a worker
+# ID. Requests can alternate between workers that were already running.
+SERVER_STARTED = time_ns() // 1_000_000
+SERVER_CHANNEL = 'cassini:server'
 
 # Use a content digest shared by all workers of the same deployment.
 _MODULE = Path(__file__).parent
@@ -32,13 +38,15 @@ WORKSPACE_SESSION_UNIQUE = (
     'cassini.msg_a_cassini_session_can_only_have_one_workspace_4bb90d57')
 _WORKSPACE_CACHE = Cache(
     'cassini.workspace.session', duration=10 * 60, context=False)
-_HTMX_ATTRIBUTE = re.compile(r'\bhx_([a-z_]+)(?==)')
+# Match Dominate's literal attribute prefix. A leading word boundary
+# scans every character of large text nodes, including message bodies.
+_HTMX_ATTRIBUTE = re.compile(r' hx_([a-z_]+)(?==")')
 
 
 def normalize_htmx_markup(markup):
     """Translate Python-safe HTMX attribute names to their HTML spelling."""
     return _HTMX_ATTRIBUTE.sub(
-        lambda match: 'hx-' + match.group(1).replace('_', '-'),
+        lambda match: ' hx-' + match.group(1).replace('_', '-'),
         markup)
 
 

@@ -1,0 +1,266 @@
+from playwright.sync_api import Page, expect
+from trytond.pool import Pool
+from trytond.transaction import Transaction
+
+from trytond.modules.cassini.tests.tools import WebTestCase
+from trytond.modules.voyager.tests.tools import browser
+
+
+class TestMobileToolbar(WebTestCase):
+    modules = ['cassini']
+    timeout = 15000
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        with Transaction().start(cls.database, 1) as transaction:
+            pool = Pool()
+            ActionWindow = pool.get('ir.action.act_window')
+            Group = pool.get('res.group')
+            Menu = pool.get('ir.ui.menu')
+            Site = pool.get('www.site')
+
+            Group.create([
+                    {'name': 'Mobile Alpha'},
+                    {'name': 'Mobile Beta'},
+                    ])
+            actions = ActionWindow.create([
+                    {
+                        'name': title,
+                        'res_model': 'res.group',
+                        'domain': '[["name", "like", "Mobile%"]]',
+                        'context': '{}',
+                        'search_value': '[]',
+                        }
+                    for title in ('Mobile Toolbar', 'Other Groups')])
+            Menu.create([
+                    {
+                        'name': action.name,
+                        'action': str(action),
+                        }
+                    for action in actions])
+            if not Site.search([('type', '=', 'cassini')]):
+                Site.create([{
+                            'name': 'Cassini',
+                            'type': 'cassini',
+                            'url': 'http://localhost/',
+                            }])
+            transaction.commit()
+
+    @browser()
+    def test(self, page: Page):
+        page.goto(
+            f'{self.base_url}/{self.database}/cassini/',
+            wait_until='domcontentloaded')
+        page.locator('#username').fill(self.user)
+        page.locator('#password').fill(self.password)
+        page.get_by_role('button', name='Sign in').click()
+        page.locator('[data-panel-option="menu"]').click()
+
+        with page.expect_response(
+                lambda response: '/open/menu/' in response.url):
+            page.get_by_role(
+                'button', name='Mobile Toolbar', exact=True).click()
+        screen = page.locator('.vs-active-panel > .vs-screen')
+        actions = screen.locator('.vs-toolbar-actions')
+        tools = actions.locator('.vs-mobile-tools')
+        search = actions.locator('.vs-mobile-search')
+        bar = screen.locator('.vs-search-toolbar')
+        navigation = actions.locator('.vs-record-navigation')
+        layout = actions.get_by_role('combobox', name='List layout')
+        expect(actions.locator('.vs-list-layout')).to_be_hidden()
+        expect(navigation).to_be_visible()
+        expect(tools).to_be_hidden()
+        page.set_viewport_size({'width': 359, 'height': 754})
+        expect(navigation).to_be_hidden()
+        expect(actions.locator('[data-shortcut-action=switch]')).to_be_visible()
+        expect(actions.locator('[data-shortcut-action=new]')).to_be_visible()
+        expect(actions.locator('[data-shortcut-action=reload]')).to_be_visible()
+        save = actions.locator('[data-shortcut-action=save]')
+        expect(save).to_be_hidden()
+        expect(bar).to_be_hidden()
+        search.click()
+        expect(bar.locator('.vs-search-input')).to_be_focused()
+        expect(bar.locator('.vs-bookmark-popup')).to_be_visible()
+        expect(bar.locator('.vs-page-navigation')).to_be_hidden()
+        counter = bar.locator('.vs-mobile-record-counter').bounding_box()
+        navigation = bar.locator('.vs-search-navigation').bounding_box()
+        self.assertAlmostEqual(
+            counter['x'] + counter['width'] / 2,
+            navigation['x'] + navigation['width'] / 2, delta=1)
+        search.click()
+        expect(bar).to_be_hidden()
+        popup = actions.locator('.vs-toolbar-secondary')
+        expect(popup).to_be_hidden()
+        tools.click()
+        expect(popup).to_be_visible()
+        expect(popup.locator(':scope > *')).to_have_count(5)
+        action = popup.locator('[data-action-category=action]')
+        action.locator('summary').click()
+        expect(action.locator('.vs-popup-menu')).to_be_visible()
+        page.keyboard.press('Escape')
+        expect(popup).to_be_hidden()
+
+        names = screen.locator('.vs-rec-name')
+        expect(layout).to_have_value('name')
+        expect(names).to_have_text(['Mobile Alpha', 'Mobile Beta'])
+        expect(names.first).to_be_visible()
+        expect(screen.locator('.vs-sort-label').first).to_be_hidden()
+        row = screen.locator('.vs-row').first
+        row.get_by_role('checkbox').check()
+        expect(screen.locator('.vs-window-heading')).to_have_attribute(
+            'data-selected-count', '1')
+        expect(layout).to_have_value('name')
+        layout.select_option('table')
+        expect(screen.locator('.vs-sort-label').first).to_be_visible()
+        layout.select_option('cards')
+        expect(row.locator('td[data-title]').first).to_be_visible()
+        expect(row.get_by_role('checkbox')).to_be_checked()
+        page.reload(wait_until='domcontentloaded')
+        expect(layout).to_have_value('cards')
+        expect(row.locator('td[data-title]').first).to_be_visible()
+        # A new tab for the same action restores the layout. Other actions
+        # can use the same model and tree without sharing the preference.
+        original_tab = screen.get_attribute('data-tab')
+        page.locator('.vs-tab-active .vs-tab-close').click()
+        page.get_by_role('button', name='Other Groups', exact=True).click()
+        expect(layout).to_have_value('name')
+        layout.select_option('table')
+        row.dblclick()
+        expect(screen).to_have_attribute('data-view', 'form')
+        page.locator('[data-panel-option="menu"]').click()
+        page.get_by_role('button', name='Mobile Toolbar', exact=True).click()
+        expect(page.locator('#workspace-tabs .vs-tab')).to_have_count(2)
+        expect(layout).to_have_value('cards')
+        self.assertNotEqual(screen.get_attribute('data-tab'), original_tab)
+        layout.select_option('name')
+
+        def hold(target):
+            # Release before the toolbar response is available.
+            pending = []
+            page.route('**/record/*/select?*', lambda route: pending.append(route),
+                times=1)
+            target.dispatch_event('pointerdown', {
+                'pointerType': 'touch', 'isPrimary': True, 'button': 0,
+                'clientX': 140, 'clientY': 240})
+            expect(screen.locator('.vs-row-selected .vs-rec-name')).to_have_text(
+                target.text_content())
+            target.dispatch_event('pointerup', {'pointerType': 'touch'})
+            target.dispatch_event('click')
+            self.assertEqual(len(pending), 1)
+            pending[0].continue_()
+            expect(popup).to_be_visible()
+            expect(popup.locator(':scope > *')).to_have_count(6)
+
+        hold(names.last)
+        expect(screen.locator('.vs-row-selected .vs-rec-name')).to_have_text(
+            'Mobile Beta')
+        action.locator('summary').click()
+        expect(action.locator('.vs-popup-menu')).to_be_visible()
+        page.keyboard.press('Escape')
+        expect(popup).to_be_hidden()
+        tools.click()
+        expect(popup.locator(':scope > *')).to_have_count(5)
+        tools.click()
+        hold(names.first)
+        popup.get_by_role('button', name='Switch view').click()
+        expect(actions.locator('.vs-list-layout')).to_have_count(0)
+        expect(search).to_have_count(0)
+        name = screen.locator('[data-field=name] input')
+        expect(name).to_have_value('Mobile Alpha')
+
+        active_tab = screen.get_attribute('data-tab')
+        url = page.url
+
+        # A two-finger trackpad scroll reaches Firefox as wheel events,
+        # even when the viewport simulates a phone.
+        label = screen.locator('label[for$="name-input"]').first
+        for target, dx, dy, zoom in (
+                (page.locator('#workspace-tabs'), 120, 0, False),
+                (actions, 120, 0, False),
+                (screen.locator('.vs-notebook-tabs').first, 120, 0, False),
+                (label, 120, 0, True),
+                (label, 120, 200, False)):
+            self.assertTrue(target.evaluate('''(node, [dx, dy, zoom]) =>
+                node.dispatchEvent(new WheelEvent('wheel', {
+                    deltaX: dx, deltaY: dy, ctrlKey: zoom,
+                    bubbles: true, cancelable: true
+                }))''', [dx, dy, zoom]))
+        label.hover()
+        with page.expect_response(
+                lambda r: r.url.endswith('/record/next'), timeout=5000):
+            page.mouse.wheel(120, 0)
+        expect(name).to_have_value('Mobile Beta')
+        expect(screen).to_have_attribute('data-tab', active_tab)
+        expect(page).to_have_url(url)
+        label.hover(position={'x': 8, 'y': 5})
+        with page.expect_response(
+                lambda r: r.url.endswith('/record/previous'), timeout=5000):
+            for _ in range(5):
+                page.mouse.wheel(-20, 0)
+        expect(name).to_have_value('Mobile Alpha')
+        expect(screen).to_have_attribute('data-tab', active_tab)
+        expect(page).to_have_url(url)
+
+        def swipe(dx, dy=0, target=None, start=180, second=None):
+            if target is None:
+                target = screen.locator(':scope > .vs-form')
+            return target.evaluate("""(node, [dx, dy, start, second]) => {
+                function touch(type, x, y) {
+                    const e = new Event(type, {bubbles: true, cancelable: true});
+                    e.touches = type === 'touchend' ? [] :
+                        [{clientX: x, clientY: y}];
+                    if (second !== null && e.touches.length) {
+                        e.touches.push({clientX: start + 40 +
+                            (type === 'touchmove' ? second : 0), clientY: 310});
+                    }
+                    return node.dispatchEvent(e);
+                }
+                touch('touchstart', start, 280);
+                const native = touch('touchmove', start + dx, 280 + dy);
+                const offset = node.closest('.vs-form')?.style.translate;
+                touch('touchend', start + dx, 280 + dy);
+                return native ? '' : offset || 'intercepted';
+            }""", [dx, dy, start, second])
+
+        self.assertFalse(swipe(-110, target=page.locator('#workspace-tabs')))
+        self.assertFalse(swipe(110, target=actions))
+        self.assertFalse(swipe(-110, 200))
+        self.assertFalse(swipe(-110, target=name))
+        self.assertFalse(swipe(-110, second=110))
+        self.assertEqual(swipe(-30, second=-30), '-30px')
+        self.assertEqual(swipe(-30), '-30px')
+        with page.expect_response(
+                lambda r: r.url.endswith('/record/next')):
+            self.assertEqual(swipe(-110, start=351), '-110px')
+        expect(name).to_have_value('Mobile Beta')
+        expect(screen).to_have_attribute('data-tab', active_tab)
+        expect(page).to_have_url(url)
+        with page.expect_response(
+                lambda r: r.url.endswith('/record/previous')):
+            self.assertEqual(swipe(110, start=8), '110px')
+        expect(name).to_have_value('Mobile Alpha')
+        expect(screen).to_have_attribute('data-tab', active_tab)
+        expect(page).to_have_url(url)
+        expect(search).to_have_count(0)
+        actions.locator('[data-shortcut-action=switch]').click()
+        expect(search).to_be_visible()
+        for dx in (110, -110):
+            self.assertEqual(swipe(dx, target=names.first), 'intercepted')
+            self.assertEqual(swipe(dx, target=names.first, second=dx),
+                'intercepted')
+        self.assertFalse(swipe(110, target=names.first, second=-110))
+        self.assertFalse(swipe(10, 110, target=names.first))
+        expect(screen).to_have_attribute('data-view', 'tree')
+        expect(screen).to_have_attribute('data-tab', active_tab)
+        search.click()
+        expect(bar.locator('.vs-search-input')).to_be_focused()
+        names.first.dblclick()
+        name.select_text()
+        with page.expect_response(lambda r: '/field/name' in r.url):
+            name.press_sequentially('Edited group')
+        expect(save).to_be_visible()
+        swipe(-110)
+        dialog = page.locator('.vs-unsaved-dialog')
+        dialog.get_by_role('button', name='Cancel').click()
+        expect(name).to_have_value('Edited group')

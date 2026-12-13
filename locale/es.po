@@ -2016,8 +2016,16 @@ msgid "Conversations"
 msgstr "Conversaciones"
 
 msgctxt "xgettext:x:"
+msgid "Copied to the clipboard."
+msgstr "Se ha copiado al portapapeles."
+
+msgctxt "xgettext:x:"
 msgid "Copy Selected Records"
 msgstr "Copiar registros seleccionados"
+
+msgctxt "xgettext:x:"
+msgid "Copying %(count)s records to the clipboard…"
+msgstr "Copiando %(count)s registros al portapapeles…"
 
 msgctxt "xgettext:x:"
 msgid "Could not save the column widths."
@@ -3519,3 +3527,51 @@ msgstr "%(model)s para eliminar"
 msgctxt "xgettext:x:"
 msgid "%(model)s to remove"
 msgstr "%(model)s para desvincular"
+
+msgctxt "xgettext:x:"
+msgid "Stop recording"
+msgstr "Detener la grabación"
+
+msgctxt "xgettext:x:"
+msgid "Send transcription"
+msgstr "Enviar la transcripción"
+
+msgctxt "xgettext:x:"
+msgid "Model"
+msgstr "Modelo"
+
+msgctxt "xgettext:x:"
+msgid "Module"
+msgstr "Módulo"
+
+msgctxt "xgettext:x:"
+msgid "XML ID"
+msgstr "ID XML"
+
+msgctxt "xgettext:x:"
+msgid "Tools"
+msgstr "Herramientas"
+
+msgctxt "xgettext:x:"
+msgid "List layout"
+msgstr "Formato de la lista"
+
+msgctxt "xgettext:x:"
+msgid "Record name only"
+msgstr "Solo el nombre del registro"
+
+msgctxt "xgettext:x:"
+msgid "Table"
+msgstr "Tabla"
+
+msgctxt "xgettext:x:"
+msgid "List"
+msgstr "Lista"
+
+msgctxt "xgettext:x:"
+msgid "Trying to reconnect to the server…"
+msgstr "Intentando reconectar con el servidor…"
+
+msgctxt "xgettext:x:"
+msgid "Connection restored. Check whether the action went through."
+msgstr "Se ha restablecido la conexión. Comprueba si se ha completado la acción."

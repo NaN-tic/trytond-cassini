@@ -82,6 +82,8 @@ class TestRecordActions(WebTestCase):
         page.locator('#password').fill(self.password)
         page.get_by_role('button', name='Sign in').click()
         page.locator('[data-panel-option="menu"]').click()
+        expect(page.locator('.vs-sidebar[data-panel-kind="menu"]')).to_have_css(
+            'background-color', 'rgb(248, 248, 248)')
         page.get_by_role(
             'button', name='Cassini Record Actions',
             exact=True).click()
@@ -98,14 +100,13 @@ class TestRecordActions(WebTestCase):
             'Cassini Record Actions')
         expect(page.locator('.vs-toolbar')).to_have_css(
             'border-bottom-width', '0px')
-        expect(page.locator('.vs-toolbar')).to_have_css(
-            'background-color', 'rgb(232, 239, 235)')
+        for selector in ('.vs-header', '.vs-toolbar'):
+            expect(page.locator(selector)).to_have_css(
+                'background-color', 'rgb(248, 248, 248)')
         expect(page.locator('.vs-search-toolbar')).to_have_css(
             'border-top-width', '0px')
         expect(page.locator('.vs-search-toolbar')).to_have_css(
             'background-color', 'rgb(255, 255, 255)')
-        expect(page.locator('#workspace-tabs .vs-tab-active')).to_have_css(
-            'background-color', 'rgb(232, 239, 235)')
         main_box = page.locator('.vs-main').bounding_box()
         panel_box = page.locator('#active-panel').bounding_box()
         self.assertAlmostEqual(
@@ -135,12 +136,21 @@ class TestRecordActions(WebTestCase):
             toolbar_height, delta=1)
         labels = actions.get_by_role('menuitem').all_text_contents()
         self.assertEqual([label.strip() for label in labels], [
-                'Switch view', 'Previous', 'Next', 'Search',
+                'Share tab', 'Switch view', 'Previous', 'Next', 'Search',
                 'New', 'Save', 'Reload/Undo', 'Duplicate', 'Delete',
                 'View logs', 'Attachments', 'Notes', 'Action',
-                'Relate', 'Print', 'Export', 'Import', 'Share tab', 'Close tab',
+                'Relate', 'Print', 'Export', 'Import', 'Close tab',
                 ])
-        expect(actions.get_by_role('separator')).to_have_count(6)
+        for name, keys in [('View logs', 'Ctrl+Shift+L'), ('New', 'Alt+N'),
+                ('Attachments', 'Ctrl+Shift+T'), ('Notes', 'Ctrl+Shift+O'),
+                ('Action', 'Ctrl+E'), ('Close tab', 'Alt+W')]:
+            item = actions.get_by_role('menuitem', name=name, exact=True)
+            expect(item).to_have_attribute('data-shortcut', keys)
+            self.assertIn(keys, item.evaluate(
+                "el => getComputedStyle(el, '::after').content"))
+        expect(actions.get_by_role('separator')).to_have_count(7)
+        expect(actions.locator(
+            '[data-share-tab] + hr.vs-popup-separator')).to_be_visible()
         viewport = page.viewport_size
         self.assertGreater(actions.bounding_box()['height'], 384)
         self.assertLessEqual(
@@ -178,6 +188,21 @@ class TestRecordActions(WebTestCase):
         expect(page.get_by_role(
             'group', name='Record navigation')).to_contain_text(
                 '%s/%s' % (group_position, initial_rows))
+
+        tabs = page.locator('#workspace-tabs .vs-tab')
+        tab_count = tabs.count()
+        title.click()
+        actions.get_by_role('menuitem', name='View logs', exact=True).click()
+        logs = page.get_by_role('dialog', name='Logs (Cassini Action Group)')
+        expect(logs.get_by_label('Model', exact=True)).to_have_value('res.group')
+        expect(logs.get_by_label('ID', exact=True)).to_have_value(
+            str(self.attachment_group_id))
+        expect(logs.get_by_label('Created at')).not_to_have_value('')
+        expect(logs.locator('.vs-table')).to_be_visible()
+        expect(tabs).to_have_count(tab_count)
+        logs.get_by_role('button', name='Close').click()
+        expect(logs).to_have_count(0)
+        expect(group_row.get_by_role('checkbox', name='Select record')).to_be_checked()
 
         attachment_popup = page.locator('details.vs-attachment-popup')
         expect(attachment_popup.locator(
@@ -258,7 +283,7 @@ class TestRecordActions(WebTestCase):
         expect(attachment_popup.get_by_role(
             'menuitem', name='Preview', exact=True).locator(
                 '.vs-attachment-preview-toggle')).to_have_css(
-                    'background-color', 'rgb(31, 109, 93)')
+                    'background-color', 'rgb(51, 122, 183)')
         attachment_popup.locator('summary').click()
         expect(preview.locator(
             '.vs-attachment-preview-count')).to_have_text('1/3')
