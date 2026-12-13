@@ -156,8 +156,11 @@ class TestKeyboardShortcuts(WebTestCase):
             exact=True)).to_have_count(0)
         dialog.get_by_role('button', name='Close').click()
 
-        page.get_by_text(
-            'Keyboard Shortcut Alpha', exact=True).dblclick()
+        rows = page.locator('.vs-row')
+        alpha = page.get_by_text('Keyboard Shortcut Alpha', exact=True)
+        expect(alpha).to_be_visible()
+        initial_count = rows.count()
+        alpha.dblclick()
         expect(page.locator('.vs-screen')).to_have_attribute(
             'data-view', 'form')
         form_input = page.locator('[data-field="name"] input')
@@ -256,6 +259,6 @@ class TestKeyboardShortcuts(WebTestCase):
         expect(unsaved_dialog).to_have_count(0)
         page.get_by_label('Switch view').focus()
         press_shortcut('l', 'KeyL', ctrl=True)
-        expect(page.locator('.vs-row')).to_have_count(5)
+        expect(rows).to_have_count(initial_count + 1)
         expect(page.locator(
             '.vs-row', has_text=duplicate_name)).to_have_count(2)
