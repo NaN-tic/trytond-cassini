@@ -13,7 +13,7 @@ class TestConversationNavigation(WebTestCase):
     modules = ['cassini', 'nantic_connection']
     timeout = 10000
     question = ('Long question ' + 'àéî  example ' * 1200 + '<test>'
-        + '\n  hx_post="literal"\tend of question')
+        + '\n\thx_post="literal"  end of question')
 
     @classmethod
     def setUpClass(cls):
@@ -21,6 +21,15 @@ class TestConversationNavigation(WebTestCase):
         with Transaction().start(cls.database, 1) as transaction:
             pool = Pool()
             Conversation = pool.get('nantic.chat.conversation')
+            View = pool.get('ir.ui.view')
+            # Select and copy the original text, including whitespace that
+            # the default message summary strips.
+            View.create([{
+                        'model': 'nantic.chat.message',
+                        'type': 'tree',
+                        'priority': 1,
+                        'data': '<tree><field name="content"/></tree>',
+                        }])
             for title in ('First conversation', 'Second conversation'):
                 conversation = Conversation(identifier=title.split()[0], title=title)
                 conversation.save()
