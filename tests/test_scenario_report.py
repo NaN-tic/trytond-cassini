@@ -1,3 +1,4 @@
+import base64
 import os
 from unittest.mock import patch
 
@@ -94,10 +95,18 @@ class TestReport(WebTestCase):
         expect(page.locator(
                 '[data-field="level"] [data-numeric-display]')).to_have_value('1')
 
-        with page.expect_download(timeout=30000) as download_info:
+        # Exercise both delivery paths without requiring pydot or Graphviz.
+        image = (
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYGAA'
+            'AAAEAAH2FzhVAAAAAElFTkSuQmCC')
+        content = base64.b64decode(image)
+        with patch.object(self.ModelGraph, 'execute',
+                return_value=('png', content, False, 'Graph')), \
+                page.expect_download(timeout=30000) as download_info:
             page.get_by_role('button', name='Print', exact=True).click()
         download = download_info.value
         self.assertEqual(download.suggested_filename, 'Graph.png')
+        self.assertEqual(download.path().read_bytes(), content)
         expect(page.locator('.vs-wizard')).not_to_be_visible()
 
         page.reload(wait_until='domcontentloaded')
@@ -108,14 +117,8 @@ class TestReport(WebTestCase):
         expect(print_menu.get_by_role(
                 'menuitem', name='Graph', exact=True)).to_be_visible()
 
-        execute = self.ModelGraph.execute
-
-        def direct_execute(ids, data):
-            extension, content, _direct_print, filename = execute(ids, data)
-            return extension, content, True, filename
-
-        with patch.object(
-                self.ModelGraph, 'execute', side_effect=direct_execute):
+        with patch.object(self.ModelGraph, 'execute',
+                return_value=('png', content, True, 'Graph')):
             print_menu.get_by_role(
                 'menuitem', name='Graph', exact=True).click()
             expect(page.get_by_role(
@@ -125,3 +128,4 @@ class TestReport(WebTestCase):
         qz_print = page.evaluate('window.cassiniQZPrint')
         self.assertEqual(qz_print['configuration']['printer'], 'Graph')
         self.assertEqual(qz_print['data'][0]['type'], 'pixel')
+        self.assertEqual(qz_print['data'][0]['data'], image)
