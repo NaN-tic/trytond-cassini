@@ -2635,7 +2635,7 @@ class HelpPanel(CassiniEndpoint):
                     data_uploaded_files='true',
                     aria_live='polite')
                 textarea(
-                    id='message', name='content', rows=3,
+                    id='message', name='content', rows=1,
                     placeholder=_('Ask the assistant…'),
                     aria_label=_('Message'),
                     disabled=not enabled or None,

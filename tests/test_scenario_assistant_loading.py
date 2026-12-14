@@ -276,7 +276,21 @@ class TestAssistantLoading(ChatTestCase):
         self.assertAlmostEqual(stop.bounding_box()['y'],
             send.bounding_box()['y'], delta=1)
         message = page.get_by_label('Message', exact=True)
+        expect(message).to_have_js_property('rows', 1)
+        single_height = message.bounding_box()['height']
+        message.fill('First line')
+        for rows in range(2, 5):
+            message.press('Shift+Enter')
+            expect(message).to_have_js_property('rows', rows)
+        full_height = message.bounding_box()['height']
+        self.assertGreater(full_height, single_height)
+        message.press('Shift+Enter')
+        expect(message).to_have_value('First line' + '\n' * 4)
+        self.assertEqual(message.bounding_box()['height'], full_height)
+        self.assertTrue(message.evaluate(
+            'input => input.scrollHeight > input.clientHeight'))
         message.fill('Unsent follow-up')
+        self.assertEqual(message.bounding_box()['height'], single_height)
         upload = page.locator('[data-chat-files]')
         upload.set_input_files({
                 'name': 'draft.txt', 'mimeType': 'text/plain',

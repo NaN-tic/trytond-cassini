@@ -3045,6 +3045,7 @@
                 if (!message.isConnected) return;
                 if (text) {
                     message.value = [message.value.trim(), text].filter(Boolean).join(" ");
+                    message.dispatchEvent(new Event("input", {bubbles: true}));
                 }
                 if (capture.send && text) {
                     form.requestSubmit();
@@ -3888,6 +3889,10 @@
     });
 
     listen(document, "input", function (event) {
+        if (event.target.matches(".vs-chat-message-input")) {
+            event.target.rows = event.target.value.split("\n", 4).length;
+            return;
+        }
         const urlInput = event.target.closest("[data-url-input]");
         if (urlInput) {
             syncURLWidget(urlInput.closest("[data-url-widget]"));
