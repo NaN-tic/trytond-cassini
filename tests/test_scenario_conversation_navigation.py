@@ -5,12 +5,11 @@ from playwright.sync_api import Page, expect
 from trytond.pool import Pool
 from trytond.transaction import Transaction
 
-from trytond.modules.cassini.tests.tools import WebTestCase
+from trytond.modules.cassini.tests.tools import ChatTestCase
 from trytond.modules.voyager.tests.tools import browser
 
 
-class TestConversationNavigation(WebTestCase):
-    modules = ['cassini', 'nantic_connection']
+class TestConversationNavigation(ChatTestCase):
     timeout = 10000
     question = ('Long question ' + 'àéî  example ' * 1200 + '<test>'
         + '\n  hx_post="literal"\tend of question')
