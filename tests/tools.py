@@ -1,8 +1,10 @@
 import os
+import unittest
 from unittest.mock import patch
 
 from proteus import config as pconfig
 from trytond import __series__, backend
+from trytond.modules import get_modules
 from trytond.pool import Pool
 from trytond.tests import test_tryton
 from trytond.transaction import Transaction
@@ -69,3 +71,9 @@ class WebTestCase(voyager.WebTestCase):
         page.locator('#username').fill(self.user)
         page.locator('#password').fill(self.password)
         page.get_by_role('button', name='Sign in').click()
+
+
+@unittest.skipUnless('nantic_connection' in get_modules(),
+    'Chat scenarios require the optional nantic_connection module')
+class ChatTestCase(WebTestCase):
+    modules = ['cassini', 'nantic_connection']

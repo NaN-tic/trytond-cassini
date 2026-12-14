@@ -9,12 +9,11 @@ import trytond.config as config
 from trytond.pool import Pool
 from trytond.transaction import Transaction
 
-from trytond.modules.cassini.tests.tools import WebTestCase
+from trytond.modules.cassini.tests.tools import ChatTestCase
 from trytond.modules.voyager.tests.tools import browser
 
 
-class TestAssistantLoading(WebTestCase):
-    modules = ['cassini', 'nantic_connection']
+class TestAssistantLoading(ChatTestCase):
     timeout = 10000
 
     @classmethod
