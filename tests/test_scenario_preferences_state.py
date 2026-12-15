@@ -46,6 +46,14 @@ class TestPreferencesState(WebTestCase):
 
         dialog = page.locator('.vs-preferences-dialog')
         expect(dialog).to_be_visible()
+        desktop = page.viewport_size
+        page.set_viewport_size({'width': 360, 'height': 740})
+        self.assertTrue(dialog.evaluate(
+            'node => node.scrollWidth <= node.clientWidth'))
+        email = dialog.locator('[data-field="email"] input').bounding_box()
+        password = dialog.locator('[data-field="password"] input').bounding_box()
+        self.assertGreater(password['y'], email['y'])
+        page.set_viewport_size(desktop)
         with page.expect_navigation(wait_until='domcontentloaded'):
             with page.expect_response(
                     lambda response:

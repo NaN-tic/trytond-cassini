@@ -154,6 +154,9 @@ class TestMobileToolbar(WebTestCase):
             expect(popup.locator(':scope > *')).to_have_count(6)
 
         hold(names.last)
+        switch = popup.locator('.vs-row-switch').bounding_box()
+        attachments = popup.locator('.vs-attachment-popup').bounding_box()
+        self.assertGreater(attachments['x'] - switch['x'] - switch['width'], 4)
         expect(screen.locator('.vs-row-selected .vs-rec-name')).to_have_text(
             'Mobile Beta')
         action.locator('summary').click()
