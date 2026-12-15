@@ -29,7 +29,8 @@ class TestTreeLazyLoading(WebTestCase):
 
             Node.create([
                     {
-                        'name': 'Lazy record %03d' % index,
+                        'name': ('Lazy record %03d' % index
+                            + (' <tag> & "quotes"' if index == 125 else '')),
                         'sequence': index,
                         'amount': Decimal('10.25'),
                         }
@@ -232,6 +233,7 @@ class TestTreeLazyLoading(WebTestCase):
             main.evaluate(
                 'element => { element.scrollTop = element.scrollHeight; }')
         response_markup = response_info.value.text()
+        expect(rows.nth(125)).to_contain_text('Lazy record 125 <tag> & "quotes"')
         self.assertEqual(response_markup.count('<tr class="vs-row'), 100)
         self.assertNotIn('<table', response_markup)
         self.assertNotIn('<colgroup', response_markup)

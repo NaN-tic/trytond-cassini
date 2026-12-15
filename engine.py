@@ -156,6 +156,12 @@ class CassiniEngine:
         workspace.revision = values['revision']
         self.workspace = workspace
         self.interface = InterfaceState(decode_value(values['state']))
+        self.initial_tab_strip = self.tab_strip_state()
+
+    def tab_strip_state(self):
+        return (self.interface.data['active_tab'], [
+                (tab['id'], tab.get('title'), bool(tab.get('dirty')))
+                for tab in self.interface.tabs])
 
     @property
     def user(self):

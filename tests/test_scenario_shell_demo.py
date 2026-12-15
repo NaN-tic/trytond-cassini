@@ -127,6 +127,16 @@ class TestShellDemo(WebTestCase):
     def test(self, page: Page):
         self.login(page)
 
+        script = page.locator('script[src*="/cassini-static/app.js"]')
+        url = self.base_url + script.get_attribute('src')
+        bundle = page.request.get(url)
+        self.assertEqual(bundle.status, 200)
+        self.assertIn('immutable', bundle.headers['cache-control'])
+        cached = page.request.get(url, headers={
+                'If-None-Match': bundle.headers['etag'],
+                })
+        self.assertEqual(cached.status, 304)
+
         expect(page.locator('#main-menu')).to_have_count(0)
         expect(page.locator('#help-sidebar')).to_have_count(0)
         panel_controls = page.get_by_role(

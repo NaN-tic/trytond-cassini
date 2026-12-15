@@ -74,6 +74,7 @@ class TestFormSwitchLoading(WebTestCase):
         window_menu.locator('.vs-window-title').click()
         expect(window_menu.get_by_role(
                 'menuitem', name='Cassini Toolbar Export')).to_have_count(0)
+        tabs = page.locator('#workspace-tabs').element_handle()
         page.get_by_label('Switch view').click()
         expect(page.get_by_text(
             'Cassini Form Loading A', exact=True)).to_be_visible()
@@ -85,6 +86,7 @@ class TestFormSwitchLoading(WebTestCase):
         expect(page.locator('[data-field="name"] input')).to_have_value(
             'Cassini Form Loading B')
 
+        self.assertTrue(tabs.evaluate('element => element.isConnected'))
         with Transaction().start(self.database, 1) as transaction:
             Group = Pool().get('res.group')
             group, = Group.search([('name', '=', 'Cassini Form Loading B')])

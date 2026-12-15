@@ -285,15 +285,20 @@ class Workspace(ModelSQL, ModelView):
     def store(self, interface):
         # A clean row's baseline is identical to its values. Store it
         # once without dropping any of the rows loaded by a lazy tree.
-        data = encode_value(interface.data)
-        for tab in data['tabs']:
-            if tab.get('kind') == 'window':
-                for record in tab.get('records', {}).values():
+        data = interface.data.copy()
+        data['tabs'] = []
+        for tab in interface.tabs:
+            if tab.get('kind') == 'window' and tab.get('records'):
+                tab = tab.copy()
+                records = tab['records'].copy()
+                for key, record in records.items():
                     if (not record.get('dirty') and not record.get('new')
                             and 'values' in record
                             and record.get('baseline') == record['values']):
-                        record['baseline'] = None
-        self.state = data
+                        records[key] = dict(record, baseline=None)
+                tab['records'] = records
+            data['tabs'].append(tab)
+        self.state = encode_value(data)
         self.revision += 1
         self.save()
 
