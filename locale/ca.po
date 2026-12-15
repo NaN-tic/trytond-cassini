@@ -2045,11 +2045,11 @@ msgstr "Crea el registre relacionat des de la seva finestra"
 
 msgctxt "xgettext:x:"
 msgid "Created at"
-msgstr "Data de creació"
+msgstr "Creat el"
 
 msgctxt "xgettext:x:"
 msgid "Created by"
-msgstr "Usuari de creació"
+msgstr "Creat per"
 
 msgctxt "xgettext:x:"
 msgid "Create…"
@@ -2281,6 +2281,10 @@ msgstr "L'amplada de columna no és vàlida"
 msgctxt "xgettext:x:"
 msgid "Invalid column widths"
 msgstr "Les amplades de columna no són vàlides"
+
+msgctxt "xgettext:x:"
+msgid "Invalid date or time"
+msgstr "La data o l’hora no és vàlida"
 
 msgctxt "xgettext:x:"
 msgid "Invalid decimal value"

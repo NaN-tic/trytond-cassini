@@ -27,7 +27,8 @@ from trytond.transaction import Transaction
 from . import state
 from .search import (
     COMMON_SEARCH_FIELDS as SEARCH_COMMON_SEARCH_FIELDS,
-    date_format, domain_defaults, parse_date, search_domain_parser,
+    convert_value, date_format, domain_defaults, format_value, parse_date,
+    quote, search_domain_parser, to_local_datetime,
     search_field_definitions, time_format, to_server_datetime)
 from werkzeug.wrappers import Response
 from werkzeug.utils import secure_filename
@@ -1994,6 +1995,24 @@ class CassiniEngine:
                 }
             if not cleaned:
                 continue
+            if definition.get('type') in {'date', 'datetime', 'timestamp', 'time'}:
+                context = decode_value(tab.get('search_context', {}))
+                bounds = {}
+                for bound, operator in [('from', '>='), ('to', '<=')]:
+                    if bound not in cleaned:
+                        continue
+                    value = convert_value(definition, cleaned[bound], context)
+                    if value is None:
+                        raise ValueError(_('Invalid date or time'))
+                    domain.append((name, operator, value))
+                    labels.append('%s: %s%s' % (
+                        quote(title), operator,
+                        format_value(definition, value, context)))
+                    if isinstance(value, datetime):
+                        value = to_local_datetime(value, context)
+                    bounds[bound] = value.isoformat()
+                search_filters[name] = bounds
+                continue
             search_filters[name] = cleaned
             if cleaned.get('value'):
                 raw_value = cleaned['value']
@@ -2569,26 +2588,6 @@ class CassiniEngine:
             try:
                 value = Decimal(raw_value)
             except InvalidOperation:
-                return [('id', '=', None)]
-        elif type_ == 'date':
-            try:
-                value = date.fromisoformat(raw_value)
-            except ValueError:
-                return [('id', '=', None)]
-        elif type_ in {'datetime', 'timestamp'}:
-            try:
-                value = datetime.fromisoformat(raw_value)
-            except ValueError:
-                return [('id', '=', None)]
-            zone = Transaction().context.get('timezone')
-            if zone and value.tzinfo is None:
-                value = value.replace(
-                    tzinfo=timezone.get_tzinfo(zone)).astimezone(
-                        timezone.UTC).replace(tzinfo=None)
-        elif type_ == 'time':
-            try:
-                value = time.fromisoformat(raw_value)
-            except ValueError:
                 return [('id', '=', None)]
         elif type_ in {'selection', 'multiselection'}:
             selection = definition.get('selection') or []

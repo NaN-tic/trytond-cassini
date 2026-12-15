@@ -694,6 +694,11 @@ class TestViewsWidgets(WebTestCase):
             'data-temporal-format', '%d/%m/%Y')
         with page.expect_response(
                 lambda response: '/field/date_value' in response.url):
+            date_input.fill('3/4/25')
+            date_input.blur()
+        expect(date_input).to_have_value('03/04/2025')
+        with page.expect_response(
+                lambda response: '/field/date_value' in response.url):
             date_input.fill('0101')
             date_input.blur()
         expect(date_input).to_have_value('01/01/%s' % date.today().year)
@@ -718,6 +723,13 @@ class TestViewsWidgets(WebTestCase):
             }''')
         expect(date_input).to_have_attribute(
             'data-temporal-value', browser_today)
+        datetime_input = page.locator(
+            '[data-field="datetime_value"] [data-temporal-input]')
+        with page.expect_response(
+                lambda response: '/field/datetime_value' in response.url):
+            datetime_input.fill('7/4/24 8:3')
+            datetime_input.press('Enter')
+        expect(datetime_input).to_have_value('07/04/2024 08:03:00')
         time_input = page.locator(
             '[data-field="time_value"] [data-temporal-input]')
         expect(time_input).to_have_attribute('type', 'text')

@@ -627,68 +627,45 @@
         if (!value) {
             return null;
         }
-        const format = input.dataset.temporalFormat || "";
-        const tokens = [];
-        const patterns = {
-            Y: "(\\d{4})", y: "(\\d{2})", m: "(\\d{1,2})",
-            d: "(\\d{1,2})", H: "(\\d{1,2})", I: "(\\d{1,2})",
-            M: "(\\d{1,2})", S: "(\\d{1,2})", p: "(AM|PM|am|pm)",
-        };
-        let expression = "^";
-        for (let index = 0; index < format.length; index += 1) {
-            if (format[index] === "%" && index + 1 < format.length) {
-                const token = format[index + 1];
-                index += 1;
-                if (token === "%") {
-                    expression += "%";
-                } else if (patterns[token]) {
-                    expression += patterns[token];
-                    tokens.push(token);
-                } else {
-                    expression += ".+?";
-                }
-            } else if (/\s/.test(format[index])) {
-                expression += "\\s+";
+        let format = input.dataset.temporalFormat || "";
+        if (/^\d{4}-\d{2}-\d{2}/.test(value)) {
+            format = "%Y-%m-%d %H:%M:%S";
+        }
+        // Like Sao's Moment parser, consume components in locale order.
+        // Missing leading calendar components come from today, trailing
+        // ones start at January / day one. Omitted clock parts are zero.
+        const now = new Date();
+        const parts = {H: 0, M: 0, S: 0};
+        let rest = value.replace(/^(\d{4}-\d{2}-\d{2})T/, "$1 ");
+        let meridiem;
+        for (const token of format.match(/%[YymdHIMSp]/g) || []) {
+            if (!rest) {
+                break;
+            }
+            const pattern = token === "%Y" ? /^\d{1,4}/ :
+                token === "%p" ? /^(AM|PM)/i : /^\d{1,2}/;
+            const raw = rest.match(pattern)?.[0];
+            if (!raw) {
+                return null;
+            }
+            rest = rest.slice(raw.length).replace(/^[./:\s,-]+/, "");
+            if (token === "%p") {
+                meridiem = raw.toUpperCase();
+            } else if (token === "%y" || (token === "%Y" && raw.length === 2)) {
+                parts.Y = Number(raw) + (Number(raw) > 68 ? 1900 : 2000);
             } else {
-                expression += format[index].replace(
-                    /[.*+?^${}()|[\]\\]/g, "\\$&");
+                parts[token[1]] = Number(raw);
             }
         }
-        let match = value.match(new RegExp(expression + "$"));
-        if (!match && /^\d+$/.test(value) && tokens.length) {
-            const compactExpression = tokens.map(function (token, index) {
-                const pattern = token === "Y" ? "(\\d{2,4})" :
-                    token === "y" ? "(\\d{2})" : "(\\d{1,2})";
-                return index ? pattern + "?" : pattern;
-            }).join("");
-            match = value.match(new RegExp("^" + compactExpression + "$"));
-        }
-        if (!match) {
+        if (rest) {
             return null;
         }
-        const now = new Date();
-        const parts = {
-            Y: now.getFullYear(), m: now.getMonth() + 1,
-            d: now.getDate(), H: 0, M: 0, S: 0,
-        };
-        let meridiem = null;
-        tokens.forEach((token, index) => {
-            const raw = match[index + 1];
-            if (raw === undefined) {
-                return;
-            }
-            if (token === "p") {
-                meridiem = raw.toUpperCase();
-            } else if (token === "y" ||
-                    (token === "Y" && raw.length === 2)) {
-                const year = Number(raw);
-                parts.Y = year + (year >= 69 ? 1900 : 2000);
-            } else {
-                parts[token] = Number(raw);
-            }
-        });
-        if (tokens.includes("I")) {
-            parts.H = parts.I % 12 + (meridiem === "PM" ? 12 : 0);
+        parts.d ??= parts.Y == null && parts.m == null ? now.getDate() : 1;
+        parts.m ??= parts.Y == null ? now.getMonth() + 1 : 1;
+        parts.Y ??= now.getFullYear();
+        if (parts.I != null) {
+            parts.H = meridiem ? parts.I % 12 + (meridiem === "PM" ? 12 : 0) :
+                parts.I;
         }
         if (parts.m < 1 || parts.m > 12 || parts.d < 1 ||
                 parts.H < 0 || parts.H > 23 || parts.M < 0 ||
@@ -729,9 +706,9 @@
     }
 
     function setTemporalValue(input, date) {
-        input.value = temporalFormat(date, input.dataset.temporalFormat);
-        input.dataset.temporalValue = temporalISO(
-            date, input.dataset.temporalKind);
+        input.value = date ? temporalFormat(date, input.dataset.temporalFormat) : "";
+        input.dataset.temporalValue = date ? temporalISO(
+            date, input.dataset.temporalKind) : "";
         const picker = input.closest("[data-temporal-widget]")
             ?.querySelector("[data-temporal-picker-input]");
         if (picker) {
@@ -754,12 +731,14 @@
             result.setDate(Math.min(day, lastDay));
             return result;
         }
+        if (unit === "day" || unit === "week") {
+            result.setDate(result.getDate() + amount * (unit === "week" ? 7 : 1));
+            return result;
+        }
         const milliseconds = {
             second: 1000,
             minute: 60 * 1000,
             hour: 60 * 60 * 1000,
-            day: 24 * 60 * 60 * 1000,
-            week: 7 * 24 * 60 * 60 * 1000,
         }[unit];
         return new Date(result.getTime() + amount * milliseconds);
     }
@@ -1619,13 +1598,17 @@
         }
         const query = input.value.trimStart().toLocaleLowerCase();
         const canComplete = Boolean(query);
+        // A server completion can reformat the query (e.g. 1/2 -> 01/02).
+        let matches = completion.dataset.query === input.value ?
+            Number(completion.dataset.matchCount) : 0;
         let visible = 0;
         for (const option of completion.querySelectorAll(
                 "[data-search-completion-option]")) {
             const value = (
                 option.dataset.searchCompletionOption || ""
             ).toLocaleLowerCase();
-            option.hidden = !canComplete || !value.startsWith(query);
+            option.hidden = !canComplete || (matches <= 0 && !value.startsWith(query));
+            matches -= 1;
             if (!option.hidden) {
                 visible += 1;
             }
@@ -4573,10 +4556,15 @@
     listen(document, "change", function (event) {
         const picker = event.target.closest?.(
             "[data-temporal-picker-input]");
-        if (picker?.value) {
+        if (picker) {
             const input = picker.closest("[data-temporal-widget]")
                 ?.querySelector("[data-temporal-input]");
             if (!input) {
+                return;
+            }
+            if (!picker.value) {
+                setTemporalValue(input, null);
+                input.dispatchEvent(new Event("change", {bubbles: true}));
                 return;
             }
             const parts = picker.value.split(/[T:-]/).map(Number);
@@ -4600,7 +4588,7 @@
         const input = event.target.closest?.("[data-temporal-input]");
         if (input) {
             const value = temporalParse(input);
-            if (value) {
+            if (value || !input.value.trim()) {
                 setTemporalValue(input, value);
             }
         }
