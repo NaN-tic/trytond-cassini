@@ -7,7 +7,7 @@ from functools import cached_property
 from xml.etree import ElementTree
 
 from dominate.tags import (
-    a, button, div, iframe, img, input_, label, object_, option, progress,
+    a, button, div, iframe, img, input_, label, object_, option,
     select, span, textarea, ul)
 from trytond import __series__
 from trytond.model import fields
@@ -196,6 +196,7 @@ class WidgetRenderer:
         }
     url_widgets = {'url', 'email', 'callto', 'sip'}
     textarea_widgets = {'code', 'text', 'richtext', 'html'}
+    progress_widgets = {'progress', 'progressbar'}
     numeric_widgets = {'integer', 'float', 'numeric', 'timedelta'}
     date_widgets = {'date', 'datetime', 'timestamp', 'time'}
     relation_widgets = {'many2one', 'one2one'}
@@ -812,6 +813,9 @@ class WidgetRenderer:
                     or definition.get('string')
                     or name))
 
+        if widget in self.progress_widgets:
+            return self.progress_bar(name, value, definition, attributes)
+
         if widget in self.numeric_widgets:
             step = '1' if widget == 'integer' else 'any'
             factor = float(attributes.get('factor', 1) or 1)
@@ -1282,14 +1286,6 @@ class WidgetRenderer:
                                     title=_('Clear'), aria_label=_('Clear'),
                                     **clear_values):
                                 icon('clear')
-            return control
-
-        if widget == 'progressbar':
-            numeric = float(value or 0)
-            maximum = float(attributes.get('max', 1) or 1)
-            with div(cls='vs-progress') as control:
-                progress(value=numeric, max=maximum)
-                span('%d%%' % (100 * numeric / maximum if maximum else 0))
             return control
 
         return input_(type='text', value=stringify(value), **common)
@@ -2184,11 +2180,40 @@ class WidgetRenderer:
                         hx_swap='outerHTML')
         return suggestions
 
+    def progress_bar(self, name, value, definition, attributes, *, text_only=False):
+        maximum = Decimal(attributes.get('max') or '1')
+        percent = Decimal(0)
+        text = ''
+        if value not in (None, '') and maximum > 0:
+            percent = Decimal(str(value)) * 100 / maximum
+            digits = self.evaluate(attributes.get('digits', definition.get('digits')))
+            if (isinstance(digits, (list, tuple)) and len(digits) > 1
+                    and digits[1] is not None):
+                # Sao shifts the field precision when applying a factor of 100.
+                places = max(0, digits[1] - 2)
+            else:
+                places = max(0, -round(percent, 3).normalize().as_tuple().exponent)
+            text = self.format_numeric(name, percent, {
+                    'widget': 'numeric', 'digits': (None, places),
+                    }) + '%'
+        if text_only:
+            return text
+        width = min(100, max(0, percent))
+        return div(
+            span(text), cls='vs-progress', role='progressbar',
+            aria_label=attributes.get('string') or definition.get('string') or name,
+            aria_valuemin='0', aria_valuemax='100', aria_valuenow=float(width),
+            aria_valuetext=text or None, title=text or None,
+            style=f'--vs-progress-width:{width:f}%')
+
     def display(self, name, attributes=None, *, text_only=False):
         attributes = attributes or {}
         definition = self.view.get('fields', {}).get(name, {})
         widget = attributes.get('widget') or definition.get('type', 'char')
         value = self.values.get(name)
+        if widget in self.progress_widgets:
+            return self.progress_bar(
+                name, value, definition, attributes, text_only=text_only)
         symbol_value = value
         relation_value = None
         relation = definition.get('relation')
