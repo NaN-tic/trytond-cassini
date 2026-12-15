@@ -754,6 +754,10 @@ class DomainParser:
             if character == ')':
                 closing += 1
         ending, depth = self.ending_clause(domain)
+        # A relation name is free text. Quoting the field label or adding
+        # whitespace is not a completion for the value being typed.
+        if ending and len(ending) == 3 and ending[0].endswith('.rec_name'):
+            return
         depth -= closing
 
         def trim_depth(text):

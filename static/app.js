@@ -1673,7 +1673,17 @@
         });
     }
 
+    // Only typing starts completion. Restoring focus after a search or
+    // receiving a delayed draft must not reopen a dismissed list.
+    const completingSearch = new WeakSet();
+    listen(document, "submit", event => {
+        if (event.target.matches(".vs-search-form")) {
+            closeSearchCompletion(event.target.querySelector("[data-search-autocomplete]"));
+        }
+    }, true);
+
     function closeSearchCompletion(input) {
+        completingSearch.delete(input);
         const form = input?.closest(".vs-search-form");
         const completion = form?.querySelector(
             "[data-search-completion-list]");
@@ -1693,6 +1703,7 @@
     }
 
     function updateSearchCompletion(input) {
+        if (!completingSearch.has(input)) return;
         const form = input.closest(".vs-search-form");
         const completion = form?.querySelector(
             "[data-search-completion-list]");
@@ -1700,17 +1711,18 @@
             return;
         }
         const query = input.value.trimStart().toLocaleLowerCase();
-        const canComplete = Boolean(query);
-        // A server completion can reformat the query (e.g. 1/2 -> 01/02).
+        // Filter field names locally while typing. After a colon only the
+        // parser can supply completions (including reformatted dates).
+        const fieldPrefix = query && !query.includes(":");
         let matches = completion.dataset.query === input.value ?
-            Number(completion.dataset.matchCount) : 0;
+            Number(completion.dataset.matchCount || 0) : 0;
         let visible = 0;
         for (const option of completion.querySelectorAll(
                 "[data-search-completion-option]")) {
             const value = (
                 option.dataset.searchCompletionOption || ""
             ).toLocaleLowerCase();
-            option.hidden = !canComplete || (matches <= 0 && !value.startsWith(query));
+            option.hidden = !(matches > 0 || (fieldPrefix && value.startsWith(query)));
             matches -= 1;
             if (!option.hidden) {
                 visible += 1;
@@ -4266,6 +4278,7 @@
         }
         const search = event.target.closest("[data-search-autocomplete]");
         if (search) {
+            completingSearch.add(search);
             updateSearchCompletion(search);
         }
         const globalSearch = event.target.closest(
