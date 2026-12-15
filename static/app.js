@@ -627,6 +627,8 @@
             return;
         }
         screen.dataset.initialFocus = "false";
+        // Browsing an existing record should not summon the soft keyboard.
+        if (!modalScreen && compactLayout.matches && !form.dataset.newRecord) return;
         if (!modalScreen && document.activeElement?.matches(
                 "input, textarea, select, [contenteditable=true]")) {
             return;
