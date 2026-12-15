@@ -52,6 +52,7 @@ class TestWebClient(WebTestCase):
         expect(page.get_by_role(
                 'heading', name='Sign in')).to_be_visible()
         page.locator('#username').fill(self.user)
+        page.get_by_role('button', name='Sign in').click()
         page.locator('#password').fill(self.password)
         sign_in = page.get_by_role('button', name='Sign in')
         sign_in.hover()

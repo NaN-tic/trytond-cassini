@@ -1,0 +1,42 @@
+(function () {
+    "use strict";
+
+    // Tryton decides which challenge comes next. Keep previous answers only
+    // for this attempt, never in the response markup or browser history.
+    let answers = new FormData();
+    document.addEventListener("submit", async event => {
+        const form = event.target;
+        if (!form.matches(".vs-login-form")) return;
+        event.preventDefault();
+        if (form.hasAttribute("aria-busy")) return;
+        form.setAttribute("aria-busy", "true");
+        for (const [name, value] of new FormData(form)) answers.set(name, value);
+        try {
+            const response = await fetch(form.action, {
+                method: "POST", body: answers, cache: "no-store",
+                headers: {"X-Requested-With": "XMLHttpRequest"},
+            });
+            if (!response.ok) throw new Error();
+            const target = response.headers.get("X-Cassini-Location");
+            if (target || response.redirected) {
+                answers = new FormData();
+                location.replace(target || response.url);
+                return;
+            }
+            const doc = new DOMParser().parseFromString(await response.text(), "text/html");
+            const page = doc.querySelector(".vs-login-page");
+            if (!page) throw new Error();
+            if (page.querySelector("#username")) answers = new FormData();
+            document.querySelector(".vs-login-page").replaceWith(page);
+            page.querySelector("[autofocus]")?.focus();
+            if (page.querySelector("#webauthn")) {
+                const script = document.createElement("script");
+                script.src = page.querySelector("script[src]").src;
+                document.head.append(script);
+            }
+        } catch {
+            form.removeAttribute("aria-busy");
+            form.querySelector("[data-login-error]").hidden = false;
+        }
+    });
+}());

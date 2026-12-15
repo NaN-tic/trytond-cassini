@@ -355,6 +355,7 @@ class TestViewsWidgets(WebTestCase):
         expect(page.locator('link[rel="icon"]')).to_have_attribute(
             'href', '/cassini-icons/tryton-icon.png')
         page.locator('#username').fill(self.user)
+        page.get_by_role('button', name='Sign in').click()
         page.locator('#password').fill(self.password)
         page.get_by_role('button', name='Sign in').click()
         profile = page.locator('.vs-hint-profile .vs-welcome-hint-label')

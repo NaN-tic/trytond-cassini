@@ -207,6 +207,7 @@ class TestURLActionsShare(WebTestCase):
         expect(anonymous_page.locator('input[name="next"]')).to_have_value(
             urlsplit(shared['url']).path)
         anonymous_page.locator('#username').fill(self.user)
+        anonymous_page.get_by_role('button', name='Sign in').click()
         anonymous_page.locator('#password').fill(self.password)
         anonymous_page.get_by_role('button', name='Sign in').click()
         anonymous_page.wait_for_url(shared['url'])
@@ -222,6 +223,7 @@ class TestURLActionsShare(WebTestCase):
             f'{self.base_url}/{self.database}/cassini/',
             wait_until='domcontentloaded')
         recipient_page.locator('#username').fill(self.recipient)
+        recipient_page.get_by_role('button', name='Sign in').click()
         recipient_page.locator('#password').fill(self.password)
         recipient_page.get_by_role('button', name='Sign in').click()
         expect(recipient_page.locator('#cassini')).to_be_visible()

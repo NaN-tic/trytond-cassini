@@ -214,6 +214,7 @@ class TestDynamicWidgets(WebTestCase):
                 other = recipient.new_page()
                 other.goto(dashboard_url, wait_until='domcontentloaded')
                 other.locator('#username').fill(self.user)
+                other.get_by_role('button', name='Sign in').click()
                 other.locator('#password').fill(self.password)
                 other.get_by_role('button', name='Sign in').click()
                 expect(other.locator('.vs-dashboard-screen')).to_be_visible()
