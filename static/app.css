@@ -2562,6 +2562,16 @@ textarea.vs-input {
     box-shadow: var(--vs-shadow);
 }
 
+[data-x2many-add-widget] .vs-relation-completion {
+    position: fixed;
+    inset: var(--choices-top) auto auto var(--choices-left);
+    min-width: var(--choices-input);
+    max-width: min(42rem, var(--choices-width));
+    max-height: min(18rem, var(--choices-height));
+    margin: 0;
+    color: inherit;
+}
+
 .vs-reference:focus-within > .vs-relation-completion:not(:empty),
 .vs-relation:focus-within
     .vs-relation-completion[data-open="true"]:not(:empty) {
