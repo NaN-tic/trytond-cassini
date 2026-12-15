@@ -1810,6 +1810,7 @@ class ViewRenderer:
             X2ManyAction = self.pool.get('cassini.x2many.action')
             OpenRelationRecord = self.pool.get(
                 'cassini.open.relation.record')
+            OpenRelationNew = self.pool.get('cassini.open.relation.new')
         sequence_field = root.attrib.get('sequence')
         reorderable = bool(
             sequence_field
@@ -2181,6 +2182,24 @@ class ViewRenderer:
                             if row_visual in {
                                 'muted', 'success', 'warning', 'danger'}
                             else None)
+                        if relation_search_origin:
+                            row_open_url = None
+                        elif not relation_origin:
+                            row_open_url = open_url.replace('__record__', segment)
+                        elif record.get('id'):
+                            row_open_url = OpenRelationRecord.url(
+                                tab=tab['id'], model=tab['model'],
+                                record=record['id'],
+                                source_record=relation_origin['record'],
+                                field=relation_origin['field'])
+                        elif (relation_origin.get('type') == 'one2many'
+                                and relation_origin.get('editable')
+                                and tab['access']['create']):
+                            row_open_url = OpenRelationNew.url(
+                                tab=tab['id'], record=relation_origin['record'],
+                                field=relation_origin['field'], item=key)
+                        else:
+                            row_open_url = None
                         with tr(
                                 cls='vs-row%s%s%s%s%s%s%s%s' % (
                                     ' vs-row-selected'
@@ -2237,18 +2256,7 @@ class ViewRenderer:
                                 data_row_select_swap=(
                                     'none' if relation_origin else
                                     'outerHTML'),
-                                data_row_open_url=(
-                                    None if relation_search_origin
-                                    or (relation_origin
-                                        and not record.get('id')) else
-                                    OpenRelationRecord.url(
-                                        tab=tab['id'], model=tab['model'],
-                                        record=record.get('id'),
-                                        source_record=relation_origin[
-                                            'record'],
-                                        field=relation_origin['field'])
-                                    if relation_origin else
-                                    open_url.replace('__record__', segment)),
+                                data_row_open_url=row_open_url,
                                 data_row_open_target=(
                                     '#workspace' if relation_origin else
                                     tree_target),

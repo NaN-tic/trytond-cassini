@@ -295,3 +295,67 @@ class TestPartyEmbeddedEditing(WebTestCase):
         dialog.get_by_role('button', name='Cancel', exact=True).click()
         expect(dialog).to_have_count(0)
         expect(contact_values).to_have_count(3)
+
+        # OK updates the party draft. A separate transaction must still
+        # see the old address until the party itself is saved.
+        with Transaction().start(self.database, 1):
+            Contact = Pool().get('party.contact_mechanism')
+            original, = Contact.search([('value', '=', 'edited@example.test')])
+            contact_id = original.id
+        contact_values.nth(1).dblclick()
+        with page.expect_response(
+                lambda response: response.url.endswith('/field/email')):
+            email.fill('popup@example.test')
+        dialog.get_by_role('button', name='OK', exact=True).click()
+        expect(dialog).to_have_count(0)
+        expect(contact_values.nth(1)).to_have_value('popup@example.test')
+        with Transaction().start(self.database, 1):
+            self.assertEqual(Contact(contact_id).value, 'edited@example.test')
+        page.reload(wait_until='domcontentloaded')
+        contact_values.nth(1).dblclick()
+        expect(email).to_have_value('popup@example.test')
+        dialog.get_by_role('button', name='Cancel', exact=True).click()
+        expect(dialog).to_have_count(0)
+        with page.expect_response(
+                lambda response: response.url.endswith('/records/save')):
+            page.get_by_role('button', name='Save', exact=True).click()
+        with Transaction().start(self.database, 1):
+            self.assertEqual(Contact(contact_id).value, 'popup@example.test')
+
+        # A new popup row on an existing party is a draft as well.
+        addresses.get_by_role('button', name='New', exact=True).click()
+        with page.expect_response(
+                lambda response: response.url.endswith('/field/party_name')):
+            dialog.locator('[data-field="party_name"] input').fill(
+                'Popup address')
+        dialog.get_by_role('button', name='OK', exact=True).click()
+        expect(address_name).to_have_value('Popup address')
+        with Transaction().start(self.database, 1):
+            Address = Pool().get('party.address')
+            self.assertFalse(Address.search([('party_name', '=', 'Popup address')]))
+        with page.expect_response(
+                lambda response: response.url.endswith('/records/save')):
+            page.get_by_role('button', name='Save', exact=True).click()
+        with Transaction().start(self.database, 1):
+            self.assertEqual(len(Address.search([
+                        ('party_name', '=', 'Popup address')])), 1)
+
+        # Accepting an edit while moving to a sibling must also be reversible.
+        contact_values.nth(1).dblclick()
+        with page.expect_response(
+                lambda response: response.url.endswith('/field/email')):
+            email.fill('discard@example.test')
+        dialog.get_by_role('button', name='Next', exact=True).click()
+        page.get_by_role('alertdialog').get_by_role(
+            'button', name='Save and continue', exact=True).click()
+        expect(email).to_have_value('second@example.test')
+        dialog.get_by_role('button', name='Previous', exact=True).click()
+        expect(email).to_have_value('discard@example.test')
+        dialog.get_by_role('button', name='Cancel', exact=True).click()
+        expect(contact_values.nth(1)).to_have_value('discard@example.test')
+        page.locator('.vs-tab-close').click()
+        page.get_by_role('alertdialog').get_by_role(
+            'button', name='Close without saving', exact=True).click()
+        expect(contact_values).to_have_count(0)
+        with Transaction().start(self.database, 1):
+            self.assertEqual(Contact(contact_id).value, 'popup@example.test')

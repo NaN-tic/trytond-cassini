@@ -289,6 +289,14 @@ class CassiniEngine:
         tab['return_tab'] = parent['id']
         if origin:
             tab['relation_origin'] = origin
+            if 'parent_field' in origin:
+                tab['relation_draft'] = True
+                tab['relation_parent_field'] = origin['parent_field']
+                tab['exclude_field'] = origin['parent_field']
+                if origin.get('readonly'):
+                    tab['access'] = dict(tab['access'], write=False)
+                else:
+                    self._restore_relation_draft(tab, str(record_id))
         self.save()
         return tab
 
@@ -1139,9 +1147,13 @@ class CassiniEngine:
         tab = self._tab(tab_id, kind='wizard')
         startup_action = bool(tab.get('startup_action'))
         Wizard = self.pool.get(tab['wizard_name'], type='wizard')
-        data = {
-            tab['wizard_state']: decode_value(values),
-            }
+        values = decode_value(values)
+        Model = self.pool.get(tab['model'])
+        for name in values.keys() & Model._fields.keys():
+            if Model._fields[name]._type == 'one2many':
+                values[name] = self._record_values(
+                    Model, {name: values[name]})[name]
+        data = {tab['wizard_state']: values}
         context = self.context(
             decode_value(tab.get('context', {})),
             decode_value(tab.get('data', {})))
@@ -1244,6 +1256,11 @@ class CassiniEngine:
         drafts = {k: record for k, record in tab['records'].items()
             if record.get('new') or record.get('dirty')}
         self.load_tab(tab, ids=[int(key)], refresh_count=refresh_count)
+        if tab.get('relation_draft'):
+            if tab['relation_origin'].get('readonly'):
+                tab['access'] = dict(tab['access'], write=False)
+            elif key not in drafts:
+                self._restore_relation_draft(tab, key)
         tab['records'].update(drafts)
         tab['record_order'] = order
         tab['current_record'] = key
@@ -3021,6 +3038,10 @@ class CassiniEngine:
     def save_record(self, tab_id, record_key):
         tab = self._tab(tab_id, kind='window')
         stored = tab['records'][record_key]
+        if tab.get('relation_draft'):
+            self._apply_relation_draft(tab, stored)
+            self.save()
+            return stored
         Model = self.pool.get(tab['model'])
         values = decode_value(stored['values'])
         baseline = decode_value(stored.get('baseline', {}))
@@ -3143,73 +3164,89 @@ class CassiniEngine:
                 self.save_record(tab_id, key)
         return self._tab(tab_id)
 
+    def _relation_draft_source(self, tab):
+        origin = tab['relation_origin']
+        parent = self._tab(origin['tab'])
+        if parent['kind'] == 'wizard':
+            source = parent
+        else:
+            source = parent['records'].get(origin['record'])
+            if not source:
+                raise ValueError(_('Unknown relation parent'))
+        name = origin['field']
+        items = decode_value(source['values'].get(name)) or []
+        return parent, source, name, list(items)
+
+    def _restore_relation_draft(self, tab, key):
+        """Overlay inline edits when opening or revisiting a saved child."""
+        _, _, _, items = self._relation_draft_source(tab)
+        stored = tab['records'][key]
+        for item in items:
+            if isinstance(item, dict) and item.get('id') == stored['id']:
+                for name, value in item.get('values', {}).items():
+                    stored['values'][name] = encode_value(value)
+                    stored['values'].pop(name + '.', None)
+                break
+
+    def _apply_relation_draft(self, tab, stored):
+        """Merge the child into its parent's draft without writing to Tryton."""
+        if not stored.get('new') and not stored.get('dirty'):
+            return
+        if tab['relation_origin'].get('readonly'):
+            raise ValueError(_('This relation field is read-only'))
+        parent, source, name, items = self._relation_draft_source(tab)
+        Model = self.pool.get(tab['model'])
+        values = decode_value(stored['values'])
+        changes = self._relation_draft_values(Model, values, stored['dirty'])
+        changes.pop(tab.get('relation_parent_field'), None)
+        key = tab['relation_origin'].get('item') or stored['key']
+        if stored.get('new'):
+            changes['__key__'] = key
+            replacement = changes
+        else:
+            baseline = decode_value(stored['baseline'])
+            for field in stored['dirty']:
+                if field in baseline and baseline[field] == values.get(field):
+                    changes.pop(field, None)
+        for index, item in enumerate(items):
+            if WidgetRenderer.x2many_item_key(item, index) != key:
+                continue
+            if not stored.get('new'):
+                draft = item.get('values', {}) if isinstance(item, dict) else {}
+                for field in stored['dirty']:
+                    draft.pop(field, None)
+                draft.update(changes)
+                replacement = (
+                    {'id': stored['id'], 'values': draft}
+                    if draft else stored['id'])
+            items[index] = replacement
+            break
+        else:
+            if not stored.get('new') or tab['relation_origin'].get('item'):
+                raise ValueError(_('Unknown related record'))
+            items.append(replacement)
+
+        if not parent.get('resource_relation'):
+            Parent = self.pool.get(parent['model'])
+            # Tryton expects plain child values for on_change. Keep the
+            # IDs, draft keys and sparse writes in the workspace afterwards.
+            raw = self._record_values(Parent, {name: items})[name]
+            if parent['kind'] == 'wizard':
+                self.update_wizard_field(parent['id'], name, raw)
+            else:
+                self.update_field(parent['id'], source['key'], name, raw)
+        source['values'][name] = encode_value(items)
+        state = source.setdefault('x2many', {}).setdefault(name, {})
+        state.update(current=key, selected=[key])
+        stored['dirty'] = []
+        tab['dirty'] = False
+
     def save_relation_draft(self, tab_id):
         tab = self._tab(tab_id, kind='window')
         if not tab.get('relation_draft'):
             raise ValueError(_('This tab is not a relation draft'))
-        origin = tab.get('relation_origin') or {}
-        parent = self._tab(origin.get('tab'))
-        record_key = tab.get('current_record')
-        stored = tab.get('records', {}).get(record_key)
-        if not stored or not stored.get('new'):
-            raise ValueError(_('Unknown relation draft'))
-
-        Model = self.pool.get(tab['model'])
-        values = decode_value(stored.get('values', {}))
-        names = set(stored.get('dirty', []))
-        create_values = self._relation_draft_values(Model, values, names)
-        create_values.pop(tab.get('relation_parent_field'), None)
-
-        field_name = origin.get('field')
-        if parent.get('kind') == 'wizard':
-            parent_values = decode_value(parent.get('values', {}))
-            relation_values = list(parent_values.get(field_name) or [])
-            if origin.get('item'):
-                for index, item in enumerate(relation_values):
-                    if WidgetRenderer.x2many_item_key(
-                            item, index) == origin['item']:
-                        relation_values[index] = create_values
-                        break
-                else:
-                    raise ValueError(_('Unknown related record'))
-            else:
-                relation_values.append(create_values)
-            self.update_wizard_field(
-                parent['id'], field_name, relation_values)
-        elif parent.get('kind') == 'window':
-            parent_record = parent.get('records', {}).get(
-                origin.get('record'))
-            if not parent_record:
-                raise ValueError(_('Unknown relation parent'))
-            parent_values = decode_value(parent_record.get('values', {}))
-            relation_values = list(parent_values.get(field_name) or [])
-            if origin.get('item'):
-                for index, item in enumerate(relation_values):
-                    if WidgetRenderer.x2many_item_key(
-                            item, index) == origin['item']:
-                        relation_values[index] = create_values
-                        break
-                else:
-                    raise ValueError(_('Unknown related record'))
-            else:
-                relation_values.append(create_values)
-            relation = parent.get('resource_relation')
-            if relation and field_name == relation['field']:
-                # This field belongs to the dialog, not the Tryton model.
-                # Only the outer OK should persist its pending changes.
-                key = origin.get('item') or record_key
-                create_values['__key__'] = key
-                parent_values[field_name] = relation_values
-                parent_record['values'] = encode_value(parent_values)
-                state = parent_record['x2many'][field_name]
-                state.update(current=key, selected=[key])
-            else:
-                self.update_field(
-                    parent['id'], parent_record['key'],
-                    field_name, relation_values)
-        else:
-            raise ValueError(_('Unknown relation parent'))
-
+        parent = self._tab(tab['relation_origin']['tab'])
+        self._apply_relation_draft(tab, tab['records'][tab['current_record']])
         self.interface.close(tab_id)
         self.interface.activate(parent['id'])
         self.save()
