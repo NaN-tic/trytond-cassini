@@ -684,6 +684,7 @@ class ViewRenderer:
                                     'vs-popup-item '
                                     'vs-popup-item-icon'),
                                 role='menuitem',
+                                data_shortcut_action='share',
                                 data_share_tab=ShareTabLink.url(tab=tab['id']),
                                 data_share_title=tab['title']):
                             icon('link')
