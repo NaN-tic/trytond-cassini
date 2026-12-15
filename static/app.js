@@ -131,18 +131,18 @@
         return new Date(year, month - 1, day);
     }
 
-    function seasonalLogoSource(date) {
+    function logoSeason(date) {
         const month = date.getMonth() + 1;
         const day = date.getDate();
         if (month === 1 && day >= 11 && day <= 15) {
-            return "/cassini-private-images/logo-birthday.png";
+            return "birthday";
         }
         if (month === 12 || (month === 1 && day < 7)) {
-            return "/cassini-private-images/logo-christmas.png";
+            return "christmas";
         }
         if ((month === 10 && day >= 30) ||
                 (month === 11 && day <= 2)) {
-            return "/cassini-private-images/logo-halloween.png";
+            return "halloween";
         }
         const today = new Date(
             date.getFullYear(), date.getMonth(), date.getDate());
@@ -152,21 +152,82 @@
         palmSunday.setDate(easter.getDate() - 7);
         easterMonday.setDate(easter.getDate() + 1);
         if (today >= palmSunday && today <= easterMonday) {
-            return "/cassini-private-images/logo-easter.png";
+            return "easter";
         }
         if (month === 3 && day === 8) {
-            return "/cassini-private-images/logo-women.png";
+            return "women";
         }
-        return "/cassini-private-images/logo.png";
+        return "";
     }
+
+    const seasonalGreetings = {
+        birthday: {
+            ca: "NaN-tic fa {age} anys! 🎂 Gràcies per confiar en nosaltres!",
+            es: "¡NaN-tic cumple {age} años! 🎂 ¡Gracias por confiar en nosotros!",
+            en: "NaN-tic turns {age}! 🎂 Thank you for your trust!",
+            zh: "NaN-tic 成立 {age} 周年！🎂 感谢您的信任！",
+            hu: "A NaN-tic {age} éves! 🎂 Köszönjük a bizalmát!",
+            km: "NaN-tic គម្រប់ {age} ឆ្នាំហើយ! 🎂 សូមអរគុណចំពោះការជឿទុកចិត្តរបស់អ្នក!",
+        },
+        christmas: {
+            ca: "Bon Nadal i Bones Festes! 🎄",
+            es: "¡Feliz Navidad y Felices Fiestas! 🎄",
+            en: "Merry Christmas and Happy Holidays! 🎄",
+            zh: "圣诞快乐，节日愉快！🎄",
+            hu: "Boldog karácsonyt és kellemes ünnepeket! 🎄",
+            km: "រីករាយបុណ្យណូអែល និងរីករាយថ្ងៃឈប់សម្រាក! 🎄",
+        },
+        halloween: {
+            ca: "Feliç Halloween! Que t'ho passis de pànic! 🎃",
+            es: "¡Feliz Halloween! ¡Que lo disfrutes! 🎃",
+            en: "Happy Halloween! Have a spooktacular time! 🎃",
+            zh: "万圣节快乐，祝您玩得开心！🎃",
+            hu: "Boldog halloweent! Kísértetiesen jó szórakozást! 🎃",
+            km: "រីករាយបុណ្យ Halloween! សូមឱ្យអ្នកសប្បាយរីករាយ! 🎃",
+        },
+        easter: {
+            ca: "Feliç Pasqua! Que gaudeixis d'aquesta temporada especial! 🐣",
+            es: "¡Feliz Pascua! ¡Que disfrutes esta temporada especial! 🐣",
+            en: "Happy Easter! Enjoy this special season! 🐣",
+            zh: "复活节快乐，祝您度过美好的节日！🐣",
+            hu: "Kellemes húsvéti ünnepeket! 🐣",
+            km: "រីករាយបុណ្យ Easter! 🐣",
+        },
+        women: {
+            ca: "Feliç Dia Internacional de la Dona ♀️!",
+            es: "¡Feliz Día Internacional de la Mujer ♀️!",
+            en: "Happy International Women's Day ♀️!",
+            zh: "国际妇女节快乐！♀️",
+            hu: "Boldog nemzetközi nőnapot! ♀️",
+            km: "រីករាយទិវានារីអន្តរជាតិ! ♀️",
+        },
+    };
 
     function applySeasonalLogo() {
         const logo = document.querySelector("[data-seasonal-logo]");
-        if (logo) {
-            const src = seasonalLogoSource(new Date());
-            if (logo.getAttribute("src") !== src) logo.src = src;
-        }
+        if (!logo) return;
+        const season = logoSeason(new Date());
+        const src = "/cassini-private-images/logo" + (season ? "-" + season : "") + ".png";
+        if (logo.getAttribute("src") !== src) logo.src = src;
+        const button = logo.closest(".vs-logo-button");
+        if (button) button.disabled = !season;
     }
+
+    listen(document, "click", event => {
+        if (!event.target.closest?.(".vs-logo-button")) return;
+        const today = new Date();
+        const messages = seasonalGreetings[logoSeason(today)];
+        if (!messages) return;
+        const lang = document.documentElement.lang.toLowerCase().split(/[-_]/)[0];
+        const toast = document.createElement("div");
+        toast.className = "vs-seasonal-toast";
+        toast.setAttribute("role", "status");
+        toast.textContent = (messages[lang] || messages.en)
+            .replace("{age}", today.getFullYear() - 2010);
+        document.querySelector(".vs-seasonal-toast")?.remove();
+        document.body.append(toast);
+        window.setTimeout(() => toast.remove(), 3000);
+    });
 
     function initializeSeasonalLogo() {
         applySeasonalLogo();
