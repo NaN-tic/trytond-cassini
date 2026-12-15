@@ -172,6 +172,9 @@ class TestMobileToolbar(WebTestCase):
         expect(search).to_have_count(0)
         name = screen.locator('[data-field=name] input')
         expect(name).to_have_value('Mobile Alpha')
+        expect(screen).to_have_attribute('data-initial-focus', 'false')
+        expect(screen.locator('.vs-form [autofocus], .vs-form :focus')
+            ).to_have_count(0)
 
         active_tab = screen.get_attribute('data-tab')
         url = page.url
@@ -260,6 +263,11 @@ class TestMobileToolbar(WebTestCase):
         search.click()
         expect(bar.locator('.vs-search-input')).to_be_focused()
         names.first.dblclick()
+        expect(screen).to_have_attribute('data-view', 'form')
+        expect(screen).to_have_attribute('data-initial-focus', 'false')
+        expect(name).not_to_be_focused()
+        name.click()
+        expect(name).to_be_focused()
         name.select_text()
         with page.expect_response(lambda r: '/field/name' in r.url):
             name.press_sequentially('Edited group')
@@ -268,3 +276,7 @@ class TestMobileToolbar(WebTestCase):
         dialog = page.locator('.vs-unsaved-dialog')
         dialog.get_by_role('button', name='Cancel').click()
         expect(name).to_have_value('Edited group')
+        actions.locator('[data-shortcut-action=new]').click()
+        dialog.get_by_role('button', name='Continue without saving').click()
+        expect(name).to_have_value('')
+        expect(name).to_be_focused()
