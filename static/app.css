@@ -3090,6 +3090,10 @@ textarea.vs-input {
     white-space: nowrap;
 }
 
+td > .vs-tree-content {
+    display: flex;
+}
+
 .vs-tree-content > .vs-field-compact {
     min-width: 0;
     flex: 1;

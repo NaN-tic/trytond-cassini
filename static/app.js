@@ -163,7 +163,8 @@
     function applySeasonalLogo() {
         const logo = document.querySelector("[data-seasonal-logo]");
         if (logo) {
-            logo.src = seasonalLogoSource(new Date());
+            const src = seasonalLogoSource(new Date());
+            if (logo.getAttribute("src") !== src) logo.src = src;
         }
     }
 
@@ -175,13 +176,15 @@
         }
     }
 
+    let translationSource;
+    let translations = {};
     function tr(source, variables) {
-        const element = document.querySelector(
-            "meta[name='cassini-translations']");
-        let translations = {};
-        if (element) {
+        const content = document.querySelector(
+            "meta[name='cassini-translations']")?.content;
+        if (content !== translationSource) {
+            translationSource = content;
             try {
-                translations = JSON.parse(element.content || "{}");
+                translations = JSON.parse(content || "{}");
             } catch (error) {
                 translations = {};
             }
@@ -513,8 +516,13 @@
         control?.focus({preventScroll: true});
     }
 
+    let initialFocusTimer;
     function scheduleInitialFormFocus() {
-        window.setTimeout(focusInitialForm, 50);
+        if (initialFocusTimer) return;
+        initialFocusTimer = window.setTimeout(() => {
+            initialFocusTimer = null;
+            focusInitialForm();
+        }, 50);
     }
 
     const initialFormFocusObserver = (
@@ -5214,13 +5222,16 @@
                 initializeCompactLayout();
             }
         }
+        // HTMX has inserted all out-of-band fragments before afterSwap.
+        // Selection and panel setup above are per element, the rest is global.
+        if (xhr?.cassiniInitialized) return;
+        if (xhr) xhr.cassiniInitialized = true;
         restoreFocus();
         initializeSearchCompletions();
         focusPendingSearch();
         scheduleInitialFormFocus();
         syncShellState();
-        syncWorkspaceStickyOffsets();
-        window.requestAnimationFrame(syncWorkspaceStickyOffsets);
+        scheduleWorkspaceStickyOffsets(event);
         scheduleChatPolling();
         initializeHelp(event.detail.requestConfig?.elt?.matches("[data-chat-form]"));
         initializeSeasonalLogo();
@@ -5506,6 +5517,7 @@
         connectionNotice?.remove();
         window.clearInterval(seasonalLogoTimer);
         window.clearTimeout(sidebarWidthTimer);
+        window.clearTimeout(initialFocusTimer);
         window.cancelAnimationFrame(workspaceStickyFrame);
         for (const observer of [workspaceResizeObserver, sidebarResizeObserver,
                 initialFormFocusObserver, tabStripResize, treeSizes, chartSizes, seenMessages]) {

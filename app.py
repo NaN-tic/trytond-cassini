@@ -343,18 +343,18 @@ def update_relation_source(
 
 
 def html_response(tag, headers=None):
-    markup = normalize_htmx_markup(tag.render())
+    markup = normalize_htmx_markup(tag.render(pretty=False))
     return Response(markup, content_type='text/html', headers=headers)
 
 
 def screen_response(engine, tab, all_out_of_band=False):
     renderer = ViewRenderer(engine.interface)
-    return FragmentResponse.response([
-            Fragment('screen-' + tab['id'], renderer.screen(tab)),
-            Fragment(
-                'workspace-tabs',
-                WorkspaceRenderer(engine.interface).tabs()),
-            ], stream=True, all_out_of_band=all_out_of_band)
+    fragments = [Fragment('screen-' + tab['id'], renderer.screen(tab))]
+    if engine.initial_tab_strip != engine.tab_strip_state():
+        fragments.append(Fragment('workspace-tabs',
+                WorkspaceRenderer(engine.interface).tabs()))
+    return FragmentResponse.response(fragments, stream=True,
+        all_out_of_band=all_out_of_band)
 
 
 def toolbar_state_fragments(interface, tab):
@@ -1966,8 +1966,8 @@ class Shell(CassiniEndpoint):
         shell_state = self.engine.interface.component('shell')
         PageLayout = Pool().get('cassini.page.layout')
         layout = PageLayout(render=False)
-        return layout.render_page(
-            app, theme=shell_state.get('theme', 'light'))
+        return html_response(layout.render_page(
+                app, theme=shell_state.get('theme', 'light')))
 
 
 class VersionChanges(CassiniEndpoint):
@@ -4808,8 +4808,7 @@ class LoadTreeRecords(CassiniEndpoint):
             if foot:
                 for row in list(foot.children):
                     fragment.add(row)
-        res = html_response(fragment)
-        return res
+        return html_response(fragment)
 
 
 class NavigateCalendar(CassiniEndpoint):
@@ -6096,9 +6095,8 @@ class X2ManyAction(CassiniEndpoint):
             current = str(record_id)
         elif self.action == 'new':
             Relation = Pool().get(definition['relation'])
-            relation_view, _rows = renderer.x2many_rows(
-                definition, attributes, relation_values, state,
-                state.get('view', modes[0]))
+            relation_view = renderer.x2many_view(
+                definition, attributes, state.get('view', modes[0]))
             field_names = [
                 name for name in relation_view.get('fields', {})
                 if name in Relation._fields]
@@ -6248,12 +6246,14 @@ class X2ManyAction(CassiniEndpoint):
             fragments.append(Fragment(modal, div(id=modal, cls=(
                             'vs-nested-modal-host' if endpoint == 'preferences'
                             else 'vs-modal-host'))))
-        if endpoint == 'record' and self.action != 'select':
+        # Navigation inside a relation leaves the parent record unchanged.
+        if endpoint == 'record' and update_value:
             fragments.extend(toolbar_state_fragments(
                     self.engine.interface, tab))
-            fragments.append(Fragment(
-                    'workspace-tabs',
-                    WorkspaceRenderer(self.engine.interface).tabs()))
+            if self.engine.initial_tab_strip != self.engine.tab_strip_state():
+                fragments.append(Fragment(
+                        'workspace-tabs',
+                        WorkspaceRenderer(self.engine.interface).tabs()))
         return FragmentResponse.response(
             fragments, stream=len(fragments) > 2)
 
@@ -6304,7 +6304,8 @@ class UpdateX2ManyField(CassiniEndpoint):
                 'view': modes[0], 'current': None, 'deleted': []})
         view_type = state.get('view', modes[0])
         relation_view, rows = renderer.x2many_rows(
-            definition, attributes, relation_values, state, view_type)
+            definition, attributes, relation_values, state, view_type,
+            item_key=self.item)
         row = next((row for row in rows if row['key'] == self.item), None)
         if not row or row.get('deleted'):
             raise ValueError(_('Unknown related record'))
@@ -7725,7 +7726,7 @@ class DownloadX2ManyBinary(CassiniEndpoint):
                 'view': modes[0], 'current': None, 'deleted': []})
         relation_view, rows = renderer.x2many_rows(
             definition, attributes, relation_values, state,
-            state.get('view', modes[0]))
+            state.get('view', modes[0]), item_key=self.item)
         row = next((row for row in rows if row['key'] == self.item), None)
         if not row or row.get('deleted'):
             raise ValueError(_('Unknown related record'))
