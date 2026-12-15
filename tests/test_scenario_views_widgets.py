@@ -1153,6 +1153,19 @@ class TestViewsWidgets(WebTestCase):
         expect(page.locator(
             '[data-field="one2many_value"]')).to_contain_text(
                 'Created Child in Popup')
+        one2many.get_by_text('Created Child in Popup', exact=True).dblclick()
+        expect(child_name).to_have_value('Created Child in Popup')
+        with page.expect_response(
+                lambda response: response.url.endswith('/field/name')):
+            child_name.fill('Reopened child draft')
+        child_dialog.get_by_role('button', name='OK', exact=True).click()
+        expect(one2many).to_contain_text('Reopened child draft')
+        expect(one2many.locator('.vs-x2many-row')).to_have_count(3)
+        with Transaction().start(self.database, 1):
+            Child = Pool().get('cassini.test.widget.child')
+            self.assertFalse(Child.search([
+                        ('name', 'in', [
+                                'Created Child in Popup', 'Reopened child draft'])]))
 
         one2many = page.locator('[data-field="one2many_value"]')
         with page.expect_response(

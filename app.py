@@ -4203,10 +4203,19 @@ class OpenRelationRecord(CassiniEndpoint):
                 'field': self.field,
                 }
             (
-                _tab, stored, _view, _renderer,
+                _tab, stored, view, renderer,
                 _Parent, field, _endpoint,
                 ) = x2many_source(
                     engine, self.tab, self.source_record, self.field)
+            if field._type == 'one2many':
+                definition = view['fields'][self.field]
+                if definition['relation'] != self.model:
+                    raise ValueError(_('Unknown relation field'))
+                origin['parent_field'] = (
+                    definition.get('relation_field') or field.field)
+                origin['readonly'] = (
+                    not renderer.editable or renderer.states(
+                        definition, field_attributes(view, self.field))[0])
             if field._type in {'one2many', 'many2many'}:
                 values = stored.get('values', {}).get(self.field)
                 record_ids = []
@@ -4219,6 +4228,9 @@ class OpenRelationRecord(CassiniEndpoint):
                         record_id = None
                     if record_id:
                         record_ids.append(record_id)
+                if field._type == 'one2many' and self.record not in record_ids:
+                    # A pending deletion can still be inspected.
+                    origin['readonly'] = True
         parent = engine.interface.active_tab
         related = engine.open_relation_modal(
             self.tab, self.model, self.record,
@@ -5887,6 +5899,7 @@ class OpenRelationNew(CassiniEndpoint):
                     raise ValueError(
                         _('The related record is already saved'))
                 draft_values = decode_value(item.get('values', item))
+                draft_values.pop('__key__', None)
                 break
             else:
                 raise ValueError(_('Unknown related record'))
@@ -5977,8 +5990,7 @@ class OpenRelationNew(CassiniEndpoint):
             'endpoint': endpoint,
             'item': self.item,
             }
-        if draft_values is not None or (
-                field._type == 'one2many' and not stored.get('id')):
+        if draft_values is not None or field._type == 'one2many':
             related['relation_draft'] = True
             related['relation_parent_field'] = relation_field
         relation_record = self.engine.new_record(related['id'])
@@ -6165,7 +6177,8 @@ class X2ManyAction(CassiniEndpoint):
             else:
                 many = field._type == 'many2many'
                 if (relation_access['read'] and linked
-                        and (many or len(linked) == len(active))
+                        and (many or len(linked) == len(active)
+                            or (selected_keys and selected_keys <= linked))
                         and (not selected_keys
                             or len(selected_keys) >= (20 if many else 2))):
                     state['selected'] = selected
