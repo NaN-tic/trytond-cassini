@@ -11,8 +11,9 @@ from trytond.wsgi import SharedDataMiddlewareIndex, app
 
 from werkzeug.wrappers import Response
 
-from . import state
+from . import push, state
 from .state import CLIENT_VERSION
+from .website import cassini_session_id, cassini_user_id
 
 MODULE_PATH = os.path.dirname(os.path.realpath(__file__))
 STATIC_PATH = os.path.join(MODULE_PATH, 'static')
@@ -78,6 +79,38 @@ def announce_start(database):
     Bus.publish(state.SERVER_CHANNEL, {
             'type': 'started', 'started': state.SERVER_STARTED,
             })
+
+
+@app.route('/<database_name>/cassini/push-worker.js', methods=['GET'])
+def push_worker(request, database_name):
+    with open(os.path.join(STATIC_PATH, 'push-worker.js'), 'rb') as worker:
+        return Response(worker.read(), mimetype='text/javascript',
+            headers={'Cache-Control': 'no-cache'})
+
+
+@app.route('/<database_name>/cassini/push/device', methods=['POST'])
+@app.route('/<database_name>/cassini/notifications/<int:message>', methods=['GET'])
+@with_pool
+@with_transaction(readonly=False)
+def web_push(request, pool, message=None):
+    try:
+        pool.get('notification.web.subscription')
+    except KeyError:
+        return Response(status=404)
+    user_id = cassini_user_id(request)
+    if not user_id:
+        return Response(status=401)
+    user = pool.get('res.user')(user_id)
+    if not user.active:
+        return Response(status=403)
+    if message is not None:
+        data = push.notification_details(user, message)
+        return Response(data, status=200 if data else 404,
+            content_type='application/json', headers={'Cache-Control': 'no-store'})
+    database = Transaction().database.name
+    return push.device_request(request, user,
+        cassini_session_id(database, request.session.token),
+        f'/{database}/cassini')
 
 
 @app.route('/<database_name>/cassini/version', methods=['GET'])

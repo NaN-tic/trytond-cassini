@@ -2533,6 +2533,84 @@
         }, 8000);
     }
 
+    async function changePushSubscription(button) {
+        const {pushScope: scope, pushKey: key, pushEnabled} = button.dataset;
+        const enable = pushEnabled !== "true";
+        button.disabled = true;
+        try {
+            if (enable && (!window.Notification || !window.PushManager ||
+                    !navigator.serviceWorker)) {
+                showClientNotice(tr("This browser does not support push notifications."), true);
+                return;
+            }
+            if (enable && await Notification.requestPermission() !== "granted") {
+                showClientNotice(tr("Notification permission was denied."), true);
+                return;
+            }
+            const registration = enable
+                ? await navigator.serviceWorker.register(scope + "push-worker.js", {scope})
+                : await navigator.serviceWorker?.getRegistration(scope);
+            if (enable) await navigator.serviceWorker.ready;
+            const manager = registration?.scope === new URL(scope, location.href).href
+                ? registration.pushManager : null;
+            let subscription = await manager?.getSubscription();
+            const send = data => fetch(scope + "push/device", {
+                method: "POST", redirect: "error",
+                headers: {"Content-Type": "application/json", "X-Cassini-Push": "1"},
+                body: JSON.stringify(data),
+            });
+            let result;
+            if (enable) {
+                if (subscription) result = await send(subscription);
+                if (!subscription || result.status === 409) {
+                    if (subscription) await subscription.unsubscribe();
+                    const bytes = atob(key.replaceAll("-", "+").replaceAll("_", "/"));
+                    subscription = await manager.subscribe({
+                        userVisibleOnly: true,
+                        applicationServerKey: Uint8Array.from(bytes, c => c.charCodeAt(0)),
+                    });
+                    result = await send(subscription);
+                    if (!result.ok) await subscription.unsubscribe();
+                }
+            } else {
+                result = await send({enabled: false});
+                if (result.ok) await subscription?.unsubscribe();
+            }
+            if (result.status !== 204) throw new Error("Push subscription");
+            button.dataset.pushEnabled = String(enable);
+            button.textContent = enable ? tr("Disable notifications on this device")
+                : tr("Enable notifications on this device");
+            showClientNotice(enable ? tr("Notifications enabled on this device.")
+                : tr("Notifications disabled on this device."));
+        } catch {
+            showClientNotice(tr("Could not change push notifications."), true);
+        } finally {
+            button.disabled = false;
+        }
+    }
+
+    function openPushNotification(id) {
+        const shell = document.getElementById("cassini")?.dataset.shellUrl;
+        if (!shell || !Number.isSafeInteger(id) || id < 1) return;
+        const url = new URL(shell, location.href);
+        url.pathname = url.pathname.replace(/\/app$/, "/notification/" + id + "/open");
+        window.htmx.ajax("POST", url.pathname, {target: "#cassini", swap: "outerHTML"});
+    }
+
+    if (window.isSecureContext && "serviceWorker" in navigator) {
+        try {
+            listen(navigator.serviceWorker, "message", event => {
+                if (event.origin === location.origin &&
+                        event.data?.type === "cassini-notification") {
+                    openPushNotification(event.data.id);
+                }
+            });
+        } catch (error) {
+            // Browsers can deny service worker access in private sessions.
+            if (error.name !== "SecurityError") throw error;
+        }
+    }
+
     function showClientNotice(message, error) {
         const host = document.getElementById("notifications");
         if (!host) {
@@ -4260,6 +4338,10 @@
         }
         const userItem = event.target.closest(
             ".vs-user-menu [role='menuitem']");
+        if (userItem?.hasAttribute("data-push-scope")) {
+            changePushSubscription(userItem);
+            return;
+        }
         if (userItem) {
             const menu = userItem.closest(".vs-user-menu");
             if (menu) {
@@ -5824,7 +5906,11 @@
                 performance.getEntriesByType("navigation")[0]?.type === "reload");
         }
         initializeShell();
-        if (!resuming) restoreReloadFocus();
+        const notification = location.hash.match(/^#notification-(\d+)$/);
+        if (!resuming && notification) {
+            history.replaceState(history.state, "", location.pathname + location.search);
+            openPushNotification(Number(notification[1]));
+        } else if (!resuming) restoreReloadFocus();
         scheduleInitialFormFocus();
     }
 

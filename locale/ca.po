@@ -3578,3 +3578,51 @@ msgstr "S’ha restablert la connexió. Comprova si s’ha completat l’acció.
 msgctxt "xgettext:x:"
 msgid "Show/Hide legend"
 msgstr "Mostra/amaga la llegenda"
+
+msgctxt "xgettext:x:"
+msgid "Enable notifications on this device"
+msgstr "Activa les notificacions en aquest dispositiu"
+
+msgctxt "xgettext:x:"
+msgid "Disable notifications on this device"
+msgstr "Desactiva les notificacions en aquest dispositiu"
+
+msgctxt "xgettext:x:"
+msgid "Notifications enabled on this device."
+msgstr "Notificacions activades en aquest dispositiu."
+
+msgctxt "xgettext:x:"
+msgid "Notifications disabled on this device."
+msgstr "Notificacions desactivades en aquest dispositiu."
+
+msgctxt "xgettext:x:"
+msgid "This browser does not support push notifications."
+msgstr "Aquest navegador no admet notificacions push."
+
+msgctxt "xgettext:x:"
+msgid "Notification permission was denied."
+msgstr "S’ha denegat el permís per mostrar notificacions."
+
+msgctxt "xgettext:x:"
+msgid "Could not change push notifications."
+msgstr "No s’han pogut canviar les notificacions push."
+
+msgctxt "xgettext:x:"
+msgid "You have a new Tryton notification."
+msgstr "Tens una notificació nova de Tryton."
+
+msgctxt "model:ir.message,text:msg_push_recipient_unique"
+msgid "A Cassini push recipient can only belong to one Tryton user."
+msgstr "Un destinatari de notificacions push de Cassini només es pot vincular a un usuari de Tryton."
+
+msgctxt "field:res.user,cassini_push_user:"
+msgid "Cassini Push Recipient"
+msgstr "Destinatari de notificacions push de Cassini"
+
+msgctxt "field:notification.web.subscription,cassini_session:"
+msgid "Cassini Session Digest"
+msgstr "Resum de sessió de Cassini"
+
+msgctxt "field:notification.web.message,cassini_notification:"
+msgid "Tryton Notification"
+msgstr "Notificació de Tryton"

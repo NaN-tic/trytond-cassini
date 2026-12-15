@@ -44,8 +44,10 @@ class TranslationTestCase(unittest.TestCase):
                 sources.add(node.args[0].value)
         return sources
 
-    def test_only_constraint_message_is_registered(self):
+    def test_only_constraint_messages_are_registered(self):
         self.assertEqual(self.messages(), {
+                'msg_push_recipient_unique':
+                    'A Cassini push recipient can only belong to one Tryton user.',
                 WORKSPACE_SESSION_UNIQUE.removeprefix('cassini.'):
                     'A Cassini session can only have one workspace.',
                 })

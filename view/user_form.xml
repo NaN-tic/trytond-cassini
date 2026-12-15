@@ -1,0 +1,7 @@
+<?xml version="1.0"?>
+<data>
+    <xpath expr="/form/notebook/page[@id='preferences']/field[@name='notifications']" position="after">
+        <label name="cassini_push_user"/>
+        <field name="cassini_push_user"/>
+    </xpath>
+</data>

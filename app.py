@@ -36,6 +36,7 @@ from trytond.transaction import Transaction
 from werkzeug.utils import redirect
 from werkzeug.wrappers import Response
 
+from . import push
 from .engine import (
     CassiniEngine, decode_shared_tab, encode_shared_tab, menu_action_url)
 from .icons import fullscreen_icon, icon, theme_icon
@@ -1558,6 +1559,9 @@ class Logout(CassiniEndpoint):
         request = current_request()
         authentication = request.session if request else None
         if self.session.system_user:
+            Subscription = optional_model('notification.web.subscription')
+            if Subscription:
+                Subscription.disconnect(self.session.session_id)
             Workspace = Pool().get('cassini.workspace')
             workspaces = Workspace.search([
                     ('session', '=', self.session.id),
@@ -1760,6 +1764,9 @@ class Shell(CassiniEndpoint):
                             _('No notifications at this time'),
                             cls='vs-user-menu-empty',
                             role='none')
+                    Subscription = optional_model('notification.web.subscription')
+                    if Subscription:
+                        push.render_control(self.session, self.web_prefix())
                     with li(
                             cls='vs-user-menu-actions',
                             role='none'):
