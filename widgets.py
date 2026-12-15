@@ -426,16 +426,12 @@ class WidgetRenderer:
         readonly = bool(definition.get('readonly'))
         required = bool(definition.get('required'))
         invisible = False
-        context = self.state_context
         state_values = (
             definition.get('states')
             if definition.get('states') is not None
             else attributes.get('states'))
         if isinstance(state_values, str):
-            try:
-                state_values = PYSONDecoder(context).decode(state_values)
-            except Exception:
-                state_values = {}
+            state_values = self.evaluate(state_values, {})
         if isinstance(state_values, dict):
             readonly = bool(state_values.get('readonly', readonly))
             required = bool(state_values.get('required', required))
@@ -463,6 +459,13 @@ class WidgetRenderer:
         if not isinstance(value, str):
             return value
         try:
+            # PYSON expressions are JSON objects. Literal formats and digits
+            # need neither a record context nor a decoder per cell.
+            if '{' not in value:
+                key = ('literal', value)
+                if key not in self.render_cache:
+                    self.render_cache[key] = json.loads(value)
+                return self.render_cache[key]
             return PYSONDecoder(self.state_context).decode(value)
         except Exception:
             return default

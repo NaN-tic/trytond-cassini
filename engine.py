@@ -1819,13 +1819,12 @@ class CassiniEngine:
         tab = self._tab(tab_id, kind='window')
         if tab.get('view_type') != 'tree':
             raise ValueError(_('This tab is not a tree view'))
-        previous_keys = set(tab.get('record_order', []))
+        # append=True preserves the existing prefix, including draft rows.
+        previous_count = len(tab.get('record_order', []))
         if int(tab.get('tree_next_offset') or 0) < int(
                 tab.get('tree_end_offset') or 0):
             self.load_tab(tab, append=True)
-        loaded_keys = [
-            key for key in tab.get('record_order', [])
-            if key not in previous_keys]
+        loaded_keys = tab.get('record_order', [])[previous_count:]
         # The browser only needs the new rows, but selection, navigation
         # and a later reload need the order of every row already displayed.
         if loaded_keys:
