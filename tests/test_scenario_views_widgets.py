@@ -1327,7 +1327,7 @@ class TestViewsWidgets(WebTestCase):
             '.vs-x2many-row-deleted')).to_have_count(2)
         many2many.get_by_role(
             'button', name='Undelete', exact=True).click()
-        many2many = page.locator('[data-field="many2many_value"]')
+        expect(many2many.locator('.vs-x2many-row-deleted')).to_have_count(1)
         many2many.get_by_role(
             'button', name='Undelete', exact=True).click()
         expect(page.locator(

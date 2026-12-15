@@ -204,6 +204,31 @@ class TestRelationSelection(WebTestCase):
         expect(children.locator('.vs-x2many-row-deleted')).to_contain_text(
             ['Second child'])
 
+        deleted = children.locator('[data-pending-relation="delete"]')
+        expect(deleted).to_have_attribute(
+            'title', 'This record will be deleted when you save.')
+        expect(deleted.locator('.vs-tree-content').first).to_have_css(
+            'text-decoration-line', 'line-through')
+        self.assertIn('rgb(217, 83, 79)', deleted.locator(
+            '.vs-drag-column').evaluate('el => getComputedStyle(el).boxShadow'))
+
+        children.get_by_text('First child', exact=True).click()
+        children.get_by_role('button', name='Remove', exact=True).click()
+        unlinked = children.locator('[data-pending-relation="remove"]')
+        expect(unlinked).to_contain_text('First child')
+        expect(deleted).to_contain_text('Second child')
+        children.get_by_role('button', name='Switch', exact=True).click()
+        expect(child_form).to_have_attribute('data-pending-relation', 'delete')
+        expect(child_form).to_have_attribute(
+            'title', 'This record will be deleted when you save.')
+        children.get_by_role('button', name='Next', exact=True).click()
+        expect(child_form).to_have_attribute('data-pending-relation', 'remove')
+        expect(child_form).to_have_attribute(
+            'title', 'This record will be unlinked when you save.')
+        children.get_by_role('button', name='Undelete', exact=True).click()
+        expect(child_form).not_to_have_attribute('data-pending-relation', 'remove')
+        expect(child_name).to_have_value('First child')
+
         groups = page.locator('[data-field="many2many_value"]')
         groups.get_by_text('Selection group 00', exact=True).click()
         expect(groups.locator('.vs-row-selected')).to_have_count(1)
@@ -222,6 +247,13 @@ class TestRelationSelection(WebTestCase):
         expect(chooser).to_have_count(0)
         expect(groups.locator('.vs-x2many-row-deleted')).to_contain_text(
             ['Selection group 19'])
+        removed = groups.locator('[data-pending-relation="remove"]')
+        expect(removed).to_have_attribute(
+            'title', 'This record will be unlinked when you save.')
+        expect(removed.locator('.vs-rec-name')).to_have_css(
+            'text-decoration-line', 'line-through')
+        self.assertIn('rgb(240, 214, 55)', removed.evaluate(
+            'el => getComputedStyle(el).boxShadow'))
         # Removing a link makes Undelete available alongside Remove.
         groups.get_by_role('button', name='Tools', exact=True).click()
         expect(groups.get_by_role(
