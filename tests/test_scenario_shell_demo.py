@@ -127,6 +127,23 @@ class TestShellDemo(WebTestCase):
     def test(self, page: Page):
         self.login(page)
 
+        root = f'/{self.database}/cassini/'
+        manifest = page.locator('link[rel="manifest"]').get_attribute('href')
+        response = page.request.get(self.base_url + manifest)
+        self.assertEqual(response.status, 200)
+        self.assertIn('application/manifest+json', response.headers['content-type'])
+        data = response.json()
+        for key in ('id', 'start_url', 'scope'):
+            self.assertEqual(data[key], root)
+        self.assertEqual(data['display'], 'standalone')
+        self.assertEqual({icon['sizes'] for icon in data['icons']},
+            {'192x192', '512x512'})
+        for icon in data['icons']:
+            image = page.request.get(self.base_url + icon['src'])
+            self.assertEqual(image.status, 200)
+            self.assertEqual(Image.open(BytesIO(image.body())).size,
+                tuple(map(int, icon['sizes'].split('x'))))
+
         script = page.locator('script[src*="/cassini-static/app.js"]')
         url = self.base_url + script.get_attribute('src')
         bundle = page.request.get(url)
