@@ -3660,6 +3660,11 @@ class CassiniEngine:
                 'inline' if inline else 'attachment', filename))
         if inline:
             response.headers['Cache-Control'] = 'no-store'
+            if mimetype == 'text/html':
+                # Keep the document sandboxed even when opened outside its iframe.
+                response.headers['Content-Security-Policy'] = (
+                    "sandbox; default-src 'none'; style-src 'unsafe-inline'; "
+                    "img-src data:; base-uri 'none'; form-action 'none'")
         return response
 
     def binary_response(

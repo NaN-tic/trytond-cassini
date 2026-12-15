@@ -60,6 +60,11 @@ class TestAssistantLoading(ChatTestCase):
             conversation.save()
             conversation.add_message(SimpleNamespace(
                     content=(
+                        '<details><summary>References</summary>\n\n'
+                        '- **Reference one**\n\n</details>\n\n'
+                        '```html\n<article onclick="alert(1)">'
+                        '<mark>Preview</mark><script>alert(1)</script>'
+                        '</article>\n```\n\n'
                         '**Assistant answer**\n\n'
                         '- First item\n'
                         '- Second item\n\n'
@@ -474,6 +479,11 @@ class TestAssistantLoading(ChatTestCase):
                 'element => getComputedStyle(element).backgroundColor'),
             'rgba(0, 0, 0, 0)')
         expect(assistant.locator('.vs-chat-table table')).to_be_visible()
+        references = assistant.locator('details', has_text='Reference one')
+        references.locator('summary').click()
+        expect(references.locator('li strong')).to_have_text('Reference one')
+        expect(assistant.locator('article mark')).to_have_text('Preview')
+        expect(assistant.locator('article[onclick], article script')).to_have_count(0)
         expect(assistant.locator('.vs-chart-value')).to_have_text('42')
         diagram = assistant.locator('img.vs-chat-diagram')
         expect(diagram).to_be_visible(timeout=20000)
@@ -506,7 +516,7 @@ class TestAssistantLoading(ChatTestCase):
         expect(assistant.locator('pre > code.language-tabulator')).to_have_count(1)
         expect(assistant.locator('pre > code.language-mermaid')).to_contain_text(
             '%%{init:')
-        items = assistant.locator('ul > li')
+        items = assistant.locator('.vs-chat-content > ul > li')
         expect(items).to_have_count(2)
         self.assertEqual(
             items.first.evaluate(
