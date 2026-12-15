@@ -1693,6 +1693,67 @@
         input?.setAttribute("aria-expanded", "false");
     }
 
+    // Relation panels and outer forms can both clip an absolute list.
+    // Keep the list in its widget for HTMX, focus and keyboard navigation.
+    function positionRelationChoices(list) {
+        const widget = list?.closest("[data-x2many-add-widget]");
+        if (!widget?.contains(document.activeElement) ||
+                list.dataset.open !== "true") return;
+        const input = widget.querySelector("[data-x2many-add-input]");
+        const anchor = input.getBoundingClientRect();
+        const viewport = window.visualViewport;
+        const top = viewport?.offsetTop || 0;
+        const left = viewport?.offsetLeft || 0;
+        const width = viewport?.width || window.innerWidth;
+        const bottom = top + (viewport?.height || window.innerHeight);
+        if (!anchor.width || anchor.bottom <= top || anchor.top >= bottom) {
+            list.dataset.open = "false";
+            if (list.popover) list.hidePopover();
+            return;
+        }
+        if (list.showPopover && !list.matches(":popover-open")) {
+            list.popover = "manual";
+            list.showPopover();
+        }
+        const below = bottom - anchor.bottom - 8;
+        const above = anchor.top - top - 8;
+        // HTMX restores the list's attributes after each swap. Keep its
+        // geometry on the stable parent so it survives that step.
+        const style = widget.style;
+        style.setProperty("--choices-width", (width - 8) + "px");
+        style.setProperty("--choices-input", Math.min(anchor.width, width - 8) + "px");
+        style.setProperty("--choices-height", Math.max(above, below) + "px");
+        const up = below < list.offsetHeight && above > below;
+        style.setProperty("--choices-left", Math.max(left + 4, Math.min(
+            anchor.left, left + width - list.offsetWidth - 4)) + "px");
+        style.setProperty("--choices-top", (up ? anchor.top - list.offsetHeight - 4 :
+            anchor.bottom + 4) + "px");
+    }
+
+    function followRelationInput(event) {
+        const widget = document.activeElement?.closest("[data-x2many-add-widget]");
+        if (!widget || event.target.closest?.(".vs-relation-completion")) return;
+        positionRelationChoices(widget.querySelector(".vs-relation-completion"));
+    }
+    listen(document, "scroll", followRelationInput, {capture: true, passive: true});
+    listen(window, "resize", followRelationInput);
+    if (window.visualViewport) {
+        listen(window.visualViewport, "resize", followRelationInput);
+        listen(window.visualViewport, "scroll", followRelationInput);
+    }
+    listen(document, "focusout", event => {
+        const widget = event.target.closest("[data-x2many-add-widget]");
+        if (!widget || widget.contains(event.relatedTarget)) return;
+        const list = widget.querySelector(".vs-relation-completion");
+        if (list?.popover) list.hidePopover();
+    });
+    listen(document, "focusin", event => {
+        if (event.target.matches("[data-x2many-add-input]")) {
+            positionRelationChoices(event.target.parentElement.querySelector(
+                ".vs-relation-completion"));
+        }
+    });
+
     function unfoldCompletion(list) {
         if (!list || reducedMotion.matches) return;
         // Reveal from the input without moving the options under the pointer.
@@ -4904,6 +4965,18 @@
         }
     });
     listen(document, "keydown", function (event) {
+        if (event.key === "Escape") {
+            const widget = event.target.closest("[data-x2many-add-widget]");
+            if (widget) {
+                const list = widget.querySelector(".vs-relation-completion");
+                list.dataset.open = "false";
+                if (list.popover) list.hidePopover();
+                const input = widget.querySelector("[data-x2many-add-input]");
+                input.value = "";
+                input.focus({preventScroll: true});
+                return;
+            }
+        }
         const completionOption = event.target.closest?.(
             ".vs-relation-option, .vs-relation-completion-action");
         if (completionOption && [
@@ -4926,6 +4999,7 @@
                     index = (index + options.length) % options.length;
                 }
                 options[index].focus({preventScroll: true});
+                options[index].scrollIntoView({block: "nearest", inline: "nearest"});
             }
             return;
         }
@@ -4946,13 +5020,6 @@
             event.preventDefault();
             input.closest(".vs-x2many-toolbar")?.querySelector(
                 "[data-x2many-add]")?.click();
-            return;
-        }
-        if (event.key === "Escape") {
-            input.value = "";
-            if (completion) {
-                completion.dataset.open = "false";
-            }
             return;
         }
         if (event.key === "ArrowDown") {
@@ -5585,6 +5652,9 @@
     listen(document, "htmx:afterSwap", function (event) {
         if (event.detail.cassiniRestart) return;
         const xhr = event.detail.xhr;
+        if (event.detail.target?.matches(".vs-relation-completion")) {
+            positionRelationChoices(document.getElementById(event.detail.target.id));
+        }
         if (xhr?.openingCompletion && xhr.openingCompletion === event.detail.elt.id) {
             const list = event.detail.elt;
             unfoldCompletion(list.id === "global-search-results" ? list.firstElementChild : list);
