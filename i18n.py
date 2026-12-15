@@ -70,6 +70,7 @@ def javascript_translations():
         'Remote assistance did not load.': _(
             'Remote assistance did not load.'),
         'Remove %(file)s': _('Remove %(file)s'),
+        'Retry': _('Retry'),
         'Save': _('Save'),
         'Screen capture is not available.': _(
             'Screen capture is not available.'),

@@ -1749,6 +1749,35 @@ class ViewRenderer:
                         cls='vs-tree-total-page')
         return row
 
+    def nested_tree(self, tab, view, rows):
+        # A second-level list has no selection or edit state on the parent.
+        # Render the tree fields and open saved records in their own dialog.
+        root = parse_architecture(view)
+        columns = [node for node in self.tree_columns(tab, root)[1]
+            if node.tag == 'field']
+        cache = WidgetRenderer.tree_cache(view, columns, rows, tab['context'])
+        Open = self.pool.get('cassini.open.relation.record')
+        with div(cls='vs-x2many-content vs-table-wrap'):
+            with table(cls='vs-table vs-x2many-table'):
+                with thead(), tr():
+                    for node in columns:
+                        th(node.get('string') or node.get('name'))
+                with tbody():
+                    for row in rows:
+                        renderer = WidgetRenderer(
+                            tab, row, view, editable=False, root=root,
+                            render_cache=cache)
+                        with tr(
+                                cls='vs-row vs-x2many-row',
+                                data_record=row['key'],
+                                data_row_open_url=Open.url(
+                                    tab=tab['id'], model=tab['model'],
+                                    record=row['id']) if row['id'] else None,
+                                data_row_open_target='#workspace'):
+                            for node in columns:
+                                with td(), div(cls='vs-tree-content'):
+                                    renderer.display(node.get('name'), node.attrib)
+
     def tree(self, tab, view, rows=None):
         root = parse_architecture(view)
         relation_origin = tab.get('relation_origin')
@@ -2812,7 +2841,6 @@ class ViewRenderer:
         if not tab or tab.get('kind') not in {'window', 'wizard'}:
             raise ValueError(_('Unknown notebook page'))
         view = decode_value(tab.get('view', {}))
-        root = parse_architecture(view)
         if tab['kind'] == 'wizard':
             render_tab = {
                 'id': tab['id'],
@@ -2829,7 +2857,8 @@ class ViewRenderer:
                 'x2many': tab.setdefault('x2many', {}),
                 }
             renderer = WidgetRenderer(
-                render_tab, record, view, editable=True, endpoint='wizard')
+                render_tab, record, view, editable=True, endpoint='wizard',
+                root=parse_architecture(view))
         else:
             render_tab = tab
             record = next((
@@ -2845,16 +2874,22 @@ class ViewRenderer:
             editable = editable and not decode_value(
                 tab.get('context', {})).get('_datetime')
             renderer = WidgetRenderer(
-                render_tab, record, view, editable=editable)
+                render_tab, record, view, editable=editable,
+                root=parse_architecture(view))
 
+        return self.render_notebook_page(renderer, notebook, page_index)
+
+    def render_notebook_page(self, renderer, notebook, page_index):
+        render_tab, record = renderer.tab, renderer.record
         path = notebook.removeprefix('n-').split('-')
         if (
                 not notebook.startswith('n-')
                 or not path
                 or any(not item.isdigit() for item in path)):
             raise ValueError(_('Unknown notebook page'))
-        node = root
-        inherited_readonly = False
+        node = renderer.root
+        inherited_readonly = (
+            renderer.endpoint == 'x2many' and not renderer.editable)
         try:
             for item in path:
                 index = int(item)
@@ -3072,6 +3107,11 @@ class ViewRenderer:
                 parent.add(group)
             elif child.tag == 'notebook':
                 notebook_id = 'n-' + '-'.join(map(str, child_path))
+                origin = (tab.get('relation_origin')
+                    if renderer.endpoint == 'x2many' else None)
+                if origin:
+                    # The child architecture has its own paths starting at zero.
+                    notebook_id = 'r-%s-%s' % (origin['field'], notebook_id)
                 pages = [
                     page for page in child
                     if page.tag == 'page'
@@ -3199,7 +3239,10 @@ class ViewRenderer:
                                 else:
                                     page_container.add(NotebookPage(
                                             tab=tab['id'],
-                                            record=record['key'],
+                                            record=(origin['record'] if origin
+                                                else record['key']),
+                                            item=(record['key']
+                                                if origin else None),
                                             notebook=notebook_id,
                                             page=page_index,
                                             render=False).render_lazy(

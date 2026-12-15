@@ -114,3 +114,14 @@ class TestNotebookLazyLoading(WebTestCase):
                     if '/page/0' in request.url]), 1)
         expect(first_tab).to_have_attribute('aria-selected', 'true')
         expect(more_page).to_be_hidden()
+
+        page.reload()
+        page.route('**/notebook/*/page/1/content', lambda route: route.fulfill(
+                status=200, headers={'HX-Reswap': 'none'}, body=''), times=1)
+        more_tab.click()
+        retry = more_page.get_by_role('button', name='Retry', exact=True)
+        expect(retry).to_be_visible()
+        expect(more_page.get_by_role('status')).to_have_count(0)
+        retry.click()
+        expect(more_page.get_by_text(
+            'Lazy Page Content', exact=True)).to_be_visible()

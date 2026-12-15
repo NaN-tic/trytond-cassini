@@ -4593,16 +4593,43 @@ class NotebookPage(CassiniEndpoint):
 
     tab = fields.Char('Tab')
     record = fields.Char('Record')
+    item = fields.Char('Related Record')
     notebook = fields.Char('Notebook')
     page = fields.Integer('Page')
 
     @handle_endpoint_errors
     def render(self):
-        tab = self.engine.switch_page(
-            self.tab, self.notebook, self.page)
-        return html_response(ViewRenderer(
-                self.engine.interface).notebook_page(
-                    tab, self.record, self.notebook, self.page))
+        engine = self.engine
+        renderer = ViewRenderer(engine.interface)
+        if self.notebook.startswith('r-'):
+            _prefix, name, path = self.notebook.split('-', 2)
+            tab, record, view, parent, _Parent, field, _endpoint = relation_source(
+                engine, self.tab, self.record, name)
+            if field._type != 'one2many' or not self.item:
+                raise ValueError(_('Unknown relation field'))
+            definition = view['fields'][name]
+            attributes = field_attributes(view, name)
+            access = parent.model_access(definition['relation'])
+            if not access['read'] or not attributes:
+                raise ValueError(_('Unknown relation field'))
+            state = record.get('x2many', {}).get(name, {})
+            child_view, rows = parent.x2many_rows(
+                definition, attributes, parent.values.get(name), state, 'form',
+                item_key=self.item)
+            row = next((r for r in rows if r['key'] == self.item), None)
+            if row is None and (rows or self.item != 'empty'):
+                raise ValueError(_('Unknown related record'))
+            readonly = (
+                not parent.editable or parent.states(definition, attributes)[0]
+                or decode_value(tab.get('context', {})).get('_datetime'))
+            child = parent.x2many_form_renderer(
+                name, definition, child_view, row, readonly, access)
+            page = renderer.render_notebook_page(child, path, self.page)
+            engine.switch_page(self.tab, self.notebook, self.page)
+        else:
+            tab = engine.switch_page(self.tab, self.notebook, self.page)
+            page = renderer.notebook_page(tab, self.record, self.notebook, self.page)
+        return html_response(page)
 
 
 class Search(CassiniEndpoint):
