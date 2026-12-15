@@ -36,7 +36,8 @@ from trytond.transaction import Transaction
 from werkzeug.utils import redirect
 from werkzeug.wrappers import Response
 
-from .engine import CassiniEngine, decode_shared_tab, menu_action_url
+from .engine import (
+    CassiniEngine, decode_shared_tab, encode_shared_tab, menu_action_url)
 from .icons import fullscreen_icon, icon, theme_icon
 from .i18n import javascript_translations
 from .state import (
@@ -4132,6 +4133,29 @@ class OpenAction(CassiniEndpoint):
         ActivateTab = Pool().get('cassini.activate.tab')
         return workspace_response(engine, {
                 'HX-Push-Url': ActivateTab.url(tab=tab['id'])})
+
+
+class ShareTabLink(CassiniEndpoint):
+    'Generate a link to the current state of a window tab'
+    __name__ = 'cassini.share.tab.link'
+    _url = '/tab/<string:tab>/share'
+    _method = ['GET']
+
+    tab = fields.Char('Tab')
+
+    def render(self):
+        if not self.session.system_user:
+            return self.require_user()
+        tab = self.engine.interface.get_tab(self.tab)
+        if not tab:
+            return Response(_('Unknown tab %s') % self.tab,
+                status=404, content_type='text/plain')
+        try:
+            payload = encode_shared_tab(tab)
+        except ValueError as error:
+            return Response(str(error), status=400, content_type='text/plain')
+        return Response(Pool().get('cassini.share.tab').url(payload=payload),
+            content_type='text/plain', headers={'Cache-Control': 'no-store'})
 
 
 class ShareTab(CassiniEndpoint):

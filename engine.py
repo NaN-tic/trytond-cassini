@@ -66,7 +66,8 @@ def encode_shared_tab(tab):
         if record and int(record.get('id') or 0) > 0:
             values['res_id'] = int(record['id'])
     raw = json.dumps(
-        values, ensure_ascii=False, separators=(',', ':')).encode()
+        encode_value(values), ensure_ascii=False,
+        separators=(',', ':')).encode()
     if len(raw) > SHARED_TAB_MAX_LENGTH:
         raise ValueError(_('The current filter is too large to share'))
     compressed = zlib.compress(raw, level=9)
