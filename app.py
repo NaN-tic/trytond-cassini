@@ -1944,10 +1944,11 @@ class Shell(CassiniEndpoint):
                             type='hidden', name='help_width',
                             value=shell_state['help_width'],
                             data_shell_panel_width='help')
-                    img(
-                        src='/cassini-private-images/logo.png',
-                        alt='NaN-tic', cls='vs-header-logo',
-                        data_seasonal_logo='true')
+                    with button(type='button', cls='vs-logo-button', disabled=True):
+                        img(
+                            src='/cassini-private-images/logo.png',
+                            alt='NaN-tic', cls='vs-header-logo',
+                            data_seasonal_logo='true')
                     header_primary.add(GlobalSearch().tag())
                 WorkspaceRenderer(self.engine.interface).tabs()
                 with nav(cls='vs-user-nav', aria_label=_('User')):

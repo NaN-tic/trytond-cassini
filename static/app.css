@@ -187,6 +187,37 @@ a {
     border-radius: .5rem;
 }
 
+.vs-logo-button {
+    order: -1;
+    flex: none;
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+
+.vs-logo-button:enabled {
+    cursor: pointer;
+}
+
+.vs-seasonal-toast {
+    position: fixed;
+    top: 80px;
+    left: 50%;
+    z-index: 9999;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: 90vw;
+    padding: 18px 26px;
+    background: linear-gradient(135deg, #9dc183, #35a1ba);
+    color: white;
+    font-size: 15px;
+    font-weight: 600;
+    text-align: center;
+    border-radius: 12px;
+    box-shadow: 0 10px 30px #9dc18340;
+    pointer-events: none;
+}
+
 .vs-header-logo {
     display: block;
     width: auto;
@@ -195,7 +226,6 @@ a {
     flex: 0 0 auto;
     margin: 0 10px;
     object-fit: contain;
-    order: -1;
 }
 
 .vs-header-primary {
@@ -6248,7 +6278,7 @@ td > .vs-tree-content {
 }
 
 @media (max-width: 600px) {
-    .vs-header-logo {
+    .vs-logo-button {
         display: none;
     }
 
