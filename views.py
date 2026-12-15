@@ -1534,7 +1534,7 @@ class ViewRenderer:
             suggestions = dict.fromkeys(parser.completion(query))
             if query:
                 completion['data-query'] = query
-                completion['data-match-count'] = len(suggestions)
+                completion['data-match-count'] = str(len(suggestions))
                 suggestions.update(dict.fromkeys(parser.completion('')))
             for value in suggestions:
                 button(
