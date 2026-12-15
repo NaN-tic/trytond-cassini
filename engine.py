@@ -1601,9 +1601,9 @@ class CassiniEngine:
                 tab, Model, view,
                 refresh_count=refresh_count and not append)
 
+            loading_children = append and ids is not None
             search_offset = int(tab.get('offset') or 0)
             record_limit = int(tab.get('limit') or 1000)
-            hierarchy_limit = record_limit
             if tab.get('view_type') == 'tree':
                 if append:
                     search_offset = int(
@@ -1634,7 +1634,6 @@ class CassiniEngine:
                 record_limit = min(
                     chunk,
                     max(0, tree_end_offset - search_offset))
-                hierarchy_limit = TREE_RECORD_CHUNK_SIZE
             form_order = None
             pending_selection = set(tab.get('selected', [])) if append else set()
             if (not append and ids is None and tab['view_type'] == 'tree'
@@ -1674,7 +1673,7 @@ class CassiniEngine:
                             ('id', 'in', ids),
                             ], order=order)
             ids = [int(id_) for id_ in ids if id_]
-            if tab.get('view_type') == 'tree':
+            if tab.get('view_type') == 'tree' and not loading_children:
                 tab['tree_next_offset'] = (
                     search_offset + len(ids)
                     if ids else int(tab.get('count') or 0))
@@ -1716,26 +1715,24 @@ class CassiniEngine:
                         for record_id in ids if record_id in by_id
                         ]
                 child_field = view.get('field_childs')
-                if child_field in read_fields:
+                if child_field in read_fields and tab.get('expanded'):
+                    # Pagination limits roots. Only read the open branches,
+                    # one level per query, even when restoring a deep tree.
+                    expanded = set(tab['expanded'])
                     known = {row['id'] for row in values}
-                    pending = {
-                        child_id
-                        for row in values
-                        for child_id in row.get(child_field, [])
-                        if child_id not in known
-                        }
-                    while pending and len(known) < hierarchy_limit:
-                        child_ids = list(pending)[
-                            :hierarchy_limit - len(known)]
-                        child_values = Model.read(child_ids, read_fields)
-                        values.extend(child_values)
-                        known.update(child_ids)
-                        pending = {
-                            child_id
-                            for row in child_values
-                            for child_id in row.get(child_field, [])
-                            if child_id not in known
-                            }
+                    if append:
+                        known.update(r['id'] for r in tab['records'].values())
+                    level = values
+                    while level:
+                        children = list(dict.fromkeys(
+                            child for row in level if str(row['id']) in expanded
+                            for child in row.get(child_field, [])
+                            if child not in known))
+                        if not children:
+                            break
+                        known.update(children)
+                        level = Model.read(children, read_fields)
+                        values.extend(level)
 
             if binary_context:
                 restore_empty_binaries(Model, values, read_fields)
@@ -2275,6 +2272,12 @@ class CassiniEngine:
             expanded.remove(record_key)
         else:
             expanded.append(record_key)
+            child_field = decode_value(tab['view']).get('field_childs')
+            values = decode_value(tab['records'][record_key]['values'])
+            missing = [child for child in values.get(child_field, [])
+                if str(child) not in tab['records']]
+            if missing:
+                self.load_tab(tab, ids=missing, append=True, refresh_count=False)
         self.save()
         return tab
 
