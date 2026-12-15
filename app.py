@@ -303,6 +303,48 @@ def relation_source(engine, tab_id, record_key, field_name):
     return tab, record, view, renderer, Parent, field, endpoint
 
 
+def embedded_form_renderer(engine, tab_id, record_key, name, item):
+    tab, record, view, parent, _Parent, field, _endpoint = x2many_source(
+        engine, tab_id, record_key, name)
+    if field._type != 'one2many' or not item:
+        raise ValueError(_('Unknown relation field'))
+    definition = view['fields'][name]
+    attributes = field_attributes(view, name)
+    access = parent.model_access(definition['relation'])
+    if not access['read'] or not attributes:
+        raise ValueError(_('Unknown relation field'))
+    state = record.get('x2many', {}).get(name, {})
+    child_view, rows = parent.x2many_rows(
+        definition, attributes, parent.values.get(name), state, 'form',
+        item_key=item)
+    row = next((r for r in rows if r['key'] == item), None)
+    if row is None and (rows or item != 'empty'):
+        raise ValueError(_('Unknown related record'))
+    readonly = (
+        not parent.editable or parent.states(definition, attributes)[0]
+        or decode_value(tab.get('context', {})).get('_datetime'))
+    return parent.x2many_form_renderer(
+        name, definition, child_view, row, readonly, access)
+
+
+def x2many_source(engine, tab_id, record_key, field_name):
+    if not record_key.startswith('nested~'):
+        return relation_source(engine, tab_id, record_key, field_name)
+
+    # Resolve the row through the parent relation, never by an arbitrary ID.
+    _prefix, parent_key, name, item = record_key.split('~')
+    renderer = embedded_form_renderer(engine, tab_id, parent_key, name, item)
+    field = renderer.Model._fields.get(field_name)
+    definition = renderer.view['fields'].get(field_name, {})
+    if (not field or field._type not in {'one2many', 'many2many'}
+            or not definition.get('relation')
+            or not renderer.model_access(definition['relation'])['read']):
+        raise ValueError(_('Unknown relation field'))
+    renderer.editable = False
+    return (renderer.tab, renderer.record, renderer.view, renderer,
+        renderer.Model, field, 'nested')
+
+
 def update_relation_source(
         engine, tab_id, record_key, field_name, view, endpoint, value):
     tab = engine.interface.get_tab(tab_id)
@@ -4137,7 +4179,7 @@ class OpenRelationRecord(CassiniEndpoint):
             (
                 _tab, stored, _view, _renderer,
                 _Parent, field, _endpoint,
-                ) = relation_source(
+                ) = x2many_source(
                     engine, self.tab, self.source_record, self.field)
             if field._type in {'one2many', 'many2many'}:
                 values = decode_value(stored.get('values', {}))
@@ -4603,27 +4645,8 @@ class NotebookPage(CassiniEndpoint):
         renderer = ViewRenderer(engine.interface)
         if self.notebook.startswith('r-'):
             _prefix, name, path = self.notebook.split('-', 2)
-            tab, record, view, parent, _Parent, field, _endpoint = relation_source(
-                engine, self.tab, self.record, name)
-            if field._type != 'one2many' or not self.item:
-                raise ValueError(_('Unknown relation field'))
-            definition = view['fields'][name]
-            attributes = field_attributes(view, name)
-            access = parent.model_access(definition['relation'])
-            if not access['read'] or not attributes:
-                raise ValueError(_('Unknown relation field'))
-            state = record.get('x2many', {}).get(name, {})
-            child_view, rows = parent.x2many_rows(
-                definition, attributes, parent.values.get(name), state, 'form',
-                item_key=self.item)
-            row = next((r for r in rows if r['key'] == self.item), None)
-            if row is None and (rows or self.item != 'empty'):
-                raise ValueError(_('Unknown related record'))
-            readonly = (
-                not parent.editable or parent.states(definition, attributes)[0]
-                or decode_value(tab.get('context', {})).get('_datetime'))
-            child = parent.x2many_form_renderer(
-                name, definition, child_view, row, readonly, access)
+            child = embedded_form_renderer(
+                engine, self.tab, self.record, name, self.item)
             page = renderer.render_notebook_page(child, path, self.page)
             engine.switch_page(self.tab, self.notebook, self.page)
         else:
@@ -5969,7 +5992,7 @@ class X2ManyAction(CassiniEndpoint):
     def render(self):
         (
             tab, stored, view, renderer, _Parent, field, endpoint,
-            ) = relation_source(
+            ) = x2many_source(
                 self.engine, self.tab, self.record, self.field)
         attributes = field_attributes(view, self.field)
         definition = view.get('fields', {}).get(self.field, {})
@@ -6309,11 +6332,13 @@ class X2ManyAction(CassiniEndpoint):
             changed = {self.field}
         else:
             self.engine.save()
+            if endpoint == 'nested':
+                return html_response(renderer.render(self.field, attributes))
 
         (
             tab, stored, view, renderer,
             _Parent, _field, endpoint,
-            ) = relation_source(
+            ) = x2many_source(
                 self.engine, self.tab, self.record, self.field)
         visible_changed = [
             name for name in changed
