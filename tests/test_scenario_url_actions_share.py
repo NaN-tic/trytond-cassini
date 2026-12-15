@@ -189,7 +189,10 @@ class TestURLActionsShare(WebTestCase):
         window_items = window_menu.locator('[role="menuitem"]')
         expect(window_items.first).to_have_text('Share tab')
         expect(window_items.last).to_have_text('Close tab')
-        share.click()
+        expect(share).to_have_attribute('data-shortcut', 'Alt+S')
+        window_menu.locator('summary').click()
+        expect(share).to_be_hidden()
+        page.keyboard.press('Alt+s')
         page.wait_for_function('url => window.cassiniSharedTab.url !== url',
             arg=dated_url)
         shared = page.evaluate('window.cassiniSharedTab')

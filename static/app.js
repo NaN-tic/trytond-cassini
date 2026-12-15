@@ -213,6 +213,8 @@
             key: "arrowdown", ctrl: true, scope: "tab"},
         {shortcut: "Ctrl+F", label: tr("Search"), action: "search",
             key: "f", ctrl: true, scope: "tab"},
+        {shortcut: "Alt+S", label: tr("Share tab"), action: "share",
+            key: "s", alt: true, scope: "tab"},
         {shortcut: "Alt+W", label: tr("Close Tab"), action: "close",
             key: "w", alt: true, scope: "tab"},
         {shortcut: "Ctrl+Shift+L", label: tr("View logs"), action: "logs",
