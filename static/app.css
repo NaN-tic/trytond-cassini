@@ -16,7 +16,8 @@
     --vs-primary-soft: #eff5fa;
     --vs-selected-hover: #dbe9f5;
     --vs-danger: #a43b3b;
-    --vs-focus: #d79c36;
+    --vs-focus: var(--vs-primary);
+    --vs-warning: #d79c36;
     --vs-row-hover: #f5f5f5;
     --vs-success-bg: #dff0d8;
     --vs-success-hover: #d4e8cc;
@@ -48,7 +49,8 @@
     --vs-primary-soft: #203c55;
     --vs-selected-hover: #294d6c;
     --vs-danger: #ff9999;
-    --vs-focus: #f2b953;
+    --vs-focus: var(--vs-primary);
+    --vs-warning: #f2b953;
     --vs-row-hover: #353535;
     --vs-success-bg: #254236;
     --vs-success-hover: #2d4c3f;
@@ -742,7 +744,7 @@ button.vs-menu-group:focus-visible {
 
 .vs-menu-entry:hover .vs-menu-favorite,
 .vs-menu-favorite:focus-visible {
-    color: var(--vs-focus);
+    color: var(--vs-warning);
     opacity: 1;
 }
 
@@ -1164,7 +1166,7 @@ button.vs-menu-group:focus-visible {
 .vs-welcome-favorite .vs-icon {
     width: 1rem;
     height: 1rem;
-    color: var(--vs-focus);
+    color: var(--vs-warning);
 }
 
 .vs-welcome-hints {
@@ -1342,12 +1344,12 @@ button.vs-menu-group:focus-visible {
 }
 
 .vs-window-dirty {
-    color: var(--vs-focus);
+    color: var(--vs-warning);
 }
 
 .vs-window-dirty-status {
     flex: 0 0 auto;
-    color: var(--vs-focus);
+    color: var(--vs-warning);
     font-size: .75rem;
     font-weight: 550;
 }
@@ -2159,7 +2161,7 @@ img:is(.vs-icon, .vs-search-result-icon, .vs-global-search-assistant-tip-icon) {
 }
 
 .vs-dirty {
-    color: var(--vs-focus);
+    color: var(--vs-warning);
     font-size: .8rem;
     font-weight: 700;
 }
@@ -2247,7 +2249,7 @@ img:is(.vs-icon, .vs-search-result-icon, .vs-global-search-assistant-tip-icon) {
 
 html.vs-accesskeys .vs-standalone-label[data-accesskey]::after {
     margin-left: .3rem;
-    color: var(--vs-focus);
+    color: var(--vs-warning);
     content: "[" attr(data-accesskey) "]";
     font-size: .68rem;
     font-weight: 700;
@@ -2299,6 +2301,14 @@ input.vs-input[type="checkbox"] {
 .vs-input:focus {
     border-bottom-color: var(--vs-focus);
     box-shadow: inset 0 -1px 0 var(--vs-focus);
+}
+
+/* Keep the warning local to the edited field, including composite inputs. */
+.vs-field-modified:not([data-widget="one2many"], [data-widget="many2many"])
+        .vs-input:not([type="checkbox"]),
+.vs-field-modified > .vs-x2many-panel {
+    border-bottom-color: var(--vs-warning);
+    box-shadow: inset 0 -1px 0 var(--vs-warning);
 }
 
 .vs-temporal-widget {
@@ -3129,7 +3139,7 @@ textarea.vs-input {
 .vs-column-resizer:hover::after,
 .vs-column-resizer:focus-visible::after,
 .vs-column-resizer.vs-column-resizing::after {
-    background: var(--vs-focus);
+    background: var(--vs-warning);
 }
 
 .vs-column-resizer:focus-visible {
@@ -4394,7 +4404,7 @@ td > .vs-tree-content {
 }
 
 .vs-row-dirty {
-    box-shadow: inset .22rem 0 var(--vs-focus);
+    box-shadow: inset .22rem 0 var(--vs-warning);
 }
 
 .vs-visual-muted {
@@ -5430,8 +5440,8 @@ td > .vs-tree-content {
     height: 2.4rem;
     place-items: center;
     border-radius: 50%;
-    background: color-mix(in srgb, var(--vs-focus) 18%, transparent);
-    color: var(--vs-focus);
+    background: color-mix(in srgb, var(--vs-warning) 18%, transparent);
+    color: var(--vs-warning);
     font-size: 1.25rem;
     font-weight: 800;
 }
@@ -5532,8 +5542,8 @@ td > .vs-tree-content {
     height: 2.8rem;
     place-items: center;
     border-radius: .8rem;
-    background: color-mix(in srgb, var(--vs-focus) 18%, transparent);
-    color: var(--vs-focus);
+    background: color-mix(in srgb, var(--vs-warning) 18%, transparent);
+    color: var(--vs-warning);
 }
 
 .vs-unsaved-icon .vs-icon {

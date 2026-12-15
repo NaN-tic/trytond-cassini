@@ -277,6 +277,14 @@ class WidgetRenderer:
         context['context'] = transaction_context
         return context
 
+    def is_modified(self, name):
+        if (self.record.get('new') or not self.record.get('id')
+                or name not in self.record.get('dirty', ())):
+            return False
+        baseline = self.record.get('baseline', {})
+        return (name not in baseline
+            or self.values.get(name) != decode_value(baseline[name]))
+
     def render(self, name, attributes=None, compact=False):
         attributes = dict(attributes or {})
         definition = self.view.get('fields', {}).get(name, {})
@@ -341,7 +349,8 @@ class WidgetRenderer:
 
         with div(
                 id=field_id,
-                cls='vs-field%s%s' % (
+                cls='vs-field%s%s%s' % (
+                    ' vs-field-modified' if self.is_modified(name) else '',
                     ' vs-field-compact' if compact else '',
                     ' vs-hidden' if invisible else ''),
                 data_field=name,
@@ -1508,8 +1517,10 @@ class WidgetRenderer:
             if entry['id']:
                 entry['values'] = records.get(entry['id'], {})
                 if isinstance(item, dict):
-                    entry['values'].update(decode_value(
-                            item.get('values', {})))
+                    draft = decode_value(item.get('values', {}))
+                    entry['baseline'] = entry['values']
+                    entry['dirty'] = list(draft)
+                    entry['values'] = {**entry['values'], **draft}
             elif isinstance(item, dict):
                 entry['values'] = decode_value(
                     item.get('values', item))
@@ -1989,6 +2000,8 @@ class WidgetRenderer:
                                 name, row['key']),
                             'id': row['id'],
                             'values': row['values'],
+                            'baseline': row.get('baseline', {}),
+                            'dirty': row.get('dirty', ()),
                             'new': row['id'] is None,
                             'deleted': row['deleted'],
                             }
@@ -2089,6 +2102,8 @@ class WidgetRenderer:
             'dom_key': '%s-%s-%s' % (dom_key, name, item),
             'id': record_id,
             'values': values,
+            'baseline': current_row.get('baseline', {}) if current_row else {},
+            'dirty': current_row.get('dirty', ()) if current_row else (),
             'new': record_id is None,
             'x2many': self.record.setdefault('x2many', {}).setdefault(
                 name, {}).setdefault('children', {}).setdefault(item, {}),
