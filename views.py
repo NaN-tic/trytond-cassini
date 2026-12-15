@@ -2563,12 +2563,15 @@ class ViewRenderer:
         if not child_field:
             return [(key, 0, False) for key in order]
         children = {}
+        branches = set()
         child_keys = set()
         positions = {
             key: index for index, key in enumerate(order)}
         for key in order:
             values = decode_value(
                 tab['records'][key].get('values', {}))
+            if values.get(child_field):
+                branches.add(key)
             keys = sorted([
                 str(record_id)
                 for record_id in values.get(child_field, [])
@@ -2588,7 +2591,8 @@ class ViewRenderer:
                 return
             visited.add(key)
             child_records = children.get(key, [])
-            rows.append((key, depth, bool(child_records)))
+            # Collapsed descendants need not be loaded to show an arrow.
+            rows.append((key, depth, key in branches))
             if key in expanded:
                 for child in child_records:
                     add(child, depth + 1)

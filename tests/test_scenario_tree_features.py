@@ -36,12 +36,16 @@ class TestTreeFeatures(WebTestCase):
                         'amount': Decimal('3'),
                         },
                     ])
-            Node.create([{
+            child, = Node.create([{
                         'name': 'Tree Child',
                         'sequence': 10,
                         'amount': Decimal('2'),
                         'parent': parent.id,
                         }])
+            Node.create([{
+                        'name': f'Grandchild {index}', 'sequence': index,
+                        'amount': Decimal('0'), 'parent': child.id,
+                        } for index in range(105)])
             view, flat_view = View.create([
                     {
                         'model': 'cassini.test.tree.node',
@@ -269,6 +273,13 @@ class TestTreeFeatures(WebTestCase):
         page.reload(wait_until='domcontentloaded')
         expect(rows.nth(0).locator(
                 'input[value="Tree Sibling"]')).to_be_visible()
+
+        expect(child_row).to_be_visible()
+        child_row.get_by_role('button', name='Expand node').click()
+        last = page.locator('input[value="Grandchild 104"]')
+        expect(last).to_be_visible()
+        page.reload(wait_until='domcontentloaded')
+        expect(last).to_be_visible()
 
         global_search = page.get_by_label('Global search')
         global_search.fill('Cassini Sequence List')
