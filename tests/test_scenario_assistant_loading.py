@@ -585,7 +585,8 @@ class TestAssistantLoading(ChatTestCase):
             pool.get('nantic.documentation.step').create([{
                         'document': self.manual_id,
                         'agent': agent.id,
-                        }])
+                        'content': 'Step %d' % index,
+                        } for index in range(175)])
             transaction.commit()
         with page.expect_response(
                 lambda response: '/help/nans' in response.url):
@@ -1094,13 +1095,38 @@ class TestAssistantLoading(ChatTestCase):
         generation = generations.locator('.vs-x2many-form')
         steps = generation.get_by_role('tab', name='Steps', exact=True)
         steps.click()
-        step = generation.locator('[data-field="steps"] .vs-row')
-        expect(step).to_contain_text(self.manual_type)
+        panel = generation.locator('[data-x2many="steps"]')
+        rows = panel.locator('.vs-row')
+        expect(rows).to_have_count(175)
+        expect(rows.first).to_contain_text(self.manual_type)
+        menu = panel.locator(':scope > .vs-x2many-menu')
+        title = menu.locator('.vs-x2many-string')
+        expect(title).to_have_text('Steps')
+        badge = menu.locator('.vs-x2many-badge')
+        expect(badge).to_have_text('1 / 175')
+        label_box = title.bounding_box()
+        self.assertLess(label_box['x'] + label_box['width'],
+            badge.bounding_box()['x'])
+        content = panel.locator(':scope > .vs-x2many-content')
+        self.assertTrue(content.evaluate(
+            'el => el.scrollHeight > el.clientHeight && el.clientHeight > 0'))
+        expect(menu.get_by_role('button', name='New', exact=True)).to_be_disabled()
+        menu.get_by_role('button', name='Next', exact=True).click()
+        expect(badge).to_have_text('2 / 175')
+        switch = menu.get_by_role('button', name='Switch', exact=True)
+        switch.click()
+        expect(panel.locator('.vs-x2many-form')).to_be_visible()
+        panel.get_by_role('tab', name='Modules', exact=True).click()
+        expect(panel.locator('[data-field="modules"]')).to_be_visible()
+        switch.click()
+        expect(rows).to_have_count(175)
+        panel.get_by_role('checkbox', name='Select all records').check()
+        expect(panel.locator('.vs-row-selected')).to_have_count(175)
         expect(page.get_by_role('tab', name='Generations')).to_have_attribute(
             'aria-selected', 'true')
         page.reload()
         expect(steps).to_have_attribute('aria-selected', 'true')
-        expect(step).to_be_visible()
-        step.dblclick()
+        expect(panel.locator('.vs-row-selected')).to_have_count(175)
+        rows.first.dblclick()
         expect(page.locator('.vs-relation-dialog-title')).to_have_text(
             self.manual_type)

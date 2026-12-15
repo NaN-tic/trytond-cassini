@@ -1626,39 +1626,20 @@ class WidgetRenderer:
         OpenRelationRecord = self.pool.get(
             'cassini.open.relation.record')
         relation = definition.get('relation')
-        if self.tab.get('_x2many_form_depth', 0) >= 1:
-            with div(
-                    id=field_id + '-input',
-                    cls='vs-x2many-panel vs-x2many-nested-summary') as control:
-                label(
-                    attributes.get('string')
-                    or definition.get('string')
-                    or name,
-                    cls='vs-x2many-string%s' % (
-                        ' vs-label-required' if required else ''))
-                span(
-                    _('%(count)d record') % {
-                        'count': len(value or [])}
-                    if len(value or []) == 1 else
-                    _('%(count)d records') % {
-                        'count': len(value or [])},
-                    cls='vs-x2many-nested-count')
-                if (value and relation
-                        and self.tab.get('kind') in {'window', 'wizard'}
-                        and attributes.get('mode', 'tree').startswith('tree')
-                        and self.model_access(relation)['read']):
-                    from .views import ViewRenderer
-
-                    view, rows = self.x2many_rows(
-                        definition, attributes, value, {}, 'tree')
-                    ViewRenderer(None).nested_tree({
-                            'id': self.tab['id'],
-                            'model': relation,
-                            'exclude_field': (definition.get('relation_field')
-                                or getattr(self.Model._fields.get(name), 'field', None)),
-                            'context': self.tab.get('context', {}),
-                            }, view, rows)
-            return control
+        depth = self.tab.get('_x2many_form_depth', 0)
+        record_key = self.record['key']
+        if depth:
+            # Nested panels have independent navigation but no draft editor.
+            readonly = True
+            record_key = self.record['relation_key']
+            if (depth >= 2 or self.tab.get('kind') not in {'window', 'wizard'}
+                    or not relation or not self.model_access(relation)['read']):
+                with div(id=field_id + '-input', cls='vs-x2many-panel') as control:
+                    with div(cls='vs-x2many-menu'):
+                        label(attributes.get('string') or definition.get('string')
+                            or name, cls='vs-x2many-string')
+                        span(str(len(value or [])), cls='vs-x2many-badge')
+                return control
         relation_access = {
             'read': False, 'write': False,
             'create': False, 'delete': False}
@@ -1761,7 +1742,7 @@ class WidgetRenderer:
                     hx_post=(
                         X2ManyAction.url(
                             tab=self.tab['id'],
-                            record=self.record['key'],
+                            record=record_key,
                             field=name,
                             action=action)
                         if not disabled else None),
@@ -1824,7 +1805,7 @@ class WidgetRenderer:
                                 hx_post=(
                                     RelationAutocomplete.url(
                                         tab=self.tab['id'],
-                                        record=self.record['key'],
+                                        record=record_key,
                                         field=name)
                                     if can_add and str(attributes.get(
                                         'completion', '1')).lower()
@@ -1852,7 +1833,7 @@ class WidgetRenderer:
                                 hx_get=(
                                     RelationSearch.url(
                                         tab=self.tab['id'],
-                                        record=self.record['key'],
+                                        record=record_key,
                                         field=name)
                                     if can_add else None),
                                 hx_include=(
@@ -1896,13 +1877,13 @@ class WidgetRenderer:
                                 hx_post=(
                                     X2ManyAction.url(
                                         tab=self.tab['id'],
-                                        record=self.record['key'],
+                                        record=record_key,
                                         field=name,
                                         action='new')
                                     if inline_create and can_create else
                                     OpenRelationNew.url(
                                         tab=self.tab['id'],
-                                        record=self.record['key'],
+                                        record=record_key,
                                         field=name)
                                     if can_create else None),
                                 hx_include=(
@@ -1936,12 +1917,12 @@ class WidgetRenderer:
                                             tab=self.tab['id'],
                                             model=definition.get('relation'),
                                             record=current_row['id'],
-                                            source_record=self.record['key'],
+                                            source_record=record_key,
                                             field=name)
                                         if current_row['id'] else
                                         OpenRelationNew.url(
                                             tab=self.tab['id'],
-                                            record=self.record['key'],
+                                            record=record_key,
                                             field=name,
                                             item=current_row['key']))
                                     if current_row and (
@@ -1990,7 +1971,8 @@ class WidgetRenderer:
                         records[row['key']] = {
                             'key': row['key'],
                             'dom_key': '%s-%s-%s' % (
-                                self.record['key'], name, row['key']),
+                                self.record.get('dom_key', self.record['key']),
+                                name, row['key']),
                             'id': row['id'],
                             'values': row['values'],
                             'new': row['id'] is None,
@@ -2015,7 +1997,7 @@ class WidgetRenderer:
                         'screen_width': self.tab.get('screen_width'),
                         'focus_record': state.get('_focus_record'),
                         'relation_origin': {
-                            'record': self.record['key'],
+                            'record': record_key,
                             'field': name,
                             'target': target,
                             'editable': not readonly,
@@ -2065,15 +2047,18 @@ class WidgetRenderer:
         relation_field = (
             definition.get('relation_field')
             or getattr(self.Model._fields.get(name), 'field', None))
+        item = current_row['key'] if current_row else 'empty'
+        parent_key = self.record.get('relation_key', self.record['key'])
+        dom_key = self.record.get('dom_key', self.record['key'])
         relation_tab = dict(self.tab)
         relation_tab.update({
                 'model': definition['relation'],
                 'exclude_field': relation_field,
                 'relation_origin': {
-                    'record': self.record['key'],
+                    'record': parent_key,
                     'field': name,
                     'target': '#' + dom_id(
-                        'field', self.tab['id'], self.record['key'], name),
+                        'field', self.tab['id'], dom_key, name),
                     'editable': not readonly,
                     },
                 '_x2many_form_depth': (
@@ -2085,14 +2070,14 @@ class WidgetRenderer:
                 relation_access['write']
                 if current_row.get('id') else relation_access['create']))
         relation_record = {
-            'key': current_row['key'] if current_row else 'empty',
-            'dom_key': '%s-%s-%s' % (
-                self.record['key'], name,
-                current_row['key'] if current_row else 'empty'),
+            'key': item,
+            'relation_key': 'nested~%s~%s~%s' % (parent_key, name, item),
+            'dom_key': '%s-%s-%s' % (dom_key, name, item),
             'id': record_id,
             'values': values,
             'new': record_id is None,
-            'x2many': {},
+            'x2many': self.record.setdefault('x2many', {}).setdefault(
+                name, {}).setdefault('children', {}).setdefault(item, {}),
             }
         return WidgetRenderer(
             relation_tab, relation_record, relation_view,
