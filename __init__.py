@@ -1,12 +1,15 @@
 # This file is part of the cassini module for Tryton.
 from trytond.pool import Pool
 
-from . import app, routes, state, website
+from . import app, push, routes, state, website
 
 __all__ = ['register', 'routes']
 
 
 def register():
+    Pool.register(
+        push.User, push.Notification, push.Subscription, push.Message,
+        module='cassini', type_='model', depends=['notification_web_push'])
     Pool.register(
         state.Workspace,
         state.StatefulComponent,

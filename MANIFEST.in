@@ -5,4 +5,5 @@ include *.xml
 include tailwind.config.js
 recursive-include locale *.po
 recursive-include static *
+recursive-include view *.xml
 recursive-include tests *.py *.cfg

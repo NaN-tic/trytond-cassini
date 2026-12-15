@@ -4,6 +4,20 @@ from trytond.modules.xgettext import _
 def javascript_translations():
     """Return strings needed by the static client-side behaviour."""
     return {
+        'Enable notifications on this device': _(
+            'Enable notifications on this device'),
+        'Disable notifications on this device': _(
+            'Disable notifications on this device'),
+        'Notifications enabled on this device.': _(
+            'Notifications enabled on this device.'),
+        'Notifications disabled on this device.': _(
+            'Notifications disabled on this device.'),
+        'This browser does not support push notifications.': _(
+            'This browser does not support push notifications.'),
+        'Notification permission was denied.': _(
+            'Notification permission was denied.'),
+        'Could not change push notifications.': _(
+            'Could not change push notifications.'),
         'Action': _('Action'),
         'Share tab': _('Share tab'),
         'View logs': _('View logs'),

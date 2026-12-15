@@ -62,7 +62,7 @@ setup(
             info.get('xml', [])
             + [
                 'tryton.cfg', 'RNG_SUPPORT.md', 'tailwind.config.js',
-                'locale/*.po', 'static/*', 'tests/tryton.cfg']),
+                'locale/*.po', 'view/*.xml', 'static/*', 'tests/tryton.cfg']),
         },
     install_requires=requires,
     zip_safe=False,
