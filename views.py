@@ -180,7 +180,7 @@ class ViewRenderer:
             content = self.calendar(tab, view)
         else:
             content = p(
-                    'Unsupported view: %s' % tab.get('view_type'),
+                    _('Unsupported view: %s') % tab.get('view_type'),
                     cls='vs-notice vs-notice-error')
         if tab.get('record_chat'):
             Chat = self.pool.get('cassini.record.chat')
@@ -1226,7 +1226,7 @@ class ViewRenderer:
                             icon('close')
             if revision:
                 span(
-                    'Revision %s' % stringify(revision),
+                    _('Revision %s') % stringify(revision),
                     cls='vs-revision')
 
 
@@ -3531,11 +3531,15 @@ class ViewRenderer:
                         tab=tab['id'], direction='previous'),
                     hx_target='#screen-' + tab['id'],
                     hx_swap='outerHTML')
-                h2(
-                    current.strftime(
-                        '%A, %d %B %Y' if mode == 'day'
-                        else 'Week of %d %B %Y' if mode == 'week'
-                        else '%B %Y'))
+                language = self.pool.get('ir.lang').get()
+                if mode == 'day':
+                    title = language.strftime(current, '%A, %d %B %Y')
+                elif mode == 'week':
+                    title = _('Week of %(date)s') % {
+                        'date': language.strftime(current, '%d %B %Y')}
+                else:
+                    title = language.strftime(current, '%B %Y')
+                h2(title)
                 with nav(
                         cls='vs-calendar-modes',
                         aria_label=_('Calendar mode')):
@@ -3569,12 +3573,13 @@ class ViewRenderer:
                     hx_swap='outerHTML')
             with div(cls='vs-calendar-grid'):
                 if mode == 'month':
-                    for weekday in month_calendar.day_abbr:
-                        div(weekday, cls='vs-calendar-weekday')
+                    for day in days[:7]:
+                        div(language.strftime(day, '%a'),
+                            cls='vs-calendar-weekday')
                 else:
                     for day in days:
                         div(
-                            day.strftime('%a %d'),
+                            language.strftime(day, '%a %d'),
                             cls='vs-calendar-weekday')
                 for day in days:
                     with section(
@@ -3620,16 +3625,16 @@ class ViewRenderer:
                                             for direction, image in (
                                                     ('previous', 'back'),
                                                     ('next', 'forward')):
+                                                label = (
+                                                    _('Move event previous')
+                                                    if direction == 'previous'
+                                                    else _('Move event next'))
                                                 with button(
                                                         type='button',
                                                         cls=(
                                                             'vs-tree-toggle'),
-                                                        title=(
-                                                            'Move event '
-                                                            + direction),
-                                                        aria_label=(
-                                                            'Move event '
-                                                            + direction),
+                                                        title=label,
+                                                        aria_label=label,
                                                         hx_post=(
                                                             MoveCalendarRecord
                                                             .url(

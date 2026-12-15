@@ -1448,7 +1448,8 @@ class LoginForm(CassiniComponent):
                                 'webauthn', 'webauthn_registration'}:
                             challenge = json.loads(self.challenge_message)
                             p(challenge.get('prompt') or 'WebAuthn')
-                            img(src=challenge['qr_url'], alt='WebAuthn QR',
+                            img(src=challenge['qr_url'],
+                                alt=_('WebAuthn QR code'),
                                 width=260, style='max-width:100%')
                             input_(type='hidden', name=self.challenge,
                                 id='webauthn',
@@ -3108,7 +3109,7 @@ class ChatRequest(CassiniEndpoint):
     def render(self):
         Conversation = optional_model('nantic.chat.conversation')
         if not Conversation:
-            raise ValueError('nantic_connection is not installed')
+            raise ValueError(_('nantic_connection is not installed'))
         state = self.engine.interface.component('assistant', {})
         from_search = self.response == 'global-search'
         if from_search:
@@ -3264,7 +3265,7 @@ class ChatSelect(CassiniEndpoint):
     def render(self):
         Conversation = optional_model('nantic.chat.conversation')
         if not Conversation:
-            raise ValueError('nantic_connection is not installed')
+            raise ValueError(_('nantic_connection is not installed'))
         records = Conversation.search([
                 ('identifier', '=', self.conversation),
                 ('create_uid', '=', Transaction().user),

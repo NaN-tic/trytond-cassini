@@ -28,10 +28,12 @@ class TestPreferencesNavigation(WebTestCase):
             Translation = pool.get('ir.translation')
             User = pool.get('res.user')
 
-            catalan, = Lang.search([('code', '=', 'ca')], limit=1)
-            Lang.write([catalan], {'translatable': True})
-            Translation.translation_import(
-                'ca', 'cassini', str(MODULE_ROOT / 'locale' / 'ca.po'))
+            languages = Lang.search([('code', 'in', ['ca', 'es'])])
+            Lang.write(languages, {'translatable': True})
+            for language in languages:
+                Translation.translation_import(
+                    language.code, 'cassini',
+                    str(MODULE_ROOT / 'locale' / (language.code + '.po')))
 
             action, = ActionWindow.create([{
                         'name': 'Preference Navigation Groups',
@@ -156,7 +158,26 @@ class TestPreferencesNavigation(WebTestCase):
         expect(page.locator('.vs-tab')).to_have_count(0)
         expect(page.locator('html')).to_have_attribute('lang', 'ca')
         expect(page.get_by_role(
-            'button', name="Menú de l'usuari")).to_contain_text(
-                'Cassini Preferences User')
-        expect(page.get_by_role(
             'button', name='Menú', exact=True)).to_be_visible()
+
+        user_menu = page.get_by_role('button', name="Menú de l'usuari")
+        user_menu.click()
+        expect(user_menu).to_contain_text('Cassini Preferences User')
+        page.get_by_role(
+            'menuitem', name='Preferències', exact=True).click()
+        save = preferences.get_by_role('button', name='Desa', exact=True)
+        expect(save).to_be_visible()
+        preferences.locator(
+            '[hx-post*="/preferences/notebook/"][hx-post$="/page/4"]').click()
+        with page.expect_response(
+                lambda response:
+                '/preferences/field/language' in response.url):
+            language.select_option('es')
+        with page.expect_navigation(wait_until='domcontentloaded'):
+            save.click()
+        expect(page.locator('html')).to_have_attribute('lang', 'es')
+        page.get_by_role('button', name='Menú del usuario').click()
+        page.get_by_role(
+            'menuitem', name='Preferencias', exact=True).click()
+        expect(preferences.get_by_role(
+            'button', name='Guardar', exact=True)).to_be_visible()
