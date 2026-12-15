@@ -2780,7 +2780,10 @@ class ViewRenderer:
                     action['id']: action for action in Action.get_action_values(
                         'ir.action.act_window', [w.id for w in windows])}
         cursor = root.attrib.get('cursor')
-        focus_nodes = list(root.iter('field'))
+        # Native autofocus runs before the client can check the viewport.
+        # Leave focus on existing records to focusInitialForm.
+        focus_nodes = (list(root.iter('field'))
+            if record.get('new') or tab.get('relation_modal') else [])
         if cursor:
             focus_nodes.sort(
                 key=lambda node: node.attrib.get('name') != cursor)
@@ -2796,6 +2799,7 @@ class ViewRenderer:
         with div(
                 cls='vs-form',
                 data_record_key=key,
+                data_new_record='true' if record.get('new') else None,
                 data_form_cursor=cursor,
                 style=form_style) as tag:
             if root.attrib.get('scan_code'):
