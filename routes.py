@@ -29,7 +29,37 @@ for directory in (PRIVATE_SAO_PATH, SAO_PATH, config.get('web', 'root')):
         break
 HELP_ICON_PATH = os.path.join(PRIVATE_SAO_PATH, 'help_popup', 'img')
 PRIVATE_SAO_IMAGE_PATH = os.path.join(PRIVATE_SAO_PATH, 'images')
-app.wsgi_app = SharedDataMiddlewareIndex(app.wsgi_app, {
+
+
+class CassiniStatic(SharedDataMiddlewareIndex):
+    """Serve the versioned client bundle once per worker."""
+
+    assets = {
+        '/cassini-static/' + name: name
+        for name in ('app.js', 'htmx.min.js', 'webauthn.js',
+            'app.css', 'tailwind-output.css')
+        }
+
+    @staticmethod
+    @lru_cache(maxsize=len(assets))
+    def asset(name):
+        with open(os.path.join(STATIC_PATH, name), 'rb') as source:
+            return source.read()
+
+    def __call__(self, environ, start_response):
+        name = self.assets.get(environ.get('PATH_INFO'))
+        if (not name or environ['REQUEST_METHOD'] not in {'GET', 'HEAD'}
+                or environ.get('QUERY_STRING') != 'v=' + CLIENT_VERSION):
+            return super().__call__(environ, start_response)
+        response = Response(self.asset(name),
+            mimetype='text/css' if name.endswith('.css') else 'text/javascript')
+        response.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
+        response.set_etag(f'{CLIENT_VERSION}-{name}')
+        response.make_conditional(environ)
+        return response(environ, start_response)
+
+
+app.wsgi_app = CassiniStatic(app.wsgi_app, {
         '/cassini-static': STATIC_PATH,
         '/cassini-icons': SAO_ICON_PATH,
         '/cassini-help-icons': HELP_ICON_PATH,

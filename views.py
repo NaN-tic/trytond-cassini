@@ -14,7 +14,7 @@ from dominate.tags import (
     option, p,
     section, select, span, strong, summary, table, tbody, td, th, thead,
     textarea, tfoot, tr, ul)
-from dominate.util import raw
+from dominate.util import escape, raw
 from trytond.modules.xgettext import _
 from trytond.pool import Pool
 from trytond.pyson import PYSONEncoder
@@ -538,10 +538,10 @@ class ViewRenderer:
             root.attrib.get('creatable', '1')).lower() not in {
                 '0', 'false', 'no'}
         toolbar_data = decode_value(tab.get('toolbar', {}))
-        renderer = (
-            WidgetRenderer(tab, record, view, editable=False)
-            if record else None)
         view_buttons = list(root.iter('button'))
+        renderer = (
+            WidgetRenderer(tab, record, view, editable=False, root=root)
+            if record and view_buttons else None)
         resource_counts = {
             'attachment_count': 0,
             'note_count': 0,
@@ -552,10 +552,11 @@ class ViewRenderer:
             Model = self.pool.get(tab['model'])
             resource = Model(record['id'])
             resource_counts.update(resource.resources())
-            Attachment = self.pool.get('ir.attachment')
-            attachments = Attachment.search([
-                    ('resource', '=', str(resource)),
-                    ], limit=20)
+            if resource_counts['attachment_count']:
+                Attachment = self.pool.get('ir.attachment')
+                attachments = Attachment.search([
+                        ('resource', '=', str(resource)),
+                        ], limit=20)
 
         def action_definitions(category):
             items = []
@@ -1285,7 +1286,7 @@ class ViewRenderer:
                     self.form_children(
                         parameters, root, renderer, context, record)
                 toolbar.add(parameters)
-            toolbar.add(self.search_toolbar(tab, mobile_counter))
+            toolbar.add(self.search_toolbar(tab, mobile_counter, view))
         return toolbar
 
     def record_counter(self, tab, record_status, exact_count):
@@ -1302,7 +1303,7 @@ class ViewRenderer:
                 hx_target='#toolbar-' + tab['id'],
                 hx_swap='outerHTML')
 
-    def search_toolbar(self, tab, mobile_counter):
+    def search_toolbar(self, tab, mobile_counter, view):
         Search = self.pool.get('cassini.search')
         SearchDraft = self.pool.get('cassini.search.draft')
         ToggleActive = self.pool.get('cassini.toggle.active')
@@ -1310,7 +1311,6 @@ class ViewRenderer:
             'cassini.apply.search.bookmark')
         ViewSearch = self.pool.get('ir.ui.view_search')
 
-        view = decode_value(tab.get('view', {}))
         definitions = search_field_definitions(view)
         search_filters = decode_value(tab.get('search_filters', {}))
         search_domain = decode_value(tab.get('search_domain', []))
@@ -1386,7 +1386,7 @@ class ViewRenderer:
                     hx_swap='outerHTML',
                     hx_sync='this:replace',
                     hx_preserve='true')
-                self.search_completion(tab)
+                self.search_completion(tab, view)
                 with button(
                         type='submit', cls='vs-icon-button',
                         title=_('Search'), aria_label=_('Search')):
@@ -1525,13 +1525,13 @@ class ViewRenderer:
                 icon('forward')
         return pagination
 
-    def search_completion(self, tab):
+    def search_completion(self, tab, view=None):
         with div(
                 id='search-completion-' + tab['id'],
                 cls='vs-search-completion',
                 data_search_completion_list='true',
                 role='listbox', hidden=True) as completion:
-            for value in self.search_suggestions(tab):
+            for value in self.search_suggestions(tab, view):
                 button(
                     value, type='button',
                     cls='vs-search-completion-option',
@@ -1626,15 +1626,15 @@ class ViewRenderer:
                     value=values.get('value', ''),
                     placeholder=title, cls='vs-input')
 
-    def search_suggestions(self, tab):
-        view = decode_value(tab.get('view', {}))
+    def search_suggestions(self, tab, view):
         query = (
             tab.get('search_draft', tab.get('search', '')) or ''
         )
         parser = search_domain_parser(tab, view)
-        return list(dict.fromkeys(
-            list(parser.completion(query))
-            + list(parser.completion(''))))
+        suggestions = dict.fromkeys(parser.completion(query))
+        if query:
+            suggestions.update(dict.fromkeys(parser.completion('')))
+        return suggestions
 
     def tree_columns(self, tab, root):
         tree_context = dict(Transaction().context)
@@ -2126,6 +2126,30 @@ class ViewRenderer:
                             else:
                                 th(node.attrib.get(
                                     'string', _('Action')))
+                # Scalar cells only need the formatted text and a fixed class.
+                # Prepare the markup once per column, outside the row loop.
+                scalar_cells = {}
+                if not editable and not view.get('field_childs'):
+                    for node in columns:
+                        if (node.tag != 'field' or len(node)
+                                or node.get('icon') or node.get('visual')):
+                            continue
+                        definition = view['fields'].get(node.get('name'), {})
+                        widget = node.get('widget') or definition.get('type', 'char')
+                        if node.get('symbol') or definition.get('symbol'):
+                            continue
+                        if widget in WidgetRenderer.numeric_widgets:
+                            cls = 'vs-value vs-numeric-value'
+                        elif widget in WidgetRenderer.date_widgets:
+                            cls = 'vs-value vs-temporal-value'
+                        elif widget in {'char', 'boolean', 'selection', 'multiselection',
+                                'one2many', 'many2many'}:
+                            cls = 'vs-value'
+                        else:
+                            continue
+                        scalar_cells[node] = (
+                            '<td><div class="vs-tree-content"><span class="'
+                            + cls + '">')
                 render_cache = {}
                 select_label = _('Select record')
                 if not embedded:
@@ -2291,7 +2315,17 @@ class ViewRenderer:
                                         hx_target=selection_target,
                                         hx_swap='outerHTML',
                                         hx_include='this')
+                            cells = []
                             for node in columns:
+                                if node in scalar_cells:
+                                    text = renderer.display(node.get('name'),
+                                        node.attrib, text_only=True)
+                                    cells.extend((scalar_cells[node], escape(text),
+                                            '</span></div></td>'))
+                                    continue
+                                if cells:
+                                    raw(''.join(cells))
+                                    cells.clear()
                                 cell_visual = renderer.evaluate(
                                     node.attrib.get('visual'))
                                 cell_visual = (
@@ -2308,10 +2342,9 @@ class ViewRenderer:
                                         and not cell_visual and not node.get('icon')
                                         and node.get('widget') not in {
                                             'callto', 'email', 'sip', 'url'}):
-                                    raw('<td><div class="vs-tree-cell">'
-                                        '<div class="vs-tree-content">')
+                                    raw('<td><div class="vs-tree-content">')
                                     renderer.display(node.get('name'), node.attrib)
-                                    raw('</div></div></td>')
+                                    raw('</div></td>')
                                     continue
                                 with td(cls=(
                                         'vs-visual-' + cell_visual
@@ -2459,6 +2492,8 @@ class ViewRenderer:
                                             self.record_button(
                                                 tab, record, attributes,
                                                 renderer)
+                            if cells:
+                                raw(''.join(cells))
                     if lazy_tree:
                         LoadTreeRecords = self.pool.get(
                             'cassini.load.tree.records')
@@ -2706,8 +2741,8 @@ class ViewRenderer:
             else access.get('write', True))
         editable = editable and not decode_value(
             tab.get('context', {})).get('_datetime')
-        renderer = WidgetRenderer(tab, record, view, editable=editable)
         root = parse_architecture(view)
+        renderer = WidgetRenderer(tab, record, view, editable=editable, root=root)
         # Load the metadata for window links together. Counts still use
         # the current record and are evaluated only for rendered links.
         link_ids = {int(node.get('id')) for node in root.iter('link')

@@ -3,6 +3,7 @@ import json
 import mimetypes
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
+from functools import cached_property
 from xml.etree import ElementTree
 
 from dominate.tags import (
@@ -185,7 +186,11 @@ class WidgetRenderer:
             if missing_models:
                 access_cache.update(self.pool.get(
                         'ir.model.access').get_access(sorted(missing_models)))
-        self.state_context = {}
+
+    @cached_property
+    def state_context(self):
+        # Plain tree cells have no PYSON to evaluate.
+        context = {}
         for name, value in self.values.items():
             field = self.Model._fields.get(name)
             if field and field._type in {'many2one', 'one2one'}:
@@ -196,30 +201,31 @@ class WidgetRenderer:
                     item.get('id') if isinstance(item, dict) else item
                     for item in (value or [])
                     ]
-            self.state_context[name] = value
+            context[name] = value
         for name in self.view.get('fields', {}):
-            if name in self.state_context or name not in self.Model._fields:
+            if name in context or name not in self.Model._fields:
                 continue
             field = self.Model._fields[name]
             if field._type in {
                     'many2many', 'multiselection', 'one2many'}:
-                self.state_context[name] = []
+                context[name] = []
             elif field._type == 'boolean':
-                self.state_context[name] = False
+                context[name] = False
             else:
-                self.state_context[name] = None
+                context[name] = None
         record_id = self.record.get('id')
         if record_id is None and self.record.get('new'):
             record_id = -1
-        self.state_context['id'] = record_id
+        context['id'] = record_id
         transaction_context = dict(Transaction().context)
-        if endpoint == 'context' or tab.get('context_form'):
-            transaction_context.update(decode_value(tab.get('context', {})))
+        if self.endpoint == 'context' or self.tab.get('context_form'):
+            transaction_context.update(decode_value(self.tab.get('context', {})))
             for key, value in transaction_context.items():
-                self.state_context.setdefault(key, value)
+                context.setdefault(key, value)
         else:
-            self.state_context.update(transaction_context)
-        self.state_context['context'] = transaction_context
+            context.update(transaction_context)
+        context['context'] = transaction_context
+        return context
 
     def render(self, name, attributes=None, compact=False):
         attributes = dict(attributes or {})
@@ -235,7 +241,7 @@ class WidgetRenderer:
             'field', self.tab['id'],
             self.record.get('dom_key', self.record['key']), name)
         style = attributes.get('_layout_style')
-        if not compact:
+        if not compact and style is None:
             rules = []
             try:
                 columns = max(1, int(attributes.get(
@@ -277,8 +283,7 @@ class WidgetRenderer:
                         'end' if yalign >= .75
                         else 'center' if yalign >= .25
                         else 'start'))
-            if style is None:
-                style = ';'.join(rules) or None
+            style = ';'.join(rules) or None
         help_text = attributes.get('help')
         help_field = attributes.get('help_field')
         if help_field:
@@ -421,8 +426,16 @@ class WidgetRenderer:
         else:
             digits = 0 if widget == 'integer' else None
         try:
-            language = self.language or self.pool.get('ir.lang').get()
-            return language.format_number(
+            if self.language is not None:
+                # The tree shares one language and cache for this render.
+                # Preserve decimal precision and the sign of negative zero.
+                numbers = self.render_cache.setdefault('numbers', {})
+                key = (repr(value), digits, grouping)
+                if key not in numbers:
+                    numbers[key] = self.language.format_number(
+                        value, digits=digits, grouping=grouping)
+                return numbers[key]
+            return self.pool.get('ir.lang').get().format_number(
                 value, digits=digits, grouping=grouping)
         except (ArithmeticError, TypeError, ValueError):
             return stringify(value)
@@ -1380,7 +1393,9 @@ class WidgetRenderer:
             names.append('rec_name')
         return names
 
-    def x2many_rows(self, definition, attributes, values, state, view_type):
+    def x2many_rows(
+            self, definition, attributes, values, state, view_type, *,
+            item_key=None):
         deleted = list(state.get('deleted', []))
         entries = []
         for index, item in enumerate(list(values or []) + deleted):
@@ -1396,6 +1411,17 @@ class WidgetRenderer:
                     })
         relation_view = self.x2many_view(
             definition, attributes, view_type)
+        # Keep every key for navigation and selection. Only a tree needs
+        # the values of all siblings, and a field request targets one row.
+        visible = entries
+        if item_key is not None:
+            visible = [entry for entry in entries if entry['key'] == item_key]
+        elif view_type == 'form' and entries:
+            current = state.get('current')
+            visible = [next((entry for entry in entries
+                        if entry['key'] == current), entries[0])]
+        if not visible:
+            return relation_view, entries
         Relation = self.pool.get(definition['relation'])
         read_fields = self.tree_read_fields(relation_view, Relation)
         for field_name in list(read_fields):
@@ -1405,7 +1431,7 @@ class WidgetRenderer:
                     field and field._type in {'many2one', 'one2one'}
                 and related_name not in read_fields):
                 read_fields.append(related_name)
-        ids = [entry['id'] for entry in entries if entry['id']]
+        ids = [entry['id'] for entry in visible if entry['id']]
         binary_context = {
             '%s.%s' % (Relation.__name__, name): 'size'
             for name in read_fields
@@ -1419,7 +1445,7 @@ class WidgetRenderer:
                 } if ids else {}
             if binary_context:
                 restore_empty_binaries(Relation, records.values(), read_fields)
-        for entry in entries:
+        for entry in visible:
             item = entry['item']
             if entry['id']:
                 entry['values'] = records.get(entry['id'], {})
@@ -1613,10 +1639,11 @@ class WidgetRenderer:
             current = row_keys[0] if row_keys else None
             state['current'] = current
         stored_selection = state.get('selected')
-        selected = (
-            [key for key in stored_selection if key in row_keys]
-            if stored_selection is not None else
-            [current] if current else [])
+        if stored_selection:
+            keys = set(row_keys)
+            selected = [key for key in stored_selection if key in keys]
+        else:
+            selected = [current] if stored_selection is None and current else []
         state['selected'] = selected
         position = row_keys.index(current) + 1 if current else 0
         current_row = next(
@@ -2199,10 +2226,15 @@ class WidgetRenderer:
                         icon('download')
             return binary
         elif widget in {'selection', 'multiselection'}:
-            choices = {
-                str(key): title
-                for key, title in self.selection(definition)
-                }
+            choices = self.render_cache.get(('selection', name))
+            if choices is None:
+                choices = {
+                    str(key): title
+                    for key, title in self.selection(definition)
+                    }
+                if (not definition.get('relation') and isinstance(
+                            definition.get('selection'), (list, tuple))):
+                    self.render_cache['selection', name] = choices
             if widget == 'multiselection':
                 value = ', '.join(
                     choices.get(str(item), stringify(item))
