@@ -133,6 +133,8 @@ class TestShellDemo(WebTestCase):
         self.assertEqual(response.status, 200)
         self.assertIn('application/manifest+json', response.headers['content-type'])
         data = response.json()
+        for key in ('name', 'short_name'):
+            self.assertEqual(data[key], f'Cassini {self.database}')
         for key in ('id', 'start_url', 'scope'):
             self.assertEqual(data[key], root)
         self.assertEqual(data['display'], 'standalone')

@@ -74,13 +74,19 @@ Assistant replies support fenced Markdown blocks. Use ``mermaid`` for diagrams,
 for sortable, filterable tables. A table takes a JSON object with ``columns``
 (title and field) and ``data`` (rows with scalar values). Field names are
 literal keys. The browser loads each library on demand and keeps the source
-visible if rendering fails.
+visible if rendering fails. Cassini serves Showdown 2.1.0 and Tabulator 6.3.1
+from its own static directory. The minified distributions and MIT licenses
+come from the showdown and tabulator-tables npm packages.
 
 When ``nantic_connection`` is activated, the assistant talks directly to
 ``nantic.chat.conversation`` and sends the active model, current record,
 selection, domain, context, company and language. The conversation identifier,
 expanded menu branches, active accordion section and panel state survive
-reloads.
+reloads. The assistant listens for conversation changes on the Tryton bus.
+While a reply is in progress, activity heartbeats postpone a safety check
+for 30 seconds. Without a bus connection, the assistant checks every two
+seconds until the reply finishes. Updates preserve unchanged Markdown,
+interactive charts, table filters and the draft message.
 
 State and fragment model
 ------------------------
