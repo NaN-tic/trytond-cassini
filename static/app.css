@@ -4781,13 +4781,32 @@ td > .vs-tree-content {
 }
 
 .vs-progress {
-    display: flex;
-    gap: .6rem;
-    align-items: center;
+    width: 100%;
+    min-width: 0;
+    overflow: hidden;
+    border-radius: .25rem;
+    background: linear-gradient(to right, var(--vs-primary) var(--vs-progress-width),
+        var(--vs-panel-soft) var(--vs-progress-width));
+    box-shadow: inset 0 0 0 1px var(--vs-line);
+    font-size: .85rem;
+    line-height: 1.5rem;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
 }
 
-.vs-progress progress {
-    width: 100%;
+.vs-progress > span {
+    display: block;
+    min-height: 1.5rem;
+    background: linear-gradient(to right, var(--vs-primary-contrast) var(--vs-progress-width),
+        var(--vs-ink) var(--vs-progress-width));
+    background-clip: text;
+    color: transparent;
+}
+
+@media (forced-colors: active) {
+    .vs-progress > span {
+        color: CanvasText;
+    }
 }
 
 .vs-dashboard-toolbar {

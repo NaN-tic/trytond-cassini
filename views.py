@@ -1844,7 +1844,8 @@ class ViewRenderer:
             format_context.update(decode_value(tab.get('context', {})))
         language = (
             self.pool.get('ir.lang').get()
-            if widgets & WidgetRenderer.numeric_widgets else None)
+            if widgets & (WidgetRenderer.numeric_widgets
+                | WidgetRenderer.progress_widgets) else None)
         lazy_tree = (
             tab.get('kind') == 'window'
             and not embedded
