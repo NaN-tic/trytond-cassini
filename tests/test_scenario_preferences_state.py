@@ -130,10 +130,14 @@ class TestPreferencesState(WebTestCase):
         self.assertEqual(truncation['textOverflow'], 'ellipsis')
         self.assertEqual(truncation['whiteSpace'], 'nowrap')
 
+        long_cell.hover()
+        expect(long_cell).to_have_attribute('title', long_cell.inner_text())
+
         table = membership.locator('.vs-x2many-table')
         resizer = table.locator('[data-column-resizer]').first
         expect(resizer).to_have_css('opacity', '0')
         table.locator('thead').hover()
+        self.assertIsNone(long_cell.get_attribute('title'))
         expect(resizer).to_have_css('opacity', '1')
         self.assertEqual(resizer.evaluate(
             '''element => getComputedStyle(element, '::after').width'''),
