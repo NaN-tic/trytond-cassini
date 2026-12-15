@@ -2137,15 +2137,15 @@ class ViewRenderer:
                             cls = 'vs-value vs-numeric-value'
                         elif widget in WidgetRenderer.date_widgets:
                             cls = 'vs-value vs-temporal-value'
-                        elif widget in {'char', 'boolean', 'selection', 'multiselection',
-                                'one2many', 'many2many'}:
+                        elif widget in {'char', 'boolean', 'selection', 'multiselection'}:
                             cls = 'vs-value'
                         else:
                             continue
                         scalar_cells[node] = (
                             '<td><div class="vs-tree-content"><span class="'
                             + cls + '">')
-                render_cache = {}
+                render_cache = WidgetRenderer.tree_cache(view, columns,
+                    (tab['records'][key] for key, _, _ in rows), tab.get('context'))
                 select_label = _('Select record')
                 if not embedded:
                     # Only the path segment changes from one row to the next.
@@ -2435,7 +2435,7 @@ class ViewRenderer:
                                                             content.add(tag)
                                                 if widget == 'url':
                                                     pass
-                                                elif editable:
+                                                elif editable and widget not in WidgetRenderer.x2many_widgets:
                                                     field_attributes = dict(
                                                         node.attrib)
                                                     if focus_new_field:

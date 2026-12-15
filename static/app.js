@@ -94,6 +94,46 @@
         return true;
     }
 
+    function showTreeRelation(cell) {
+        const dialog = document.createElement("dialog");
+        dialog.className = "vs-modal vs-tree-relation-dialog";
+        dialog.setAttribute("aria-label", cell.dataset.relationLabel);
+        const heading = document.createElement("h2");
+        heading.textContent = cell.dataset.relationLabel;
+        const body = document.createElement("div");
+        const close = document.createElement("button");
+        close.className = "vs-button vs-button-primary";
+        close.textContent = tr("Close");
+        close.onclick = () => dialog.close();
+        dialog.addEventListener("keydown", event => event.stopPropagation());
+        dialog.onclose = () => dialog.remove();
+        dialog.append(heading, body, close);
+        document.body.append(dialog);
+        dialog.showModal();
+        if (cell.dataset.relationUrl) {
+            body.textContent = "…";
+            window.htmx.ajax("GET", cell.dataset.relationUrl, {
+                target: body, swap: "innerHTML",
+            }).catch(() => {
+                body.textContent = tr("The server could not complete this action.");
+            });
+        } else {
+            const list = document.createElement("ul");
+            for (const [name, url] of JSON.parse(cell.dataset.relationEntries)) {
+                const item = document.createElement("li");
+                item.textContent = name;
+                if (url) {
+                    item.className = "vs-tree-relation-link";
+                    item.dataset.relationOpen = "true";
+                    item.dataset.openTabUrl = url;
+                }
+                list.append(item);
+            }
+            if (list.childElementCount) body.append(list);
+            else body.textContent = tr("No records");
+        }
+    }
+
     function updateRelationModifier(event) {
         document.documentElement.classList.toggle(
             "vs-relation-modifier", Boolean(event.ctrlKey || event.metaKey));
@@ -4337,10 +4377,15 @@
         }
         event.preventDefault();
         event.stopPropagation();
+        if (relation.dataset.relationLabel) {
+            showTreeRelation(relation);
+            return;
+        }
         const url = relation.dataset.openTabUrl;
         if (!url) {
             return;
         }
+        relation.closest(".vs-tree-relation-dialog")?.close();
         window.htmx.ajax("POST", url, {
             target: "#workspace",
             swap: "outerHTML",

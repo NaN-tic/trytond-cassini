@@ -26,13 +26,13 @@ from dominate.util import container, raw
 from sql.conditionals import Coalesce, NullIf
 from trytond.exceptions import (
     LoginException, RateLimitException, TrytonException, UserWarning)
-from trytond.model import fields
+from trytond.model import ModelStorage, fields
 from trytond.modules.xgettext import _
 from trytond.modules.voyager.voyager import Component, Endpoint
 from trytond.pool import Pool
 from trytond.protocols.wrappers import (
     TRYTON_SESSION_COOKIE, add_auth_cookies, remove_auth_cookies)
-from trytond.transaction import Transaction
+from trytond.transaction import Transaction, check_access
 from werkzeug.utils import redirect
 from werkzeug.wrappers import Response
 
@@ -4074,6 +4074,45 @@ class OpenResource(CassiniEndpoint):
                 'HX-Push-Url': ActivateTab.url(tab=tab['id'])})
 
 
+class TreeRelationNames(CassiniEndpoint):
+    'Names of records in a Cassini tree relation'
+    __name__ = 'cassini.tree.relation.names'
+    _url = '/tab/<string:tab>/tree/<string:model>/<int:record>/<string:field>/names'
+
+    tab = fields.Char('Tab')
+    model = fields.Char('Model')
+    record = fields.Integer('Record')
+    field = fields.Char('Field')
+
+    @handle_endpoint_errors
+    def render(self):
+        login = self.require_user()
+        if login:
+            return login
+        Model = Pool().get(self.model)
+        field = Model._fields.get(self.field)
+        if (not issubclass(Model, ModelStorage) or not field
+                or field._type not in WidgetRenderer.x2many_widgets):
+            raise ValueError(_('Unknown relation field'))
+        tab = self.engine.interface.get_tab(self.tab) or {}
+        context = decode_value(tab.get('context', {}))
+        with Transaction().set_context(context), check_access():
+            row, = Model.read([self.record], [self.field])
+            ids = row[self.field] or []
+            Relation = field.get_target()
+            names = WidgetRenderer.related_names(Relation, ids)
+        if not names:
+            return html_response(p(_('No records')))
+        OpenResource = Pool().get('cassini.open.resource')
+        with ul() as result:
+            for id_ in ids:
+                if id_ in names:
+                    li(names[id_], cls='vs-tree-relation-link',
+                        data_relation_open='true', data_open_tab_url=OpenResource.url(
+                            model=Relation.__name__, record=id_))
+        return html_response(result)
+
+
 class OpenRelationRecord(CassiniEndpoint):
     'Open a Cassini Relation Record in a Dialog'
     __name__ = 'cassini.open.relation.record'
@@ -4204,7 +4243,6 @@ class ShareTab(CassiniEndpoint):
         if dashboard:
             if not optional_model('babi.dashboard'):
                 raise ValueError(_('Unknown dashboard'))
-            from trytond.transaction import check_access
             with check_access():
                 engine.open_action({
                         'type': 'babi.action.dashboard',
@@ -4782,7 +4820,8 @@ class LoadTreeRecords(CassiniEndpoint):
         context.update(Transaction().context)
         context.update(decode_value(tab.get('context', {})))
         language = renderer.pool.get('ir.lang').get()
-        cache = {}
+        cache = WidgetRenderer.tree_cache(view, columns,
+            (records[key] for key in keys), tab.get('context'))
         output = io.StringIO()
         writer = csv.writer(output, delimiter='\t', quoting=csv.QUOTE_ALL,
             lineterminator='\n')
