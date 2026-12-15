@@ -68,9 +68,14 @@ class TestUnsavedNavigation(WebTestCase):
         expect(dialog.get_by_text(
                 'Discarded Navigation Group',
                 exact=True)).to_be_visible()
-        expect(dialog.get_by_text(
-                '1 modified field in 1 record',
-                exact=True)).to_be_visible()
+        count = dialog.get_by_text('1 modified field in 1 record', exact=True)
+        changed = dialog.locator('details li')
+        expect(changed).not_to_be_visible()
+        count.click()
+        expect(changed).to_have_text(['Name'])
+        expect(changed).to_be_visible()
+        count.press('Enter')
+        expect(changed).not_to_be_visible()
         expect(dialog.get_by_text(
                 'Save validates the record and writes the changes '
                 'to Tryton.',

@@ -5583,6 +5583,30 @@ td > .vs-tree-content {
     text-transform: uppercase;
 }
 
+.vs-unsaved-count {
+    cursor: pointer;
+    display: list-item;
+    list-style: disclosure-closed inside;
+}
+
+.vs-unsaved-changes[open] > summary {
+    list-style-type: disclosure-open;
+}
+
+.vs-unsaved-fields {
+    max-height: 30vh;
+    overflow: auto;
+    overflow-wrap: anywhere;
+    margin-top: .5rem;
+    font-size: .86rem;
+}
+
+.vs-unsaved-fields ul {
+    list-style: disc;
+    padding-inline-start: 1.25rem;
+    margin: .15rem 0 .45rem;
+}
+
 .vs-unsaved-explanation {
     margin: 0 1.4rem;
     color: var(--vs-muted);

@@ -1046,13 +1046,25 @@ def unsaved_changes_response(engine, tab, action, parameters=None):
     current = tab.get('records', {}).get(tab.get('current_record'))
     if not current or not current.get('dirty'):
         current = dirty_records[0]
-    values = decode_value(current.get('values', {}))
     Model = Pool().get(tab['model'])
-    record_name = (
-        values.get(getattr(Model, '_rec_name', None))
-        or values.get('rec_name')
-        or (_('New record')
-            if current.get('new') else tab['title']))
+    definitions = tab.get('view', {}).get('fields', {})
+    labels = {
+        name: definitions.get(name, {}).get('string')
+        for record in dirty_records for name in record['dirty']}
+    missing = [name for name, label_ in labels.items()
+        if not label_ and name in Model._fields]
+    if missing:
+        for name, definition in Model.fields_get(missing).items():
+            labels[name] = definition.get('string')
+
+    def record_name(record):
+        values = record.get('values', {})
+        name = values.get(getattr(Model, '_rec_name', None))
+        return str(
+            (name if isinstance(name, str) else None)
+            or values.get('rec_name')
+            or (_('New record') if record.get('new') else tab['title']))
+
     action_labels = {
         'close-tab': (
             _('close this tab'),
@@ -1103,8 +1115,16 @@ def unsaved_changes_response(engine, tab, action, parameters=None):
                             cls='vs-muted')
                 with div(cls='vs-unsaved-record'):
                     span(_('Current record'), cls='vs-unsaved-label')
-                    strong(str(record_name))
-                    span(count_label, cls='vs-unsaved-count')
+                    strong(record_name(current))
+                    with details(cls='vs-unsaved-changes'):
+                        summary(count_label, cls='vs-unsaved-count')
+                        with div(cls='vs-unsaved-fields'):
+                            for record in dirty_records:
+                                if record_count > 1:
+                                    strong(record_name(record))
+                                with ul():
+                                    for name in record['dirty']:
+                                        li(labels[name] or name)
                 with div(cls='vs-unsaved-explanation'):
                     p(
                         _('Save validates the record and writes the changes '
