@@ -1894,6 +1894,14 @@ msgid "Cassini state infrastructure"
 msgstr "Infraestructura d'estat del Cassini"
 
 msgctxt "xgettext:x:"
+msgid "Discard"
+msgstr "Descarta"
+
+msgctxt "xgettext:x:"
+msgid "Keep editing"
+msgstr "Continua editant"
+
+msgctxt "xgettext:x:"
 msgid "Notifications\nPreferences and company\nLog out"
 msgstr "Notificacions\nPreferències i empresa\nSortir"
 
