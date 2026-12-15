@@ -1,3 +1,4 @@
+import os
 from io import BytesIO
 
 from PIL import Image
@@ -5,6 +6,7 @@ from playwright.sync_api import Page, expect
 from trytond.pool import Pool
 from trytond.transaction import Transaction
 
+from trytond.modules.cassini.routes import SAO_ICON_PATH
 from trytond.modules.cassini.tests.tools import WebTestCase
 from trytond.modules.voyager.tests.tools import browser
 
@@ -146,6 +148,13 @@ class TestShellDemo(WebTestCase):
         logo = page.get_by_role('img', name='NaN-tic')
         expect(logo).to_be_visible()
         expect(logo).to_have_attribute('data-seasonal-logo', 'true')
+        # A packaged Sao can provide branding without a roots/private tree.
+        for filename in ('logo.png', 'logo-christmas.png'):
+            if os.path.isfile(os.path.join(SAO_ICON_PATH, filename)):
+                response = page.request.get(
+                    f'{self.base_url}/cassini-private-images/{filename}')
+                self.assertTrue(response.ok)
+                self.assertEqual(Image.open(BytesIO(response.body())).format, 'PNG')
         self.assertGreater(
             logo.evaluate('element => element.naturalWidth'), 0)
         header_box = page.locator('.vs-header').bounding_box()
