@@ -54,6 +54,7 @@ def register():
         app.OpenMenu,
         app.OpenResource,
         app.OpenRelationRecord,
+        app.TreeRelationNames,
         app.OpenAction,
         app.ShareTabLink,
         app.ShareTab,

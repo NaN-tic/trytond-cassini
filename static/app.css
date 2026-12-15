@@ -3288,6 +3288,40 @@ td > .vs-tree-content {
     text-decoration: underline;
 }
 
+.vs-tree-relation-dialog[open] {
+    display: grid;
+    gap: 1rem;
+    width: min(32rem, 92vw);
+    max-height: 85dvh;
+    margin: auto;
+    border: 0;
+    color: var(--vs-ink);
+}
+
+.vs-tree-relation-dialog::backdrop {
+    background: rgb(0 0 0 / 55%);
+}
+
+.vs-tree-relation-dialog > div {
+    overflow: auto;
+    overflow-wrap: anywhere;
+}
+
+.vs-tree-relation-dialog :is(h2, ul) {
+    margin: 0;
+    padding: 0;
+}
+
+.vs-tree-relation-dialog li {
+    white-space: normal;
+    padding: .5rem;
+    border-bottom: 1px solid var(--vs-line);
+}
+
+.vs-tree-relation-dialog > button {
+    justify-self: end;
+}
+
 .vs-tree-hierarchy {
     position: relative;
     width: 100%;
@@ -6495,6 +6529,7 @@ td > .vs-tree-content {
         }
     }
 
+    .vs-tree-relation-dialog[open],
     .vs-modal-backdrop > .vs-modal {
         animation: vs-dialog-in 160ms cubic-bezier(.2, .8, .25, 1);
     }
