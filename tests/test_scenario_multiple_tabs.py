@@ -299,6 +299,7 @@ class TestMultipleTabs(WebTestCase):
         expect(tabs.locator('.vs-tab').last).to_have_class(
             re.compile('vs-tab-active'))
 
+        page.set_viewport_size({'width': 1280, 'height': 800})
         # A browser that handles an edge swipe as Back must restore the
         # whole application, not replace the body with a workspace fragment.
         urls = tabs.locator('.vs-tab-title').evaluate_all(
@@ -323,5 +324,16 @@ class TestMultipleTabs(WebTestCase):
                 expect(tabs.locator('.vs-tab')).to_have_count(5)
                 expect(header).to_be_in_viewport()
                 expect(panel_button).to_be_in_viewport()
+        page.set_viewport_size({'width': 390, 'height': 800})
+        # Mobile navigation does not add entries or replay desktop fragments.
+        length = page.evaluate('history.length')
+        tabs.locator('.vs-tab-title').first.click()
+        expect(first_name).to_be_visible()
+        self.assertEqual(page.evaluate('history.length'), length)
+        mobile_url = page.url
+        page.go_back()
+        expect(page).to_have_url(mobile_url)
+        expect(first_name).to_be_visible()
+        expect(header).to_be_in_viewport()
         panel_button.click()
         expect(sidebar).to_be_visible()
