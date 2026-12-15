@@ -3634,3 +3634,31 @@ msgstr "Resum de sessió de Cassini"
 msgctxt "field:notification.web.message,cassini_notification:"
 msgid "Tryton Notification"
 msgstr "Notificació de Tryton"
+
+msgctxt "xgettext:x:"
+msgid "Y"
+msgstr "A"
+
+msgctxt "xgettext:x:"
+msgid "M"
+msgstr "M"
+
+msgctxt "xgettext:x:"
+msgid "w"
+msgstr "S"
+
+msgctxt "xgettext:x:"
+msgid "d"
+msgstr "d"
+
+msgctxt "xgettext:x:"
+msgid "h"
+msgstr "h"
+
+msgctxt "xgettext:x:"
+msgid "m"
+msgstr "m"
+
+msgctxt "xgettext:x:"
+msgid "s"
+msgstr "s"

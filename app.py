@@ -6482,7 +6482,7 @@ class UpdateX2ManyField(CassiniEndpoint):
                 'many2many', 'one2many', 'multiselection'}
             else self.value)
         parsed = self.engine.parse_value(
-            child_field, raw_value, child_definition)
+            child_field, raw_value, child_definition, tab=tab)
         record_values = self.engine._record_values(
             Relation, row['values'])
         relation_instance = Relation(row.get('id'), **record_values)
@@ -6576,7 +6576,7 @@ class UpdateX2ManyField(CassiniEndpoint):
             | WidgetRenderer.numeric_widgets
             | WidgetRenderer.date_widgets)
         fragments = []
-        if preserve_self:
+        if preserve_self or child_widget == 'timedelta':
             updated_row = dict(relation_record)
             updated_values = dict(row['values'])
             updated_values.update(child_changes)
@@ -6596,7 +6596,7 @@ class UpdateX2ManyField(CassiniEndpoint):
                     changed_state_fields.add(name)
             visible_changed = [
                 name for name in child_changes
-                if name in field_names and name != self.child]
+                if name in field_names and (not preserve_self or name != self.child)]
             for name in field_names:
                 if (
                         name in changed_state_fields
@@ -7754,7 +7754,7 @@ class WizardStep(CassiniEndpoint):
                         'many2many', 'one2many', 'multiselection'}
                     else raw_values[-1])
                 values[name] = (
-                    self.engine.parse_value(field, raw_value, definition)
+                    self.engine.parse_value(field, raw_value, definition, tab=tab)
                     if field else raw_value)
             elif definition.get('type') == 'boolean':
                 values[name] = False

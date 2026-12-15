@@ -18,7 +18,7 @@ from trytond.tools import timezone
 from trytond.transaction import Transaction, check_access, inactive_records
 
 from .icons import icon, list_layout_icon, toolbox_icon
-from .search import date_format, domain_defaults, to_local_datetime
+from .search import date_format, domain_defaults, format_timedelta, to_local_datetime
 from .state import decode_value
 
 
@@ -197,7 +197,7 @@ class WidgetRenderer:
     url_widgets = {'url', 'email', 'callto', 'sip'}
     textarea_widgets = {'code', 'text', 'richtext', 'html'}
     progress_widgets = {'progress', 'progressbar'}
-    numeric_widgets = {'integer', 'float', 'numeric', 'timedelta'}
+    numeric_widgets = {'integer', 'float', 'numeric'}
     date_widgets = {'date', 'datetime', 'timestamp', 'time'}
     relation_widgets = {'many2one', 'one2one'}
     x2many_widgets = {'one2many', 'many2many'}
@@ -461,7 +461,13 @@ class WidgetRenderer:
         attributes = attributes or {}
         definition = self.view.get('fields', {}).get(name, {})
         widget = attributes.get('widget') or definition.get('type', 'char')
-        if value in (None, '') or widget == 'timedelta':
+        if widget == 'timedelta':
+            context = self.format_context
+            if context is None:
+                context = dict(Transaction().context)
+                context.update(decode_value(self.tab.get('context', {})))
+            return format_timedelta(value, definition, context)
+        if value in (None, ''):
             return stringify(value)
         factor = self.evaluate(attributes.get('factor'), 1) or 1
         if factor != 1:
@@ -815,6 +821,14 @@ class WidgetRenderer:
 
         if widget in self.progress_widgets:
             return self.progress_bar(name, value, definition, attributes)
+
+        if widget == 'timedelta':
+            common['disabled'] = self.record['key'] == 'empty' or None
+            if 'hx_trigger' in common:
+                common['hx_trigger'] = 'change, cassini-flush'
+            return input_(
+                type='text', value=self.format_numeric(name, value, attributes),
+                autocomplete='off', readonly=readonly or None, **common)
 
         if widget in self.numeric_widgets:
             step = '1' if widget == 'integer' else 'any'
@@ -2409,7 +2423,7 @@ class WidgetRenderer:
                 value = value.strftime(date_format_)
             elif isinstance(value, time):
                 value = value.strftime(time_format_)
-        if widget in self.numeric_widgets:
+        if widget == 'timedelta' or widget in self.numeric_widgets:
             value = self.format_numeric(name, value, attributes)
         symbol, position = self.get_symbol(
             symbol_value, definition, attributes)
