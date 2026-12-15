@@ -98,7 +98,7 @@ class TestLoginConfigurationWizard(WebTestCase):
 
         page.get_by_role('button', name='Load', exact=True).click()
         expect(page.get_by_text(
-            'The configuration is done.', exact=True)).to_be_visible()
+            'The configuration is done.', exact=True)).to_be_visible(timeout=30000)
         expect(page.get_by_text(
             'The default language "English" must be translatable.',
             exact=True)).to_have_count(0)

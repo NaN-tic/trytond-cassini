@@ -1316,6 +1316,7 @@ class PageLayout(CassiniComponent):
                     name='manifest.json'))
             htmx = STATIC + '/htmx.min.js?v=' + CLIENT_VERSION
             if login:
+                script(src=STATIC + '/login.js?v=' + CLIENT_VERSION, defer=True)
                 link(rel='prefetch', href=htmx, **{'as': 'script'})
             else:
                 script(src=htmx, defer=True)
@@ -1355,7 +1356,6 @@ class LoginForm(CassiniComponent):
     challenge_message = fields.Char('Challenge Message')
     challenge_type = fields.Char('Challenge Type')
     username = fields.Char('User')
-    password = fields.Char('Password')
     next = fields.Char('Next')
 
     def render(self):
@@ -1373,15 +1373,15 @@ class LoginForm(CassiniComponent):
                 with form(
                         method='post', action=Login.url(),
                         cls='vs-login-form'):
+                    p(_('The server could not complete this action.'),
+                        hidden=True, data_login_error='true',
+                        cls='vs-notice vs-notice-error')
                     if self.next:
                         input_(type='hidden', name='next', value=self.next)
                     if self.challenge:
                         input_(
                             type='hidden', name='username',
                             value=self.username or '')
-                        input_(
-                            type='hidden', name='password',
-                            value=self.password or '')
                         if self.challenge_type in {
                                 'webauthn', 'webauthn_registration'}:
                             challenge = json.loads(self.challenge_message)
@@ -1406,17 +1406,20 @@ class LoginForm(CassiniComponent):
                                 defer=True)
                             return page
                         else:
+                            password = self.challenge == 'password'
+                            field_id = 'password' if password else 'login-challenge'
                             label(
                                 self.challenge_message or self.challenge,
-                                html_for='login-challenge', cls='vs-label')
+                                html_for=field_id, cls='vs-label')
                             input_(
-                                id='login-challenge',
+                                id=field_id,
                                 name=self.challenge,
                                 type=(
                                     'password'
                                     if self.challenge_type == 'password'
                                     else 'text'),
-                                autocomplete='one-time-code',
+                                autocomplete=('current-password' if password
+                                    else 'one-time-code'),
                                 required=True, autofocus=True,
                                 cls='vs-input')
                     else:
@@ -1428,13 +1431,6 @@ class LoginForm(CassiniComponent):
                             value=self.username or '',
                             autocomplete='username', required=True,
                             autofocus=True, cls='vs-input')
-                        label(
-                            _('Password'), html_for='password',
-                            cls='vs-label')
-                        input_(
-                            id='password', name='password', type='password',
-                            autocomplete='current-password', required=True,
-                            cls='vs-input')
                     button(
                         _('Sign in'), type='submit',
                         cls='vs-button vs-button-primary vs-button-wide')
@@ -1486,7 +1482,6 @@ class Login(CassiniEndpoint):
     _url = '/login-request'
 
     username = fields.Char('User')
-    password = fields.Char('Password')
     next = fields.Char('Next')
 
     def render(self):
@@ -1514,7 +1509,6 @@ class Login(CassiniEndpoint):
                     challenge_message=exception.message,
                     challenge_type=exception.type,
                     username=self.username,
-                    password=self.password,
                     next=(target if self.next else None)).tag(),
                 'Verify sign in — Tryton', login=True)
         except RateLimitException:
@@ -1544,7 +1538,10 @@ class Login(CassiniEndpoint):
         self.session.set_system_user(user_id)
         Workspace = Pool().get('cassini.workspace')
         Workspace.get(self.session, User(user_id))
-        response = redirect(target, code=303 if self.next else 302)
+        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+            response = Response(status=204, headers={'X-Cassini-Location': target})
+        else:
+            response = redirect(target, code=303)
         add_auth_cookies(
             response, Transaction().database.name,
             self.username or '', str(user_id), token)

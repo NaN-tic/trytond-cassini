@@ -37,7 +37,7 @@ class CassiniStatic(SharedDataMiddlewareIndex):
 
     assets = {
         '/cassini-static/' + name: name
-        for name in ('app.js', 'htmx.min.js', 'webauthn.js',
+        for name in ('app.js', 'htmx.min.js', 'login.js', 'webauthn.js',
             'app.css', 'tailwind-output.css', 'showdown.min.js',
             'tabulator.min.js', 'tabulator.min.css')
         }

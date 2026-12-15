@@ -36,6 +36,7 @@ class TestCustomComponent(WebTestCase):
             f'{self.base_url}/{self.database}/cassini')
         page.goto(root_url + '/', wait_until='domcontentloaded')
         page.locator('#username').fill(self.user)
+        page.get_by_role('button', name='Sign in').click()
         page.locator('#password').fill(self.password)
         page.get_by_role('button', name='Sign in').click()
 

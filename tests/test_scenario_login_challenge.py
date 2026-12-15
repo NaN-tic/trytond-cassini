@@ -22,7 +22,9 @@ class TestLoginChallenge(WebTestCase):
             lambda route: route.fulfill(json={'status': 'expired'}))
         page.route('**/webauthn/desktop/cancel',
             lambda route: route.fulfill(json={'status': 'cancelled'}))
+        expect(page.locator('#password')).to_have_count(0)
         page.locator('#username').fill(self.user)
+        page.get_by_role('button', name='Sign in').click()
         page.locator('#password').fill(self.password)
         challenge = LoginException('webauthn', json.dumps({
                     'prompt': 'Register your authenticator',
@@ -35,10 +37,12 @@ class TestLoginChallenge(WebTestCase):
             expect(page.get_by_text(
                 'Register your authenticator')).to_be_visible()
             expect(page.get_by_role('alert')).to_be_visible()
+            expect(page.locator('[name="password"]')).to_have_count(0)
             expect(page.get_by_role(
                 'button', name='Use this browser')).to_be_disabled()
             page.get_by_role('link', name='Cancel').click()
         page.locator('#username').fill(self.user)
+        page.get_by_role('button', name='Sign in').click()
         page.locator('#password').fill(self.password)
         page.get_by_role('button', name='Sign in').click()
         expect(page.locator('#cassini')).to_be_visible()
