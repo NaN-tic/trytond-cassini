@@ -899,11 +899,7 @@ class DomainParser:
                 yield clause
 
 
-def search_field_definitions(view):
-    definitions = {
-        name: dict(definition)
-        for name, definition in view.get('fields', {}).items()
-        }
+def add_common_search_fields(definitions):
     for name, title, type_ in COMMON_SEARCH_FIELDS:
         if name not in definitions:
             definitions[name] = {
@@ -913,6 +909,14 @@ def search_field_definitions(view):
                 }
             if type_ == 'datetime':
                 definitions[name]['format'] = '"%H:%M:%S"'
+
+
+def search_field_definitions(view):
+    definitions = {
+        name: dict(definition)
+        for name, definition in view.get('fields', {}).items()
+        }
+    add_common_search_fields(definitions)
     return definitions
 
 
@@ -941,15 +945,7 @@ def parser_field_definitions(view):
         definitions.update(
             (name, dict(definition))
             for name, definition in fields.items())
-    for name, title, type_ in COMMON_SEARCH_FIELDS:
-        if name not in definitions:
-            definitions[name] = {
-                'name': name,
-                'string': common_search_title(title),
-                'type': type_,
-                }
-            if type_ == 'datetime':
-                definitions[name]['format'] = '"%H:%M:%S"'
+    add_common_search_fields(definitions)
     return definitions
 
 
