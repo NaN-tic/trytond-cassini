@@ -143,7 +143,7 @@ class TestFormSwitchLoading(WebTestCase):
                 lambda response: '/field/name' in response.url):
             name.press_sequentially('Discard me')
         page.get_by_role('button', name='Reload/Undo', exact=True).click()
-        page.get_by_role('button', name='Continue', exact=True).click()
+        page.get_by_role('button', name='Discard', exact=True).click()
         expect(name).to_have_value('Changed in another session')
         previous.click()
         expect(name).to_have_value('Edited group')
