@@ -2244,7 +2244,7 @@
         }
     }
 
-    function requestConfirmation(message) {
+    function requestConfirmation(message, discardChanges) {
         return new Promise(function (resolve) {
             const host = document.createElement("div");
             host.className = "vs-confirm-host";
@@ -2275,11 +2275,11 @@
             const cancel = document.createElement("button");
             cancel.type = "button";
             cancel.className = "vs-button";
-            cancel.textContent = tr("Cancel");
+            cancel.textContent = tr(discardChanges ? "Keep editing" : "Cancel");
             const accept = document.createElement("button");
             accept.type = "button";
             accept.className = "vs-button vs-button-primary";
-            accept.textContent = tr("Continue");
+            accept.textContent = tr(discardChanges ? "Discard" : "Continue");
             actions.append(cancel, accept);
             dialog.append(heading, description, actions);
             backdrop.append(dialog);
@@ -5505,7 +5505,8 @@
             return;
         }
         event.preventDefault();
-        requestConfirmation(message).then(function (accepted) {
+        const discardChanges = event.detail.elt.dataset.shortcutAction === "reload";
+        requestConfirmation(message, discardChanges).then(function (accepted) {
             if (accepted) {
                 event.detail.issueRequest(true);
             }
