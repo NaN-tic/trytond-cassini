@@ -2818,8 +2818,25 @@
                 openLinksInNewWindow: true,
             });
             const template = document.createElement("template");
-            template.innerHTML = converter.makeHtml(node.cassiniMarkdown);
+            // Keep Markdown lists inside details instead of closing the
+            // disclosure when the browser parses Showdown's paragraph.
+            template.innerHTML = converter.makeHtml(node.cassiniMarkdown)
+                .replace(/<p>(<details\b[^>]*>\s*<summary>[^<]*<\/summary>)\s*<\/p>/gi, "$1")
+                .replace(/<p>\s*<\/details>\s*<\/p>/gi, "</details>");
+            if (node.closest(".vs-chat-assistant")) {
+                for (const code of template.content.querySelectorAll("pre > code.language-html")) {
+                    // Parse in an inert template and apply the same allowlist as
+                    // inline HTML before adding any preview to the live DOM.
+                    const preview = document.createElement("template");
+                    preview.innerHTML = code.textContent;
+                    if (preview.content.querySelector("table,article,section,h1,h2,h3,p,div,ul,ol")) {
+                        code.parentElement.before(preview.content);
+                    }
+                }
+            }
             const allowed = "p,br,hr,blockquote,code,pre,em,strong,b,i,s,del," +
+                "article,section,header,footer,main,aside,figure,figcaption," +
+                "caption,tfoot,dl,dt,dd,mark,kbd,samp,small,u,ins,time,abbr," +
                 "ul,ol,li,h1,h2,h3,h4,h5,h6,table,thead,tbody,tr,th,td," +
                 "a,details,summary,span,div,sup,sub";
             for (const element of template.content.querySelectorAll("*")) {

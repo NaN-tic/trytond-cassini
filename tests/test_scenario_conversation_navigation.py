@@ -35,7 +35,8 @@ class TestConversationNavigation(ChatTestCase):
                 conversation.add_message(
                     {'content': cls.question, 'metadata': {}}, 'user')
                 conversation.add_message(
-                    {'content': 'Answer to ' + title}, 'assistant')
+                    {'content': '**Answer to ' + title + '**\n\n'
+                        '```xml\n<example/>\n```'}, 'assistant')
             transaction.commit()
 
     @browser()
@@ -66,7 +67,7 @@ class TestConversationNavigation(ChatTestCase):
             row = rows.filter(has_text=title)
             row.get_by_role('button', name='Open', exact=True).click()
             expect(chat.get_by_role('link', name=title)).to_be_visible()
-            expect(chat.locator('.vs-chat-assistant')).to_have_text(
+            expect(chat.locator('.vs-chat-assistant')).to_contain_text(
                 'Answer to ' + title)
             self.assertTrue(panel_handle.evaluate('node => node.isConnected'))
             expect(panel.locator('.vs-row-selected')).to_have_count(1)
@@ -102,6 +103,11 @@ class TestConversationNavigation(ChatTestCase):
         expect(page.locator('#help-sidebar')).to_have_count(0)
         panel.get_by_text('First conversation', exact=True).dblclick()
         expect(panel.locator('.vs-screen')).to_have_attribute('data-view', 'form')
+        document = panel.frame_locator('iframe.vs-document-content')
+        expect(document.locator('strong')).to_contain_text(
+            'Answer to First conversation')
+        expect(document.locator('pre code')).to_have_text('<example/>')
+        expect(document.locator('h2').last).to_have_text('AI')
         panel.get_by_role('tab', name='Messages', exact=True).click()
         messages = panel.locator('[data-field="messages"]')
         question = messages.locator('.vs-value', has_text='Long question')
@@ -124,12 +130,14 @@ class TestConversationNavigation(ChatTestCase):
                 delimiter='\t'))
         self.assertEqual(len(copied), 2)
         self.assertTrue(any(self.question in row for row in copied))
-        self.assertTrue(any('Answer to First conversation' in row for row in copied))
+        self.assertTrue(any(
+            '**Answer to First conversation**\n\n```xml\n<example/>\n```' in row
+            for row in copied))
 
         page.set_viewport_size({'width': 390, 'height': 844})
         panel.locator('.vs-record-button').get_by_text('Open', exact=True).click()
         expect(chat.get_by_role('link', name='First conversation')).to_be_visible()
-        expect(chat.locator('.vs-chat-assistant')).to_have_text(
+        expect(chat.locator('.vs-chat-assistant')).to_contain_text(
             'Answer to First conversation')
         expect(panel).to_be_hidden()
         output.evaluate('node => node.scrollTop = 540')
