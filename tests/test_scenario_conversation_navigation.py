@@ -95,6 +95,9 @@ class TestConversationNavigation(ChatTestCase):
         panel.get_by_role('tab', name='Messages', exact=True).click()
         messages = panel.locator('[data-field="messages"]')
         question = messages.locator('.vs-value', has_text='Long question')
+        question_cell = messages.locator('.vs-tree-content', has_text='Long question')
+        question_cell.hover()
+        expect(question_cell).to_have_attribute('title', self.question)
         question.select_text()
         page.wait_for_function(
             'text => window.getSelection().toString() === text', arg=self.question)

@@ -3682,6 +3682,24 @@
         });
     }
 
+    // Measure only the hovered cell, using its current column width.
+    listen(document, "pointerover", event => {
+        if (event.pointerType === "touch") return;
+        const content = event.target.closest?.(".vs-tree-content, .vs-rec-name");
+        if (!content || content.hasAttribute("title")) return;
+        const value = content.querySelector(
+            ":scope > .vs-value, .vs-field-compact :is(input[type=text], textarea)") || content;
+        if (content.scrollWidth <= content.clientWidth &&
+                value.scrollWidth <= value.clientWidth &&
+                value.scrollHeight <= value.clientHeight) return;
+        const text = treeCellText(content);
+        if (!text) return;
+        content.title = text;
+        content.addEventListener("pointerleave", () => {
+            content.removeAttribute("title");
+        }, {once: true});
+    });
+
     function treeCellText(cell) {
         // innerText omits text whose layout is deferred by content-visibility.
         const text = cell.querySelector(".vs-tree-text:only-child");

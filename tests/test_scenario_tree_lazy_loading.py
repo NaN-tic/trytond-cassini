@@ -300,6 +300,10 @@ class TestTreeLazyLoading(WebTestCase):
         expect(total.locator(
                 '.vs-tree-total-page')).to_have_text('2,255.00')
 
+        name = rows.nth(100).locator('.vs-tree-content', has_text='Lazy record 100')
+        name.hover()
+        self.assertIsNone(name.get_attribute('title'))
+
         last = tree.locator('thead th:last-child')
         handle = last.locator('[data-column-resizer]')
         handle.hover()
