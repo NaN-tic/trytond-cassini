@@ -4031,6 +4031,7 @@ class WorkspaceRenderer:
                             or tab.get('relation_modal')):
                         continue
                     with li(
+                            data_tab_id=tab['id'],
                             cls='vs-tab%s' % (
                                 ' vs-tab-active' if tab['id'] == active_tab
                                 else '')):

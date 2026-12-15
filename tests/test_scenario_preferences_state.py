@@ -40,14 +40,42 @@ class TestPreferencesState(WebTestCase):
     @browser()
     def test(self, page: Page):
         self.login(page)
-        page.get_by_role('button', name='User menu').click()
+        trigger = page.get_by_role('button', name='User menu')
+        photo = trigger.locator('.vs-user-avatar img')
+        expect(photo).to_be_visible()
+        page.wait_for_function(
+            '() => document.querySelector(".vs-user-avatar img")?.naturalWidth > 0')
+        status = trigger.locator('.vs-user-name')
+        expect(status).not_to_be_visible()
+        page.emulate_media(reduced_motion='no-preference')
+        position = photo.bounding_box()['x']
+        photo.click()
+        expect(status).to_contain_text(self.user_name)
+        expect(status).to_be_visible()
+        menu = page.locator('.vs-user-menu')
+        expect(menu).to_be_visible()
+        expect(status).to_have_css('animation-name', 'vs-user-name-in')
+        expect(menu).to_have_css('animation-name', 'vs-user-menu-in')
+        self.assertAlmostEqual(photo.bounding_box()['x'], position, delta=1)
+        photo.click()
+        expect(status).not_to_be_visible()
+        expect(page.locator('.vs-user-menu')).not_to_be_visible()
+        page.emulate_media(reduced_motion='reduce')
+        desktop = page.viewport_size
+        page.set_viewport_size({'width': 360, 'height': 740})
+        trigger.click()
+        expect(status).to_be_visible()
+        expect(status).to_have_css('animation-name', 'none')
+        expect(menu).to_have_css('animation-name', 'none')
+        page.emulate_media(reduced_motion=None)
+        self.assertGreaterEqual(status.bounding_box()['x'], 0)
+        self.assertLessEqual(photo.bounding_box()['x'] + photo.bounding_box()['width'], 360)
         page.get_by_role(
             'menuitem', name='Preferences', exact=True).click()
 
         dialog = page.locator('.vs-preferences-dialog')
         expect(dialog).to_be_visible()
-        desktop = page.viewport_size
-        page.set_viewport_size({'width': 360, 'height': 740})
+        expect(status).not_to_be_visible()
         self.assertTrue(dialog.evaluate(
             'node => node.scrollWidth <= node.clientWidth'))
         email = dialog.locator('[data-field="email"] input').bounding_box()

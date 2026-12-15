@@ -79,6 +79,13 @@ class TestWebClient(WebTestCase):
             name.press_sequentially('Unsaved Group Survives Reload')
         expect(page.get_by_text('Unsaved changes')).to_be_visible()
 
+        # Writing res.user automatically regenerates a missing avatar.
+        with Transaction().start(self.database, 1) as transaction:
+            pool = Pool()
+            user = pool.get('res.user')(1)
+            if user.avatars:
+                pool.get('ir.avatar').delete(list(user.avatars))
+            transaction.commit()
         page.reload(wait_until='domcontentloaded')
         expect(page.locator(
                 '[data-field="name"] input')).to_have_value(
@@ -99,7 +106,12 @@ class TestWebClient(WebTestCase):
         expect(global_search).to_be_focused()
         self.assertGreater(
             global_search.bounding_box()['width'], global_search_width + 5)
-        page.get_by_role('button', name='User menu').click()
+        trigger = page.get_by_role('button', name='User menu')
+        expect(trigger.locator(
+            '.vs-user-avatar > span:not(.vs-notification-badge)')).to_have_text('A')
+        trigger.click()
+        status = trigger.locator('.vs-user-name')
+        expect(status).to_be_visible()
         expect(page.locator('.vs-notification-badge')).to_have_text('1')
         expect(page.get_by_text(
                 'Cassini notification', exact=True)).to_be_visible()
@@ -108,6 +120,7 @@ class TestWebClient(WebTestCase):
                     '/shell/user-close')):
             global_search.click()
         expect(page.locator('.vs-user-menu')).to_have_count(0)
+        expect(status).not_to_be_visible()
         expect(page.get_by_role(
             'button', name='User menu')).to_have_attribute(
                 'aria-expanded', 'false')
