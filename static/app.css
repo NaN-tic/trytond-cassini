@@ -1812,36 +1812,30 @@ button.vs-menu-group:focus-visible {
     gap: 0;
 }
 
-.vs-toolbar-group .vs-icon-button {
+.vs-toolbar-group > .vs-icon-button,
+.vs-toolbar-group > .vs-popup > summary {
     border-radius: 0;
 }
 
-.vs-toolbar-group .vs-icon-button:first-child {
+.vs-toolbar-group > .vs-icon-button:first-child,
+.vs-toolbar-secondary > .vs-popup:first-child > summary,
+.vs-toolbar-secondary > [data-action-category="action"] > summary {
     border-radius: .5rem 0 0 .5rem;
 }
 
-.vs-toolbar-group .vs-icon-button:last-child {
+.vs-toolbar-group > .vs-icon-button:last-child,
+.vs-toolbar-secondary > .vs-resource-button,
+.vs-toolbar-secondary > .vs-popup:last-child > summary {
     border-radius: 0 .5rem .5rem 0;
 }
 
-.vs-toolbar-secondary > .vs-icon-button,
-.vs-toolbar-secondary > .vs-popup > summary {
-    border-radius: 0;
+.vs-toolbar-secondary > .vs-resource-button {
+    margin-inline-end: .45rem;
 }
 
-.vs-toolbar-secondary > .vs-popup:not(:first-child) > summary,
+.vs-toolbar-secondary > .vs-popup:not(:first-child, [data-action-category="action"]) > summary,
 .vs-toolbar-secondary > .vs-icon-button:not(:first-child) {
     border-left: 0;
-}
-
-.vs-toolbar-secondary > .vs-icon-button:first-child,
-.vs-toolbar-secondary > .vs-popup:first-child > summary {
-    border-radius: .5rem 0 0 .5rem;
-}
-
-.vs-toolbar-secondary > .vs-popup:last-child > summary,
-.vs-toolbar-secondary > .vs-icon-button:last-child {
-    border-radius: 0 .5rem .5rem 0;
 }
 
 .vs-visually-hidden {

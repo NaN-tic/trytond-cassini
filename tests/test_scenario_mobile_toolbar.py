@@ -59,6 +59,20 @@ class TestMobileToolbar(WebTestCase):
         expect(actions.locator('.vs-list-layout')).to_be_hidden()
         expect(navigation).to_be_visible()
         expect(tools).to_be_hidden()
+        popup = actions.locator('.vs-toolbar-secondary')
+        buttons = popup.locator('[data-shortcut-action]')
+        corners = buttons.evaluate_all('''buttons => buttons.map(button => {
+            const style = getComputedStyle(button);
+            return [style.borderTopLeftRadius, style.borderTopRightRadius]
+                .map(radius => parseFloat(radius) > 0);
+        })''')
+        self.assertEqual(corners, [
+                [True, False], [False, True],
+                [True, False], [False, False], [False, True],
+                ])
+        notes = buttons.nth(1).bounding_box()
+        self.assertGreater(
+            buttons.nth(2).bounding_box()['x'], notes['x'] + notes['width'])
         page.set_viewport_size({'width': 359, 'height': 754})
         expect(navigation).to_be_hidden()
         expect(actions.locator('[data-shortcut-action=switch]')).to_be_visible()
@@ -78,7 +92,6 @@ class TestMobileToolbar(WebTestCase):
             navigation['x'] + navigation['width'] / 2, delta=1)
         search.click()
         expect(bar).to_be_hidden()
-        popup = actions.locator('.vs-toolbar-secondary')
         expect(popup).to_be_hidden()
         tools.click()
         expect(popup).to_be_visible()
