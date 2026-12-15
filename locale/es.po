@@ -3026,6 +3026,14 @@ msgid "The server could not complete this action."
 msgstr "El servidor no ha podido completar esta acción."
 
 msgctxt "xgettext:x:"
+msgid "This record will be deleted when you save."
+msgstr "Este registro se eliminará al guardar los cambios."
+
+msgctxt "xgettext:x:"
+msgid "This record will be unlinked when you save."
+msgstr "Este registro se desvinculará al guardar los cambios."
+
+msgctxt "xgettext:x:"
 msgid "This action opens an external address."
 msgstr "Esta acción abre una dirección externa."
 
