@@ -3920,24 +3920,22 @@ class WorkspaceRenderer:
                                     modal_wizard)):
                             view_renderer.wizard(modal_wizard)
             elif modal_relation:
-                with div(
-                        cls=(
-                            'vs-modal-host '
-                            'vs-relation-record-modal-host')):
-                    with div(cls='vs-modal-backdrop'):
-                        with section(
-                                role='dialog',
-                                aria_modal='true',
-                                aria_label=modal_relation['title'],
-                                cls=(
-                                    'vs-modal '
-                                    'vs-relation-record-dialog')):
-                            view_renderer.screen(modal_relation)
+                self.relation_dialog(modal_relation)
             if include_tabs:
                 tabs = self.tabs()
                 tabs['hx-swap-oob'] = 'outerHTML:#workspace-tabs'
                 workspace.add(tabs)
         return workspace
+
+    def relation_dialog(self, tab):
+        with div(cls='vs-modal-host vs-relation-record-modal-host') as host:
+            with div(cls='vs-modal-backdrop'):
+                with section(
+                        role='dialog', aria_modal='true',
+                        aria_label=tab['title'],
+                        cls='vs-modal vs-relation-record-dialog'):
+                    ViewRenderer(self.interface).screen(tab)
+        return host
 
     def welcome(self):
         try:
