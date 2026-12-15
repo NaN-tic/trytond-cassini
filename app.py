@@ -10,7 +10,7 @@ from datetime import date, datetime, time
 from functools import wraps
 from time import time_ns
 from types import SimpleNamespace
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, urljoin, urlsplit
 from xml.etree import ElementTree
 
 import dominate
@@ -1668,42 +1668,50 @@ class Shell(CassiniEndpoint):
                         bool(optional_model('nantic.chat.conversation')))))
         return FragmentResponse.response(fragments)
 
-    def user_menu(self, shell_state, user_preferences=None):
+    def user_menu(self, shell_state, user_preferences=None, *, opening=False):
         Preferences = Pool().get('cassini.preferences')
         Logout = Pool().get('cassini.logout')
         ShellControl = Pool().get('cassini.shell.control')
         Demo = Pool().get('cassini.demo')
-        if user_preferences is None:
-            user_status = Pool().get('res.user')(Transaction().user).status_bar
-        else:
-            user_status = user_preferences.get('status_bar')
-        user_status = user_status or self.session.system_user.rec_name
+        expanded = bool(shell_state.get('user_menu'))
+        user = Pool().get('res.user')(Transaction().user)
+        avatar_url = (user_preferences.get('avatar_url')
+            if user_preferences is not None else user.avatar_url)
+        if expanded:
+            user_status = (user_preferences.get('status_bar')
+                if user_preferences is not None else user.status_bar)
+            user_status = user_status or self.session.system_user.rec_name
         with div(
                 id='user-menu-host',
                 cls='vs-user-menu-host',
+                data_opening='true' if expanded and opening else None,
                 data_theme=shell_state.get('theme', 'light'),
                 data_dismissible_popup_container='true') as host:
             with button(
                     type='button',
                     cls='vs-user-menu-trigger',
                     aria_label=_('User menu'),
-                    aria_expanded=str(bool(shell_state.get(
-                            'user_menu'))).lower(),
+                    aria_expanded=str(expanded).lower(),
+                    aria_haspopup='menu',
                     hx_post=ShellControl.url(action='user'),
                     hx_target='#user-menu-host',
                     hx_swap='outerHTML',
                     hx_sync='#user-menu-host:queue all'):
-                notification_count = Pool().get(
-                    'res.notification').get_count()
-                if notification_count:
-                    span(
-                        str(notification_count),
-                        cls='vs-notification-badge')
-                span(
-                    user_status,
-                    cls='vs-user-name', title=user_status)
-                icon('arrow-down')
-            if shell_state.get('user_menu'):
+                if expanded:
+                    span(user_status, cls='vs-user-name', title=user_status)
+                with span(cls='vs-user-avatar', aria_hidden='true'):
+                    if avatar_url:
+                        img(src=urljoin('/', avatar_url) + '?s=64',
+                            width=32, height=32, alt='')
+                    else:
+                        span((user.name or user.login or '?')[:1].upper())
+                    notification_count = Pool().get(
+                        'res.notification').get_count()
+                    if notification_count:
+                        span(
+                            str(notification_count),
+                            cls='vs-notification-badge')
+            if expanded:
                 with ul(
                         cls='vs-user-menu',
                         role='menu',
@@ -2081,7 +2089,7 @@ class ShellControl(CassiniEndpoint):
         Shell = Pool().get('cassini.shell')
         if self.action in {'panel', 'menu', 'help', 'none', 'fullscreen'}:
             return Shell(render=False).sidebar_response(state)
-        return Shell(render=False).user_menu(state)
+        return Shell(render=False).user_menu(state, opening=self.action == 'user')
 
 
 class OpenNotification(CassiniEndpoint):
@@ -2354,7 +2362,8 @@ class HelpPanel(CassiniEndpoint):
                                 aria_label=_('Choose a NaN'),
                                 hx_post=HelpNanOptions.url(),
                                 hx_target='next .vs-nan-popup-menu',
-                                hx_swap='outerHTML'):
+                                hx_select='.vs-nan-popup-menu > *',
+                                hx_swap='innerHTML'):
                             icon('arrow-down')
                         nan_popup_menu()
             with button(

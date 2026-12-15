@@ -57,6 +57,7 @@
         const hidden = widget?.querySelector("[data-reference-hidden]");
         if (!model || !input || !hidden) return;
         event.preventDefault();
+        choice.closest(".vs-relation-completion").replaceChildren();
         input.value = choice.dataset.referenceTitle;
         hidden.value = model.value + "," + choice.dataset.referenceChoice;
         htmx.trigger(hidden, "change");
@@ -311,6 +312,9 @@
     ]);
     listen(document, "toggle", function (event) {
         const menu = event.target;
+        if (!menu.open && menu.matches("details.vs-column-popup")) {
+            delete menu.dataset.restored;
+        }
         if (menu.matches("details.vs-column-popup") &&
                 menu.closest(".vs-x2many-content, .vs-relation-selection-form")) {
             // Short relation lists clip their column menu at the last row.
@@ -332,6 +336,7 @@
             const below = window.innerHeight - anchor.bottom - 8;
             const above = anchor.top - 8;
             const up = below < popup.offsetHeight && above > below;
+            menu.classList.toggle("vs-open-up", up);
             popup.style.maxHeight = Math.max(0, up ? above : below) + "px";
             popup.style.left = Math.max(4, Math.min(anchor.left,
                 window.innerWidth - popup.offsetWidth - 4)) + "px";
@@ -1378,6 +1383,54 @@
         dialog.showModal();
     }
 
+    // Compare stable identifiers, not HTMX nodes. Replacing the same screen
+    // for a field edit, bus update or reload must not replay its entrance.
+    let previousShell;
+    function animateShell(panel, tabs, sidebar) {
+        const previous = previousShell;
+        const active = tabs?.querySelector(".vs-tab-active");
+        const tab = active?.dataset.tabId;
+        const section = panel === "help" ?
+            sidebar?.querySelector(".vs-help-accordion-open") : null;
+        const help = section?.dataset.helpSection;
+        const compact = compactLayout.matches;
+        const ids = previous && previous.tabs === tabs ? previous.ids :
+            Array.from(tabs?.querySelectorAll(".vs-tab") || [], node => node.dataset.tabId);
+        previousShell = {panel, tabs, ids, tab, help, compact};
+        if (!previous || previous.compact !== compact || reducedMotion.matches) return;
+
+        const enter = (node, translate, id) => node?.animate([
+            {translate, opacity: .55}, {translate: "0 0", opacity: 1},
+        ], {id, duration: 175, easing: "cubic-bezier(.2,.8,.25,1)"});
+
+        if (previous.panel !== panel) {
+            enter(document.querySelector('.vs-panel-option[aria-pressed="true"] > .vs-icon'),
+                "0 .25rem", "cassini-panel-icon");
+            if (panel !== "none") {
+                enter(sidebar, previous.panel === "none" ? "-2rem 0" : "0 -.75rem",
+                    "cassini-sidebar");
+            } else if (previous.tab === tab) {
+                enter(document.getElementById("active-panel"), "1.5rem 0", "cassini-return");
+            }
+        } else if (help && previous.help !== help) {
+            enter(section.querySelector(".vs-help-accordion-body"),
+                compact ? "0 1rem" : "0 -.8rem", "cassini-accordion");
+            enter(compact ? sidebar.querySelector(".vs-help-current .vs-icon") :
+                section.querySelector(".vs-help-accordion-toggle .vs-icon"),
+                "0 .35rem", "cassini-help-icon");
+        }
+
+        if (tab !== previous.tab && (!compact || panel === "none")) {
+            const opening = tab && !previous.ids.includes(tab);
+            if (opening) enter(active, "0 .55rem", "cassini-tab");
+            const closing = previous.tab && !ids.includes(previous.tab);
+            if (opening || closing) {
+                enter(document.getElementById("active-panel"),
+                    closing ? "0 -.55rem" : "0 .75rem", "cassini-window");
+            }
+        }
+    }
+
     function syncShellState() {
         const app = document.getElementById("cassini");
         if (!app) {
@@ -1443,6 +1496,7 @@
         document.documentElement.dataset.theme = theme;
         document.documentElement.classList.toggle("dark", theme === "dark");
         const sidebar = app.querySelector(".vs-sidebar[data-panel-kind]");
+        animateShell(panel, tabs, sidebar);
         if (sidebarResizeObserver && sidebar !== observedSidebar) {
             if (observedSidebar) {
                 sidebarResizeObserver.unobserve(observedSidebar);
@@ -1589,6 +1643,15 @@
         input?.setAttribute("aria-expanded", "false");
     }
 
+    function unfoldCompletion(list) {
+        if (!list || reducedMotion.matches) return;
+        // Reveal from the input without moving the options under the pointer.
+        list.animate([
+            {clipPath: "inset(0 -2rem 75% -2rem)", opacity: .5},
+            {clipPath: "inset(-2rem)", opacity: 1},
+        ], {id: "cassini-completion", duration: 155, easing: "cubic-bezier(.2,.8,.25,1)"});
+    }
+
     function updateSearchCompletion(input) {
         const form = input.closest(".vs-search-form");
         const completion = form?.querySelector(
@@ -1614,6 +1677,9 @@
             }
         }
         completion.hidden = visible === 0;
+        if (visible && input.getAttribute("aria-expanded") !== "true") {
+            unfoldCompletion(completion);
+        }
         input.setAttribute("aria-expanded", String(visible > 0));
     }
 
@@ -1787,10 +1853,25 @@
         if (chatWatch) refreshChat(chatWatch);
     });
 
+    function dismissDialog(host) {
+        const backdrop = host?.querySelector(":scope > .vs-modal-backdrop");
+        if (!backdrop || reducedMotion.matches) {
+            host?.replaceChildren();
+            return;
+        }
+        // Release input immediately. A subsequent dialog can replace this
+        // one without waiting for its animation or being removed with it.
+        backdrop.inert = true;
+        backdrop.querySelector(".vs-modal")?.animate(
+            [{translate: "0 0"}, {translate: "0 .75rem"}], 120);
+        const fade = backdrop.animate([{opacity: 1}, {opacity: 0}], 120);
+        fade.onfinish = () => backdrop.remove();
+    }
+
     function closeModal() {
         const nested = document.getElementById("relation-modal");
         if (nested && nested.childElementCount) {
-            nested.replaceChildren();
+            dismissDialog(nested);
             return;
         }
         const modal = document.getElementById("modal");
@@ -1803,7 +1884,7 @@
                     headers: {"HX-Request": "true"},
                 }).catch(() => {}); // actionFetch already reports disconnection.
             }
-            modal.replaceChildren();
+            dismissDialog(modal);
         }
     }
 
@@ -4287,7 +4368,7 @@
             activateShortcut("search");
         }
         if (event.target.closest("[data-close-relation-modal]")) {
-            document.getElementById("relation-modal")?.replaceChildren();
+            dismissDialog(document.getElementById("relation-modal"));
             return;
         }
         const relationSearchRow = event.target.closest(
@@ -5188,11 +5269,37 @@
         }
         const tab = elt.closest(".vs-tab");
         const active = tab.classList.contains("vs-tab-active");
-        const workspace = document.getElementById("workspace");
+        const screen = active && document.getElementById("active-panel");
+        let departure;
         if (elt.dataset.cleanTab) {
+            if (!reducedMotion.matches) {
+                // A background close can finish in 204 without a swap. Keep
+                // only the visual label, never a second interactive tab.
+                const box = tab.getBoundingClientRect();
+                const label = document.createElement("div");
+                label.className = "vs-tab-leaving";
+                label.inert = true;
+                label.dataset.title = tab.querySelector(".vs-tab-title").textContent;
+                Object.assign(label.style, {
+                    left: box.left + "px", top: box.top + "px",
+                    width: box.width + "px", height: box.height + "px",
+                });
+                document.body.append(label);
+                const exit = label.animate([
+                    {opacity: 1}, {opacity: 0, translate: "0 -.6rem", scale: ".92"},
+                ], {duration: 125, easing: "ease-out"});
+                exit.onfinish = () => label.remove();
+            }
             tab.style.display = "none";
-            if (active) {
-                workspace.style.visibility = "hidden";
+            if (screen) {
+                screen.inert = true;
+                if (reducedMotion.matches) {
+                    screen.style.visibility = "hidden";
+                } else {
+                    departure = screen.animate([
+                        {opacity: 1}, {opacity: 0, translate: "0 .55rem"},
+                    ], {duration: 120, easing: "ease-out", fill: "forwards"});
+                }
             }
         }
         xhr.addEventListener("loadend", () => {
@@ -5201,7 +5308,11 @@
             } else {
                 tab.style.removeProperty("display");
             }
-            workspace.style.removeProperty("visibility");
+            if (screen && elt.dataset.cleanTab) {
+                departure?.cancel();
+                screen.inert = false;
+                screen.style.removeProperty("visibility");
+            }
         }, {once: true});
     });
     listen(document, "htmx:beforeRequest", function () {
@@ -5223,6 +5334,12 @@
     listen(document, "htmx:beforeSwap", function (event) {
         // The delayed draft response may arrive after keyboard navigation started.
         const list = event.detail.target;
+        // HTMX replaces the list on every query. Only animate a fresh opening.
+        if (event.detail.shouldSwap && list?.matches(
+                ".vs-relation-completion, #global-search-results") &&
+                !isVisible(list.id === "global-search-results" ? list.firstElementChild : list)) {
+            event.detail.xhr.openingCompletion = list.id;
+        }
         if (event.detail.shouldSwap && list?.matches("[data-search-completion-list]") &&
                 list.contains(document.activeElement)) {
             event.detail.xhr.focusedSuggestion = document.activeElement.dataset.searchCompletionOption;
@@ -5410,6 +5527,10 @@
     listen(document, "htmx:afterSwap", function (event) {
         if (event.detail.cassiniRestart) return;
         const xhr = event.detail.xhr;
+        if (xhr?.openingCompletion && xhr.openingCompletion === event.detail.elt.id) {
+            const list = event.detail.elt;
+            unfoldCompletion(list.id === "global-search-results" ? list.firstElementChild : list);
+        }
         if (xhr && event.detail.target?.matches(".vs-tree-loader")) {
             // HTMX fires afterSwap for each inserted row. Run the global
             // focus, layout and widget updates once for the whole batch.
@@ -5491,6 +5612,8 @@
                 candidate => candidate.dataset.columnPopup
                     === pendingColumnPopup);
             if (popup) {
+                // Changing a column keeps the menu open across the table swap.
+                popup.dataset.restored = "true";
                 popup.open = true;
             }
             pendingColumnPopup = null;

@@ -1175,6 +1175,17 @@ class TestViewsWidgets(WebTestCase):
         relation = page.locator(
             '[data-field="many2one_value"] [data-relation-input]')
         relation.click()
+        page.emulate_media(reduced_motion='no-preference')
+        page.evaluate('''() => {
+            window.completionOpenings = 0;
+            document.addEventListener('htmx:afterSwap', event => {
+                const list = event.detail.elt;
+                if (list.matches('.vs-relation-completion') &&
+                        list.getAnimations().some(a => a.id === 'cassini-completion')) {
+                    window.completionOpenings++;
+                }
+            });
+        }''')
         expect(page.locator(
             '[data-field="many2one_value"] '
             '.vs-relation-completion')).not_to_be_visible()
@@ -1195,6 +1206,7 @@ class TestViewsWidgets(WebTestCase):
                 'Very Long Widget Group Suggestion That Must Stay on One '
                 'Line'), exact=True)
         expect(long_option).to_be_visible()
+        self.assertEqual(page.evaluate('window.completionOpenings'), 1)
         self.assertEqual(
             long_option.evaluate(
                 'element => getComputedStyle(element).whiteSpace'),
