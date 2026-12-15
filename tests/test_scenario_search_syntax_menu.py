@@ -33,7 +33,9 @@ class TestSearchSyntaxMenu(WebTestCase):
             view, = View.create([{
                         'model': 'res.group',
                         'type': 'tree',
-                        'data': '<tree><field name="name"/></tree>',
+                        'data': (
+                            '<tree><field name="name"/>'
+                            '<field name="write_uid" string="Tercer"/></tree>'),
                         }])
             action, = ActionWindow.create([{
                         'name': 'Cassini Search Syntax',
@@ -112,6 +114,25 @@ class TestSearchSyntaxMenu(WebTestCase):
         page.keyboard.press('Escape')
         expect(search).to_be_focused()
         expect(options).to_have_count(0)
+        completion = page.locator('.vs-search-completion')
+        search.fill('Ter')
+        options.get_by_text('Tercer:', exact=True).click()
+        expect(search).to_have_value('Tercer: ')
+        for query in ('Tercer: e', 'Tercer: empresa', 'Tercer:empresa',
+                'Tercer: empresa ', 'Created by: empresa'):
+            search.fill(query)
+            expect(completion).to_have_attribute('data-query', query.strip())
+            expect(completion).to_be_hidden()
+            expect(search).to_have_attribute('aria-expanded', 'false')
+
+        search.fill('C')
+        expect(options.first).to_be_visible()
+        with page.expect_response(lambda response: response.url.endswith('/search')):
+            search.press('Enter')
+        expect(page.locator('.vs-table tbody').get_by_text(
+            'sale', exact=True)).to_have_count(0)
+        expect(completion).to_be_hidden()
+        expect(search).to_have_attribute('aria-expanded', 'false')
         search.fill('N')
         expect(page.locator('.vs-search-completion').get_by_role(
             'option', name='Name:', exact=True)).to_be_visible()
