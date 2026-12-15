@@ -6521,3 +6521,15 @@ td > .vs-tree-content {
 @keyframes vs-search-spin {
     to { transform: rotate(1turn); }
 }
+
+.vs-push-offer[open] {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: .75rem;
+    margin: auto;
+    max-width: 95vw;
+    padding: 1rem;
+    border-radius: .6rem;
+    color-scheme: light dark;
+}

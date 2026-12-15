@@ -180,27 +180,37 @@ class Message(metaclass=PoolMeta):
             and notification.user.cassini_push_user == self.user)
 
 
-def render_control(session, prefix):
+def device_options(user, session_id, prefix):
     app = application()
     if not app or app.base_path != prefix + '/':
         return
     with without_check_access():
-        recipient = session.system_user.cassini_push_user
+        recipient = user.cassini_push_user
         if not recipient or not app.eligible_user(recipient):
             return
         Subscription = Pool().get('notification.web.subscription')
-        digest = sha256(session.session_id.encode()).hexdigest()
+        digest = sha256(session_id.encode()).hexdigest()
         enabled = bool(Subscription.search([
                     ('application', '=', app.id),
                     ('user', '=', recipient.id),
                     ('cassini_session', '=', digest),
                     ], limit=1))
+    return {'pushScope': app.base_path, 'pushKey': app.public_key,
+        'pushEnabled': str(enabled).lower(), 'pushUser': str(user.id)}
+
+
+def render_control(session, prefix):
+    options = device_options(session.system_user, session.session_id, prefix)
+    if not options:
+        return
     with li(cls='vs-notification-item', role='none'):
         button(
-            _('Disable notifications on this device') if enabled
+            _('Disable notifications on this device')
+            if options['pushEnabled'] == 'true'
             else _('Enable notifications on this device'),
-            type='button', role='menuitem', data_push_scope=app.base_path,
-            data_push_key=app.public_key, data_push_enabled=str(enabled).lower())
+            type='button', role='menuitem', data_push_scope=options['pushScope'],
+            data_push_key=options['pushKey'], data_push_user=options['pushUser'],
+            data_push_enabled=options['pushEnabled'])
 
 
 def device_request(request, user, session_id, prefix):

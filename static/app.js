@@ -2536,6 +2536,50 @@
         }, 8000);
     }
 
+    function pushPreference({pushScope, pushUser}) {
+        return "cassini.push.dismissed:" + pushScope + pushUser;
+    }
+
+    async function offerPush() {
+        const shell = document.getElementById("cassini")?.dataset.shellUrl;
+        if (!shell || !window.Notification || Notification.permission === "denied" ||
+                !window.PushManager || !navigator.serviceWorker) return;
+        const url = new URL(shell, location.href);
+        url.pathname = url.pathname.replace(/\/app$/, "/push/device");
+        const response = await fetch(url, {redirect: "error", cache: "no-store"});
+        if (!response.ok) return;
+        const options = await response.json();
+        if (!options || options.pushEnabled === "true" ||
+                document.querySelector(".vs-push-offer")) return;
+        const key = pushPreference(options);
+        try { if (localStorage.getItem(key)) return; } catch {}
+        const dialog = document.createElement("dialog");
+        dialog.className = "vs-push-offer";
+        const enable = document.createElement("button");
+        enable.className = "vs-button vs-button-primary";
+        enable.textContent = tr("Enable notifications on this device");
+        Object.assign(enable.dataset, options);
+        const cancel = document.createElement("button");
+        cancel.className = "vs-button";
+        cancel.textContent = tr("Cancel");
+        cancel.onclick = () => dialog.close();
+        dialog.onclose = () => {
+            if (dialog.returnValue !== "enable") {
+                try { localStorage.setItem(key, "1"); } catch {}
+            }
+            dialog.remove();
+        };
+        enable.onclick = () => {
+            dialog.close("enable");
+            changePushSubscription(enable);
+        };
+        dialog.append(enable, cancel);
+        document.body.append(dialog);
+        dialog.showModal();
+    }
+
+    listen(window, "appinstalled", () => offerPush().catch(() => {}));
+
     async function changePushSubscription(button) {
         const {pushScope: scope, pushKey: key, pushEnabled} = button.dataset;
         const enable = pushEnabled !== "true";
@@ -2580,6 +2624,11 @@
                 if (result.ok) await subscription?.unsubscribe();
             }
             if (result.status !== 204) throw new Error("Push subscription");
+            try {
+                const key = pushPreference(button.dataset);
+                if (enable) localStorage.removeItem(key);
+                else localStorage.setItem(key, "1");
+            } catch {}
             button.dataset.pushEnabled = String(enable);
             button.textContent = enable ? tr("Disable notifications on this device")
                 : tr("Enable notifications on this device");
@@ -5948,6 +5997,10 @@
                 performance.getEntriesByType("navigation")[0]?.type === "reload");
         }
         initializeShell();
+        if (!resuming && (navigator.standalone ||
+                matchMedia("(display-mode: standalone)").matches)) {
+            offerPush().catch(() => {});
+        }
         const notification = location.hash.match(/^#notification-(\d+)$/);
         if (!resuming && notification) {
             history.replaceState(history.state, "", location.pathname + location.search);
