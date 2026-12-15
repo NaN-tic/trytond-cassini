@@ -1239,13 +1239,21 @@ class Asset(CassiniEndpoint):
 
     def render(self):
         if self.name == 'manifest.json':
+            root = (self.web_prefix() or '').rstrip('/') + '/'
             return Response(json.dumps({
                         'name': 'Cassini',
-                        'short_name': 'Tryton',
+                        'short_name': 'Cassini',
+                        'id': root,
+                        'start_url': root,
+                        'scope': root,
                         'display': 'standalone',
-                        'start_url': './',
-                        'theme_color': '#1f4b43',
-                        'background_color': '#f4f7f5',
+                        'theme_color': '#245580',
+                        'background_color': '#ffffff',
+                        'icons': [{
+                                'src': f'{STATIC}/tryton-icon-{size}.png',
+                                'sizes': f'{size}x{size}',
+                                'type': 'image/png',
+                                } for size in (192, 512)],
                         }), content_type='application/manifest+json')
         return Response('', status=404)
 
@@ -1276,6 +1284,8 @@ class PageLayout(CassiniComponent):
                 name='viewport',
                 content='width=device-width, initial-scale=1')
             meta(name='color-scheme', content='light dark')
+            meta(name='theme-color', content='#245580')
+            link(rel='apple-touch-icon', href=STATIC + '/tryton-icon-192.png')
             if not login:
                 meta(
                     name='cassini-translations',
