@@ -6332,6 +6332,10 @@ class X2ManyAction(CassiniEndpoint):
             changed = {self.field}
         else:
             self.engine.save()
+            if self.action == 'select' and self.mode == 'row':
+                # The client already selected the row. Returning the panel
+                # would let hx-preserve detach the active editor on swap=none.
+                return Response('', status=204)
             if endpoint == 'nested':
                 return html_response(renderer.render(self.field, attributes))
 
