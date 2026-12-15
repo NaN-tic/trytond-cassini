@@ -3024,8 +3024,12 @@ class ViewRenderer:
                                 layout_style,
                                 self.form_grid_style(
                                     child, group_columns))))
+                    group_class = 'vs-group'
+                    if group_columns == '-1' and all(
+                            item.tag == 'button' for item in child):
+                        group_class += ' vs-button-group'
                     with fieldset(
-                            cls='vs-group', style=group_style) as group:
+                            cls=group_class, style=group_style) as group:
                         if attributes.get('string'):
                             legend(attributes['string'])
                         self.form_children(
