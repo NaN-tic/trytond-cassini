@@ -27,8 +27,8 @@ from trytond.transaction import Transaction
 from . import state
 from .search import (
     COMMON_SEARCH_FIELDS as SEARCH_COMMON_SEARCH_FIELDS,
-    convert_value, date_format, domain_defaults, format_value, parse_date,
-    quote, search_domain_parser, to_local_datetime,
+    convert_value, date_format, domain_defaults, format_timedelta, format_value,
+    parse_date, parse_timedelta, quote, search_domain_parser, to_local_datetime,
     search_field_definitions, time_format, to_server_datetime)
 from werkzeug.wrappers import Response
 from werkzeug.utils import secure_filename
@@ -1180,7 +1180,7 @@ class CassiniEngine:
             raise ValueError(_('Unknown wizard field %s') % field_name)
         definition = view.get('fields', {}).get(field_name, {})
         value = self.parse_value(
-            Model._fields[field_name], raw_value, definition)
+            Model._fields[field_name], raw_value, definition, tab=tab)
         values = decode_value(tab.get('values', {}))
         record = Model(**self._record_values(Model, values))
         before = encode_value(record._default_values)
@@ -1996,6 +1996,14 @@ class CassiniEngine:
                 }
             if not cleaned:
                 continue
+            if definition.get('type') == 'timedelta' and cleaned.get('value'):
+                context = decode_value(tab.get('search_context', {}))
+                value = parse_timedelta(cleaned['value'], definition, context)
+                domain.append((name, '=', value))
+                labels.append('%s: %s' % (quote(title),
+                        format_value(definition, value, context)))
+                search_filters[name] = cleaned
+                continue
             if definition.get('type') in {'date', 'datetime', 'timestamp', 'time'}:
                 context = decode_value(tab.get('search_context', {}))
                 bounds = {}
@@ -2763,7 +2771,7 @@ class CassiniEngine:
             name for name in immediate if name not in later
             ] + later
 
-    def parse_value(self, field, value, definition=None):
+    def parse_value(self, field, value, definition=None, *, tab=None):
         definition = definition or {}
         if field._type == 'boolean':
             return str(value).lower() in {'1', 'true', 'on', 'yes'}
@@ -2805,7 +2813,8 @@ class CassiniEngine:
                     date_format(context), time_format(definition)))
             return to_server_datetime(value, context)
         if field._type == 'timedelta':
-            return timedelta(seconds=float(value))
+            extra = decode_value(tab.get('context', {})) if tab else {}
+            return parse_timedelta(value, definition, self.context(extra))
         if field._type in {'many2one', 'one2one'}:
             return int(value) if value else None
         if field._type in {'one2many', 'many2many', 'multiselection'}:
@@ -2855,7 +2864,7 @@ class CassiniEngine:
         definition = dict(
             view.get('fields', {}).get(field_name, {}))
         definition.update(attributes or {})
-        value = self.parse_value(field, raw_value, definition)
+        value = self.parse_value(field, raw_value, definition, tab=tab)
         values = decode_value(stored['values'])
         record_values = self._record_values(Model, values)
         parent_field, parent_record = self._relation_draft_parent(tab)
@@ -3515,7 +3524,7 @@ class CassiniEngine:
         if isinstance(value, (date, time)):
             return language.strftime(value)
         if isinstance(value, timedelta):
-            return str(value)
+            return format_timedelta(value, {}, {}, time_only=True)
         if isinstance(value, bool):
             return language.format('%d', int(value), grouping=True)
         if isinstance(value, (Decimal, float, int)):

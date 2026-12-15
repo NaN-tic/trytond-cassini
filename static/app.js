@@ -4344,7 +4344,7 @@
             const display = widget?.querySelector("[data-numeric-display]");
             if (display) {
                 const value = numericEditor.value;
-                if (!value || widget.dataset.numericKind === "timedelta") {
+                if (!value) {
                     display.value = value;
                 } else {
                     const configuredDigits = widget.dataset.numericDigits;

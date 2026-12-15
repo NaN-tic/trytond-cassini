@@ -8,6 +8,7 @@ from trytond.transaction import Transaction
 from trytond.modules.cassini.tests.tools import WebTestCase
 from trytond.modules.voyager.tests.tools import browser
 
+from trytond.modules.cassini.search import format_timedelta, parse_timedelta
 from trytond.modules.cassini.views import parse_architecture
 
 
@@ -150,6 +151,7 @@ class TestViewsWidgets(WebTestCase):
                             '<field name="many2many_value"/>'
                             '<field name="one2many_value"/>'
                             '<field name="monetary_value"/>'
+                            '<field name="timedelta_value" sum="1"/>'
                             '<field name="selection_value"/>'
                             '<field name="integer_value" optional="1">'
                             '<suffix name="integer_value" string=" units"/>'
@@ -338,6 +340,16 @@ class TestViewsWidgets(WebTestCase):
 
     @browser()
     def test(self, page: Page):
+        with Transaction().start(self.database, 1):
+            field = {'converter': 'company_work_time'}
+            context = {'company_work_time': {
+                    'd': 28800, 'h': 3600, 'm': 60, 's': 1}}
+            duration = parse_timedelta('1d 30m', field, context)
+            self.assertEqual(duration, timedelta(hours=8, minutes=30))
+            self.assertEqual(format_timedelta(duration, field, context), '1d 00:30')
+            self.assertEqual(format_timedelta(
+                    timedelta(days=5, minutes=30), {}, {}, time_only=True), '120:30')
+
         architecture = parse_architecture({
                 'arch': (
                     '<form><group name="char_value"/>'
@@ -428,6 +440,23 @@ class TestViewsWidgets(WebTestCase):
         expect(alpha_relation).to_have_css('text-decoration-line', 'none')
         alpha_row = page.locator(
             '.vs-row', has=page.get_by_text('Widget Alpha', exact=True))
+        expect(alpha_row.get_by_text('02:00', exact=True)).to_be_visible()
+        expect(page.locator('.vs-tree-total-page')).to_have_text('02:00')
+        filters = page.locator('details.vs-filter-popup')
+        filters.locator('summary').click()
+        filters.get_by_placeholder('Time Delta', exact=True).fill('1h60m')
+        filters.get_by_role('button', name='Find').click()
+        expect(page.locator('.vs-row')).to_have_count(1)
+        expect(alpha_row).to_be_visible()
+        search = page.locator('.vs-search-toolbar .vs-search-input')
+        for query, count in [('"Time Delta": >2h', 0),
+                ('"Time Delta": "02:00"', 1), ('', 3)]:
+            search.fill(query)
+            with page.expect_response(lambda response: (
+                    response.request.method == 'POST'
+                    and response.url.endswith('/search'))):
+                search.press('Enter')
+            expect(page.locator('.vs-row')).to_have_count(count)
         matrix_tab = page.get_by_role('tab', name='Cassini Widget Matrix', exact=True)
         groups = alpha_row.locator('[data-relation-label="Many to Many"]')
         group_names = ['Widget Group One', 'Widget Group Two', 'Widget Group Zero']
@@ -676,6 +705,21 @@ class TestViewsWidgets(WebTestCase):
         expect(binary.get_by_role(
             'button', name='Clear', exact=True)).to_be_visible()
         expect(binary.locator('[data-binary-select]')).to_have_count(0)
+        duration = page.locator('[data-field="timedelta_value"] input')
+        expect(duration).to_have_attribute('type', 'text')
+        expect(duration).to_have_value('')
+        for text, expected in [
+                ('0', '00:00'), ('90', '00:01:30'), (':15', '00:15'),
+                ('-1d 5:3', '-1d 05:03'), ('1.5h', '01:30'),
+                ('1d .042', '1d .042000'), ('', ''),
+                ('1h30m15.25s', '01:30:15.250000')]:
+            with page.expect_response(
+                    lambda response: '/field/timedelta_value' in response.url):
+                duration.fill(text)
+                duration.blur()
+            expect(duration).to_have_value(expected)
+        page.reload()
+        expect(duration).to_have_value('01:30:15.250000')
         numeric_input = page.locator(
             '[data-field="numeric_value"] input[type="number"]')
         expect(numeric_input).to_have_class('vs-input vs-numeric-input')
