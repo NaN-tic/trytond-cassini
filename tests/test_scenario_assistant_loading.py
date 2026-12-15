@@ -584,6 +584,13 @@ class TestAssistantLoading(ChatTestCase):
 
         desktop = page.viewport_size
         page.set_viewport_size({'width': 390, 'height': 844})
+        expect(message).to_be_in_viewport()
+        tools = chat.locator('.vs-chat-tools > summary')
+        self.assertAlmostEqual(tools.bounding_box()['y'],
+            send.bounding_box()['y'], delta=2)
+        tools.click()
+        expect(chat.get_by_role('button', name='Attach files')).to_be_visible()
+        tools.click()
         page.locator('.vs-help-current').click()
         with page.expect_response(
                 lambda response: '/help/nans' in response.url):
