@@ -1622,7 +1622,7 @@
                 "[data-search-autocomplete]")) {
             if (input === document.activeElement) {
                 updateSearchCompletion(input);
-            } else {
+            } else if (!input.closest(".vs-search-form").contains(document.activeElement)) {
                 closeSearchCompletion(input);
             }
         }
@@ -4585,39 +4585,34 @@
                 resizer, event.key === "ArrowLeft" ? -16 : 16);
             return;
         }
-        const search = event.target.closest("[data-search-autocomplete]");
-        if (search) {
-            const completion = search.closest(
-                ".vs-search-form")?.querySelector(
-                    "[data-search-completion-list]");
-            if (event.key === "Escape" && completion && !completion.hidden) {
-                event.preventDefault();
-                closeSearchCompletion(search);
-                return;
-            }
-            if (event.key === "ArrowDown" && completion &&
-                    !completion.hidden) {
-                const first = Array.from(completion.querySelectorAll(
-                    "[data-search-completion-option]")).find(
-                        option => !option.hidden);
-                if (first) {
+        const searchOption = event.target.closest("[data-search-completion-option]");
+        const search = searchOption
+            ? searchOption.closest(".vs-search-form").querySelector("[data-search-autocomplete]")
+            : event.target.closest("[data-search-autocomplete]");
+        if (search && !event.isComposing && !event.shiftKey && !event.ctrlKey &&
+                !event.altKey && !event.metaKey) {
+            const list = document.getElementById(search.getAttribute("aria-controls"));
+            if (list && !list.hidden) {
+                if (event.key === "Escape") {
                     event.preventDefault();
-                    first.focus();
+                    search.focus({preventScroll: true});
+                    closeSearchCompletion(search);
                     return;
                 }
-            }
-        }
-        const searchOption = event.target.closest(
-            "[data-search-completion-option]");
-        if (searchOption && event.key === "Escape") {
-            const input = searchOption.closest(
-                ".vs-search-form")?.querySelector(
-                    "[data-search-autocomplete]");
-            if (input) {
-                event.preventDefault();
-                closeSearchCompletion(input);
-                input.focus({preventScroll: true});
-                return;
+                if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                    const options = Array.from(list.querySelectorAll(
+                        "[data-search-completion-option]:not([hidden]):enabled"));
+                    if (options.length) {
+                        event.preventDefault();
+                        const step = event.key === "ArrowDown" ? 1 : -1;
+                        const index = searchOption ? options.indexOf(searchOption)
+                            : step > 0 ? -1 : 0;
+                        const next = options[(index + step + options.length) % options.length];
+                        next.focus({preventScroll: true});
+                        next.scrollIntoView({block: "nearest", inline: "nearest"});
+                        return;
+                    }
+                }
             }
         }
         if (event.key === "Escape") {
@@ -5085,36 +5080,21 @@
     listen(document, "keydown", function (event) {
         const globalSearch = event.target.closest(
             "[data-global-search-input]");
-        if (globalSearch && event.key === "ArrowDown" &&
-                !event.shiftKey && !event.ctrlKey && !event.altKey &&
-                !event.metaKey) {
-            const result = globalSearch.closest("#global-search")?.querySelector(
-                "[data-global-search-result]");
-            if (result) {
-                event.preventDefault();
-                result.focus({preventScroll: true});
-            }
-            return;
-        }
-        const globalSearchResult = event.target.closest(
-            "[data-global-search-result]");
-        if (globalSearchResult &&
+        const globalSearchResult = event.target.closest("[data-global-search-result]");
+        if ((globalSearch || globalSearchResult) &&
                 (event.key === "ArrowDown" || event.key === "ArrowUp") &&
-                !event.shiftKey && !event.ctrlKey && !event.altKey &&
-                !event.metaKey) {
-            const search = globalSearchResult.closest("#global-search");
-            const results = Array.from(search?.querySelectorAll(
-                "[data-global-search-result]") || []);
-            const index = results.indexOf(globalSearchResult);
-            const next = index + (event.key === "ArrowDown" ? 1 : -1);
-            if (next >= 0 && next < results.length) {
-                event.preventDefault();
-                results[next].focus({preventScroll: true});
-            } else if (next < 0) {
-                event.preventDefault();
-                search?.querySelector("[data-global-search-input]")?.focus(
-                    {preventScroll: true});
-            }
+                !event.isComposing && !event.shiftKey && !event.ctrlKey &&
+                !event.altKey && !event.metaKey) {
+            const search = event.target.closest("#global-search");
+            const results = Array.from(search.querySelectorAll("[data-global-search-result]"));
+            if (!results.length) return;
+            event.preventDefault();
+            const step = event.key === "ArrowDown" ? 1 : -1;
+            const index = globalSearchResult ? results.indexOf(globalSearchResult)
+                : step > 0 ? -1 : results.length;
+            const next = results[index + step] || search.querySelector("[data-global-search-input]");
+            next.focus({preventScroll: true});
+            next.scrollIntoView({block: "nearest", inline: "nearest"});
             return;
         }
         if (globalSearch && event.key === "Enter" &&
@@ -5241,6 +5221,12 @@
     });
     listen(document, "htmx:beforeSwap", prepareFocusedPreservation);
     listen(document, "htmx:beforeSwap", function (event) {
+        // The delayed draft response may arrive after keyboard navigation started.
+        const list = event.detail.target;
+        if (event.detail.shouldSwap && list?.matches("[data-search-completion-list]") &&
+                list.contains(document.activeElement)) {
+            event.detail.xhr.focusedSuggestion = document.activeElement.dataset.searchCompletionOption;
+        }
         const responseURL = event.detail?.xhr?.responseURL;
         if (responseURL && /\/help\/chat(?:\/refresh)?$/.test(new URL(responseURL).pathname)) {
             const chat = document.getElementById("assistant-chat");
@@ -5478,6 +5464,17 @@
         if (xhr?.cassiniInitialized) return;
         if (xhr) xhr.cassiniInitialized = true;
         restoreFocus();
+        if (xhr?.focusedSuggestion != null) {
+            const input = event.detail.requestConfig.elt;
+            const list = document.getElementById(input.getAttribute("aria-controls"));
+            if (list && input.isConnected) {
+                updateSearchCompletion(input);
+                const option = Array.from(list.querySelectorAll(
+                    "[data-search-completion-option]:not([hidden])")).find(
+                    item => item.dataset.searchCompletionOption === xhr.focusedSuggestion);
+                (option || input).focus();
+            }
+        }
         initializeSearchCompletions();
         focusPendingSearch();
         scheduleInitialFormFocus();
