@@ -37,6 +37,7 @@ class TestViewsWidgets(WebTestCase):
                     {'name': 'Widget Group One'},
                     {'name': 'Widget Group Two'},
                     ])
+            third_group, = Group.create([{'name': 'Widget Group Zero'}])
             Group.create([{
                         'name': (
                             'Very Long Widget Group Suggestion That Must '
@@ -67,13 +68,15 @@ class TestViewsWidgets(WebTestCase):
                         'html_value': '<p>Alpha</p>',
                         'image_value': b'image',
                         'integer_value': 7,
-                        'many2many_value': [('add', [first_group.id])],
+                        'many2many_value': [('add', [
+                                    first_group.id, second_group.id, third_group.id])],
                         'many2one_value': first_group.id,
                         'multiselection_value': ('first', 'second'),
                         'monetary_value': Decimal('12.30'),
                         'numeric_value': Decimal('12.30'),
                         'one2many_value': [
-                            ('create', [{'name': 'Alpha Child'}])],
+                            ('create', [{'name': 'Alpha Child %s' % i}
+                                    for i in range(4)])],
                         'one2one_value': first_group.id,
                         'password_value': 'secret',
                         'progress_value': .6525,
@@ -105,6 +108,11 @@ class TestViewsWidgets(WebTestCase):
                         'reference_value': str(first_group),
                         'selection_value': 'draft',
                         'time_value': time(10, 30),
+                        },
+                    {
+                        'char_value': 'Widget Gamma',
+                        'many2many_value': [('add', [third_group.id])],
+                        'one2many_value': [('create', [{'name': 'Only child'}])],
                         },
                     ])
 
@@ -139,6 +147,8 @@ class TestViewsWidgets(WebTestCase):
                             '<field name="datetime_value" widget="date"/>'
                             '<field name="datetime_value" widget="time"/>'
                             '<field name="many2one_value"/>'
+                            '<field name="many2many_value"/>'
+                            '<field name="one2many_value"/>'
                             '<field name="monetary_value"/>'
                             '<field name="selection_value"/>'
                             '<field name="integer_value" optional="1">'
@@ -418,6 +428,60 @@ class TestViewsWidgets(WebTestCase):
         expect(alpha_relation).to_have_css('text-decoration-line', 'none')
         alpha_row = page.locator(
             '.vs-row', has=page.get_by_text('Widget Alpha', exact=True))
+        matrix_tab = page.get_by_role('tab', name='Cassini Widget Matrix', exact=True)
+        groups = alpha_row.locator('[data-relation-label="Many to Many"]')
+        group_names = ['Widget Group One', 'Widget Group Two', 'Widget Group Zero']
+        expect(groups).to_have_text(', '.join(group_names))
+        expect(groups).to_have_css('text-decoration-line', 'none')
+        page.keyboard.down('Control')
+        expect(groups).to_have_css('text-decoration-line', 'underline')
+        groups.click()
+        page.keyboard.up('Control')
+        popup = page.locator('.vs-tree-relation-dialog')
+        expect(popup.locator('li')).to_have_text(group_names)
+        group = popup.locator('li').nth(1)
+        expect(group).to_have_css('font-style', 'italic')
+        expect(group).to_have_css('text-decoration-line', 'none')
+        group.click()
+        expect(popup).to_be_visible()
+        page.keyboard.down('Control')
+        expect(group).to_have_css('text-decoration-line', 'underline')
+        group.click()
+        page.keyboard.up('Control')
+        expect(popup).to_have_count(0)
+        expect(page.locator('[data-field="name"] input')).to_have_value('Widget Group Two')
+        page.locator('.vs-tab-active .vs-tab-close').click()
+        expect(page.locator('#workspace-tabs .vs-tab')).to_have_count(2)
+        matrix_tab.click()
+        children = alpha_row.locator('[data-relation-label="One to Many"]')
+        expect(children).to_have_text('(4)')
+        children.click(modifiers=['Control'])
+        expect(popup.locator('li')).to_have_text(
+            ['Alpha Child %s' % i for i in range(4)])
+        popup.locator('li').last.click(modifiers=['Control'])
+        expect(popup).to_have_count(0)
+        expect(page.locator('[data-field="name"] input')).to_have_value('Alpha Child 3')
+        page.locator('.vs-tab-active .vs-tab-close').click()
+        expect(page.locator('#workspace-tabs .vs-tab')).to_have_count(2)
+        matrix_tab.click()
+        gamma = page.locator('.vs-row', has=page.get_by_text('Widget Gamma', exact=True))
+        for title in ('Only child', 'Widget Group Zero'):
+            gamma.get_by_text(title, exact=True).click(modifiers=['Control'])
+            expect(page.locator('#workspace-tabs .vs-tab')).to_have_count(3)
+            expect(popup).to_have_count(0)
+            expect(page.locator('[data-field="name"] input')).to_have_value(title)
+            page.locator('.vs-tab-active .vs-tab-close').click()
+            expect(page.locator('#workspace-tabs .vs-tab')).to_have_count(2)
+            matrix_tab.click()
+        beta = page.locator('.vs-row', has=page.get_by_text('Widget Beta', exact=True))
+        expect(beta.locator('[data-relation-label="One to Many"]')).to_have_text(
+            'Beta Child One, Beta Child Two')
+        empty = beta.locator('[data-relation-label="Many to Many"]')
+        expect(empty).to_have_text('(0)')
+        empty.click(modifiers=['Control'])
+        expect(popup).to_contain_text('No records')
+        page.keyboard.press('Escape')
+        expect(page.locator('.vs-row-current')).to_have_count(0)
         expect(alpha_row.get_by_text(
             self.today.strftime('%d/%m/%Y'), exact=True)).to_be_visible()
         expect(alpha_row.get_by_text(
@@ -452,9 +516,9 @@ class TestViewsWidgets(WebTestCase):
         expect(page.locator('[data-field="name"] input')).to_have_value(
             'Widget Group One')
         page.locator('.vs-tab-active .vs-tab-close').click()
-        page.get_by_role(
-            'tab', name='Cassini Widget Matrix', exact=True).click()
         expect(page.locator('#workspace-tabs .vs-tab')).to_have_count(2)
+        matrix_tab.click()
+        expect(alpha_row).to_be_visible()
         local_search_border = page.locator(
             '.vs-search-toolbar .vs-search-input').evaluate(
                 '''element => {
@@ -530,7 +594,7 @@ class TestViewsWidgets(WebTestCase):
             'button', name='Mark', exact=True).locator(
                 'img[src$="tryton-ok.svg"]')).to_be_visible()
         page.get_by_role('checkbox', name='Select all records').check()
-        expect(page.locator('.vs-row-selected')).to_have_count(2)
+        expect(page.locator('.vs-row-selected')).to_have_count(3)
         beta_row.get_by_role('button', name='Mark', exact=True).click()
         expect(beta_row.get_by_text('Marked', exact=True)).to_be_visible()
         expect(page.locator('.vs-row-selected')).to_have_count(1)
@@ -1388,7 +1452,7 @@ class TestViewsWidgets(WebTestCase):
         page.get_by_role(
             'button', name='Cassini List Form',
             exact=True).click()
-        expect(page.locator('.vs-list-form .vs-card')).to_have_count(2)
+        expect(page.locator('.vs-list-form .vs-card')).to_have_count(3)
         beta_card = page.locator(
             '.vs-card', has=page.locator(
                 'input[value="Widget Beta"]'))

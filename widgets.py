@@ -15,7 +15,7 @@ from trytond.modules.xgettext import _
 from trytond.pool import Pool
 from trytond.pyson import PYSONDecoder
 from trytond.tools import timezone
-from trytond.transaction import Transaction
+from trytond.transaction import Transaction, check_access, inactive_records
 
 from .icons import icon, list_layout_icon, toolbox_icon
 from .search import date_format, domain_defaults, to_local_datetime
@@ -1349,6 +1349,47 @@ class WidgetRenderer:
                 view_id=view_id, view_type=view_type)
 
     @staticmethod
+    def related_names(Relation, ids):
+        if not ids:
+            return {}
+        with check_access(), inactive_records():
+            return {row['id']: row['rec_name'] or ''
+                for row in Relation.search_read(
+                    [('id', 'in', list(ids))], order=[], fields_names=['rec_name'])}
+
+    @classmethod
+    def tree_cache(cls, view, columns, records, context):
+        """Batch short relation labels for the visible rows or clipboard."""
+        relations = {}
+        for node in columns:
+            name = node.get('name')
+            definition = view.get('fields', {}).get(name, {})
+            if (node.tag == 'field' and definition.get('relation')
+                    and (node.get('widget') or definition.get('type'))
+                    in cls.x2many_widgets):
+                relations[name] = definition['relation']
+        if not relations:
+            return {}
+        pool = Pool()
+        access = pool.get('ir.model.access').get_access(set(relations.values()))
+        pending = {}
+        for record in records:
+            for name, model in relations.items():
+                values = decode_value(record['values'].get(name)) or []
+                if not access[model]['read'] or (len(values) > 3
+                        and record.get('id') and name not in record.get('dirty', [])):
+                    continue
+                ids = pending.setdefault(model, set())
+                for item in values:
+                    id_ = item.get('id') if isinstance(item, dict) else item
+                    if id_:
+                        ids.add(id_)
+        with Transaction().set_context(decode_value(context or {})):
+            names = {model: cls.related_names(pool.get(model), ids)
+                for model, ids in pending.items()}
+        return {'model_access': access, 'x2many_names': names}
+
+    @staticmethod
     def tree_read_fields(view, Model):
         """Return every model field required by the shared tree renderer."""
         root = ElementTree.fromstring(view.get('arch') or '<tree/>')
@@ -2204,6 +2245,53 @@ class WidgetRenderer:
             aria_valuetext=text or None, title=text or None,
             style=f'--vs-progress-width:{width:f}%')
 
+    def tree_relation(self, name, items, definition, attributes, text_only):
+        relation = definition.get('relation')
+        count = len(items)
+        text = '(%d)' % count
+        if not relation or not self.model_access(relation)['read']:
+            return text if text_only else span(text, cls='vs-value')
+        entries = []
+        url = None
+        if (count > 3 and self.record.get('id')
+                and name not in self.record.get('dirty', [])):
+            if text_only:
+                return text
+            url = self.pool.get('cassini.tree.relation.names').url(
+                tab=self.tab['id'], model=self.tab['model'],
+                record=self.record['id'], field=name)
+        elif items:
+            labels = self.render_cache.get('x2many_names', {}).get(relation, {})
+            OpenResource = self.pool.get('cassini.open.resource')
+            for item in items:
+                if isinstance(item, dict):
+                    id_ = item.get('id')
+                    values = item.get('values', item)
+                    title = values.get('rec_name') or values.get(
+                        self.pool.get(relation)._rec_name)
+                    title = title or labels.get(id_, _('New record'))
+                else:
+                    id_ = item
+                    title = labels.get(id_)
+                if title is not None:
+                    link = (OpenResource.url(model=relation, record=id_)
+                        if not text_only and id_ and id_ > 0 else None)
+                    entries.append((str(title), link))
+            if len(entries) == count <= 3:
+                text = ', '.join(title for title, _ in entries)
+        if text_only:
+            return text
+        if count == 1:
+            if not entries or not entries[0][1]:
+                return span(text, cls='vs-value')
+            return span(text, cls='vs-value vs-tree-relation-link',
+                data_relation_open='true', data_open_tab_url=entries[0][1])
+        return span(text, cls='vs-value vs-tree-relation-link',
+            data_relation_open='true',
+            data_relation_label=attributes.get('string') or definition.get('string') or name,
+            data_relation_url=url,
+            data_relation_entries=json.dumps(entries, ensure_ascii=False) if not url else None)
+
     def display(self, name, attributes=None, *, text_only=False):
         attributes = attributes or {}
         definition = self.view.get('fields', {}).get(name, {})
@@ -2236,7 +2324,7 @@ class WidgetRenderer:
             except Exception:
                 pass
         elif widget in self.x2many_widgets:
-            value = '(%d)' % len(value or [])
+            return self.tree_relation(name, value or [], definition, attributes, text_only)
         elif widget in self.binary_widgets:
             present = self.binary_present(value)
             if text_only:

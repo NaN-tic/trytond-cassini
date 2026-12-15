@@ -26,6 +26,7 @@ def javascript_translations():
         'Attachment': _('Attachment'),
         'Cancel': _('Cancel'),
         'Close': _('Close'),
+        'No records': _('No records'),
         'Close Tab': _('Close Tab'),
         'Confirm action': _('Confirm action'),
         'Connection restored. Check whether the action went through.': _(
