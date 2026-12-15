@@ -1660,6 +1660,11 @@ button.vs-menu-group:focus-visible {
     order: 2;
 }
 
+.vs-search-toolbar > .vs-icon-button[aria-pressed="true"] {
+    background: var(--vs-selected-hover);
+    border-color: var(--vs-primary);
+}
+
 .vs-search-navigation {
     display: flex;
     align-items: center;

@@ -1418,24 +1418,19 @@ class ViewRenderer:
                                 hx_swap='outerHTML')
                     else:
                         span(_('No bookmarks'), cls='vs-popup-empty')
-            with button(
-                    type='button',
-                    cls='vs-icon-button',
-                    title=(
-                        _('Show inactive records')
-                        if tab.get('active_only', True)
-                        else _('Show active records')),
-                    aria_label=(
-                        _('Show inactive records')
-                        if tab.get('active_only', True)
-                        else _('Show active records')),
-                    hx_post=ToggleActive.url(tab=tab['id']),
-                    hx_target='#screen-' + tab['id'],
-                    hx_swap='outerHTML'):
-                icon(
-                    'archive'
-                    if tab.get('active_only', True)
-                    else 'unarchive')
+            if 'active' in view.get('fields', {}):
+                active_only = tab.get('active_only', True)
+                toggle_label = (_('Show inactive records') if active_only
+                    else _('Show active records'))
+                with button(
+                        type='button', cls='vs-icon-button',
+                        title=toggle_label, aria_label=toggle_label,
+                        aria_pressed=str(not active_only).lower(),
+                        hx_post=ToggleActive.url(tab=tab['id']),
+                        hx_include='#search-input-' + tab['id'],
+                        hx_target='#screen-' + tab['id'],
+                        hx_swap='outerHTML'):
+                    icon('archive' if active_only else 'unarchive')
             with div(cls='vs-search-navigation') as navigation:
                 navigation.add(mobile_counter)
                 pagination = self.search_pagination(tab)
