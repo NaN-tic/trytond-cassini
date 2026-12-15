@@ -230,10 +230,20 @@ class TestMultipleTabs(WebTestCase):
         expect(main).to_be_visible()
         self.assertLess(sidebar.bounding_box()['width'], 390)
 
+        # Check horizontal clipping only. Tabs overlap the bottom border
+        # of the header by one pixel.
+        active_visible = """() => {
+            const strip = document.querySelector('#workspace-tabs');
+            const active = strip.querySelector('.vs-tab-active');
+            const bounds = strip.getBoundingClientRect();
+            const tab = active.getBoundingClientRect();
+            return tab.left >= bounds.left - 1 && tab.right <= bounds.right + 1;
+        }"""
         # Overflow the header before switching to a compact viewport.
         for count in range(1, 7):
             menu.click()
             expect(tabs.locator('.vs-tab')).to_have_count(count)
+            page.wait_for_function(active_visible, timeout=5000)
             if count < 6:
                 page.get_by_role('button', name='New', exact=True).click()
                 expect(first_name).to_be_visible()
@@ -242,6 +252,7 @@ class TestMultipleTabs(WebTestCase):
         for width in (1280, 390):
             page.set_viewport_size({'width': width, 'height': 800})
             expect(tabs).to_have_css('overscroll-behavior-x', 'contain')
+            page.wait_for_function(active_visible, timeout=5000)
             self.assertTrue(tabs.locator('.vs-tab-title').evaluate_all(
                 'nodes => nodes.every(n => n.scrollWidth <= n.clientWidth)'))
             if width == 390:
