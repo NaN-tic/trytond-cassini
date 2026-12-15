@@ -2419,9 +2419,13 @@
     }
 
     async function shareTab(button) {
-        const url = new URL(
-            button.dataset.shareUrl || window.location.href,
-            window.location.href).href;
+        const response = await actionFetch(button.dataset.shareTab, {cache: "no-store"});
+        const plain = response.headers.get("content-type")?.startsWith("text/plain");
+        if (response.redirected || !response.ok || !plain) {
+            throw new Error(plain && [400, 404].includes(response.status)
+                ? await response.text() : tr("The server could not complete this action."));
+        }
+        const url = new URL(await response.text(), window.location.href).href;
         const data = {
             title: button.dataset.shareTitle || document.title,
             url: url,
@@ -2436,18 +2440,13 @@
                 }
             }
         }
-        if (navigator.clipboard?.writeText) {
+        try {
             await navigator.clipboard.writeText(url);
-            return;
+            showClientNotice(tr("Copied to the clipboard."));
+        } catch {
+            // Some browsers require a fresh user gesture after the request.
+            window.prompt(button.textContent.trim(), url);
         }
-        const input = document.createElement("textarea");
-        input.value = url;
-        input.style.position = "fixed";
-        input.style.opacity = "0";
-        document.body.append(input);
-        input.select();
-        document.execCommand("copy");
-        input.remove();
     }
 
     function scheduleNoticeDismissal() {

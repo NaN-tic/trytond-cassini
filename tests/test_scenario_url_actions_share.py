@@ -1,9 +1,13 @@
+from datetime import date
 from urllib.parse import urlsplit
 
 from playwright.sync_api import Page, expect
 from trytond.pool import Pool
+from trytond.pyson import PYSONEncoder
 from trytond.transaction import Transaction
 
+from trytond.modules.cassini.engine import decode_shared_tab
+from trytond.modules.cassini.state import decode_value
 from trytond.modules.cassini.tests.tools import WebTestCase
 from trytond.modules.voyager.tests.tools import browser
 
@@ -33,11 +37,24 @@ class TestURLActionsShare(WebTestCase):
                         'search_value': '[]',
                         }, {
                         'name': 'Cassini Other Window',
-                        'res_model': 'res.group',
-                        'domain': (
-                            '[["name", "=", "CassiniShareOther"]]'),
+                        'res_model': 'cassini.test.widget',
+                        'domain': '[]',
                         'context': '{}',
                         'search_value': '[]',
+                        }])
+            pool.get('cassini.test.widget').create([
+                    {'char_value': 'Earlier', 'date_value': date(2099, 12, 31)},
+                    {'char_value': 'Later', 'date_value': date(2100, 1, 1)},
+                    ])
+            pool.get('ir.action.act_window.domain').create([{
+                        'act_window': other_window.id,
+                        'name': 'All dates',
+                        'domain': '[]',
+                        }, {
+                        'act_window': other_window.id,
+                        'name': 'Before 2100',
+                        'domain': PYSONEncoder().encode([
+                                ('date_value', '<', date(2100, 1, 1))]),
                         }])
             menu_url, keyword_url = ActionURL.create([
                     {
@@ -124,8 +141,37 @@ class TestURLActionsShare(WebTestCase):
         babi_popup.close()
         expect(page.locator('#workspace-tabs .vs-tab')).to_have_count(0)
 
+        link_requests = []
+        page.on('request', lambda request: link_requests.append(request.url)
+            if request.url.endswith('/share') else None)
         page.get_by_role(
             'button', name='Cassini Other Window', exact=True).click()
+        rows = page.locator('.vs-table tbody .vs-row')
+        expect(rows).to_have_count(2)
+        with page.expect_response('**/domain/1') as switched:
+            page.get_by_role('tab', name='Before 2100').click()
+        self.assertEqual(switched.value.status, 200)
+        expect(rows).to_have_count(1)
+        viewport = page.viewport_size
+        page.set_viewport_size({'width': 390, 'height': 740})
+        page.locator('#workspace-tabs .vs-tab-active .vs-tab-actions').click()
+        window_menu = page.locator('details.vs-window-menu')
+        share = window_menu.get_by_role('menuitem', name='Share tab')
+        expect(share).to_be_visible()
+        self.assertEqual(link_requests, [])
+        with page.expect_response('**/tab/*/share') as generated:
+            share.click()
+        self.assertEqual(generated.value.status, 200)
+        self.assertEqual(len(link_requests), 1)
+        page.wait_for_function('window.cassiniSharedTab !== undefined')
+        dated_url = page.evaluate('window.cassiniSharedTab.url')
+        payload = urlsplit(dated_url).path.rsplit('/', 1)[-1]
+        shared_tab = decode_shared_tab(payload)
+        self.assertEqual(shared_tab['active_domain'], 1)
+        domains = decode_value(shared_tab['domain_tabs'])
+        self.assertEqual(domains[1]['domain'][0][2], date(2100, 1, 1))
+        page.set_viewport_size(viewport)
+
         page.get_by_role(
             'button', name='Cassini URL Actions', exact=True).click()
         expect(page.locator('#workspace-tabs .vs-tab')).to_have_count(2)
@@ -136,18 +182,16 @@ class TestURLActionsShare(WebTestCase):
                 response.request.method == 'POST'
                 and response.url.endswith('/search'))):
             search.press('Enter')
-        rows = page.locator('.vs-table tbody .vs-row')
         expect(rows).to_have_count(1)
         expect(rows).to_contain_text('CassiniShareTarget')
 
-        window_menu = page.locator('details.vs-window-menu')
         window_menu.locator('summary').click()
         window_items = window_menu.locator('[role="menuitem"]')
         expect(window_items.first).to_have_text('Share tab')
         expect(window_items.last).to_have_text('Close tab')
-        share = window_menu.get_by_role('menuitem', name='Share tab')
         share.click()
-        page.wait_for_function('window.cassiniSharedTab !== undefined')
+        page.wait_for_function('url => window.cassiniSharedTab.url !== url',
+            arg=dated_url)
         shared = page.evaluate('window.cassiniSharedTab')
         self.assertEqual(shared['title'], 'Cassini URL Actions')
         self.assertIn(f'/{self.database}/cassini/share/', shared['url'])
@@ -177,9 +221,11 @@ class TestURLActionsShare(WebTestCase):
         recipient_page.locator('#username').fill(self.recipient)
         recipient_page.locator('#password').fill(self.password)
         recipient_page.get_by_role('button', name='Sign in').click()
-        recipient_page.locator('[data-panel-option="menu"]').click()
-        recipient_page.get_by_role(
-            'button', name='Cassini Other Window', exact=True).click()
+        expect(recipient_page.locator('#cassini')).to_be_visible()
+        recipient_page.goto(dated_url, wait_until='domcontentloaded')
+        expect(recipient_page.get_by_role(
+            'tab', name='Before 2100')).to_have_attribute('aria-selected', 'true')
+        expect(recipient_page.locator('.vs-table tbody .vs-row')).to_have_count(1)
         expect(recipient_page.locator(
                 '#workspace-tabs .vs-tab')).to_have_count(1)
         recipient_page.goto(shared['url'], wait_until='domcontentloaded')
@@ -192,6 +238,18 @@ class TestURLActionsShare(WebTestCase):
         expect(recipient_page.get_by_text(
                 'CassiniShareOther', exact=True)).to_have_count(0)
         recipient_context.close()
+
+        page.evaluate('''() => {
+            Object.defineProperty(navigator, "share", {
+                value: async () => { throw new DOMException("", "NotAllowedError"); }
+            });
+            Object.defineProperty(navigator, "clipboard", {
+                value: {writeText: async url => { window.copiedURL = url; }}
+            });
+        }''')
+        window_menu.locator('summary').click()
+        share.click()
+        page.wait_for_function('url => window.copiedURL === url', arg=shared['url'])
 
         relate = page.locator(
             'details.vs-action-popup[data-action-category="relate"]')

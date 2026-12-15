@@ -21,7 +21,7 @@ from trytond.pyson import PYSONEncoder
 from trytond.transaction import Transaction
 
 from .engine import (
-    RECORD_COUNT_LIMIT, combine_domains, encode_shared_tab, evaluate,
+    RECORD_COUNT_LIMIT, combine_domains, evaluate,
     menu_action_url, search_field_definitions)
 from .icons import filter_icon, icon, toolbox_icon
 from .search import date_format, search_domain_parser, to_local_datetime
@@ -470,7 +470,7 @@ class ViewRenderer:
         AttachmentPreview = self.pool.get('cassini.attachment.preview')
         AttachmentUpload = self.pool.get('cassini.attachment.upload')
         RunToolbarAction = self.pool.get('cassini.toolbar.action')
-        ShareTab = self.pool.get('cassini.share.tab')
+        ShareTabLink = self.pool.get('cassini.share.tab.link')
 
         current = tab.get('current_record')
         record = tab.get('records', {}).get(current) if current else None
@@ -684,10 +684,8 @@ class ViewRenderer:
                                     'vs-popup-item '
                                     'vs-popup-item-icon'),
                                 role='menuitem',
-                                data_share_tab='true',
-                                data_share_title=tab['title'],
-                                data_share_url=ShareTab.url(
-                                    payload=encode_shared_tab(tab))):
+                                data_share_tab=ShareTabLink.url(tab=tab['id']),
+                                data_share_title=tab['title']):
                             icon('link')
                             span(_('Share tab'))
                         hr(cls='vs-popup-separator')
