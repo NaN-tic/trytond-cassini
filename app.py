@@ -6521,9 +6521,14 @@ class UpdateX2ManyField(CassiniEndpoint):
                 draft = (
                     decode_value(relation_value.get('values', {}))
                     if isinstance(relation_value, dict) else {})
-                draft.update(child_changes)
-                relation_values[index] = {
-                    'id': row['id'], 'values': draft}
+                baseline = row.get('baseline', row['values'])
+                for name, value in child_changes.items():
+                    if name in baseline and baseline[name] == value:
+                        draft.pop(name, None)
+                    else:
+                        draft[name] = value
+                relation_values[index] = (
+                    {'id': row['id'], 'values': draft} if draft else row['id'])
             else:
                 draft = decode_value(
                     relation_value.get('values', relation_value))
@@ -6581,6 +6586,8 @@ class UpdateX2ManyField(CassiniEndpoint):
             updated_values = dict(row['values'])
             updated_values.update(child_changes)
             updated_row['values'] = updated_values
+            updated_row['baseline'] = row.get('baseline', row['values'])
+            updated_row['dirty'] = set(row.get('dirty', ())).union(child_changes)
             updated_renderer = WidgetRenderer(
                 relation_tab, updated_row, relation_view,
                 editable=True, endpoint='x2many')
@@ -6624,9 +6631,13 @@ class UpdateX2ManyField(CassiniEndpoint):
                         'workspace-tabs',
                         WorkspaceRenderer(self.engine.interface).tabs()),
                     ])
+        headers = {}
+        if preserve_self:
+            headers['X-Cassini-Modified'] = str(int(
+                updated_renderer.is_modified(self.child)))
         return FragmentResponse.response(
             fragments, stream=len(fragments) > 2,
-            all_out_of_band=True)
+            headers=headers, all_out_of_band=True)
 
 
 class UpdateField(CassiniEndpoint):
@@ -6771,8 +6782,12 @@ class UpdateField(CassiniEndpoint):
                     for node in root.iter('button') if node.get('states'))):
             fragments.extend(toolbar_state_fragments(
                     self.engine.interface, tab))
+        # Preserved editors receive no replacement markup, even on a 204.
+        headers = {}
+        if preserve_self:
+            headers['X-Cassini-Modified'] = str(int(renderer.is_modified(self.field)))
         if not fragments:
-            return Response('', status=204)
+            return Response('', status=204, headers=headers)
         if was_dirty != tab.get('dirty'):
             fragments.append(Fragment(
                     'workspace-tabs',
@@ -6780,7 +6795,7 @@ class UpdateField(CassiniEndpoint):
         return FragmentResponse.response(
             fragments,
             stream=len(fragments) > 2,
-            all_out_of_band=True)
+            headers=headers, all_out_of_band=True)
 
 
 class ScanCode(CassiniEndpoint):
