@@ -1455,6 +1455,11 @@ class WidgetRenderer:
             elif isinstance(item, dict):
                 entry['values'] = decode_value(
                     item.get('values', item))
+                if (Relation.__name__ == 'ir.note'
+                        and 'message_wrapped' in read_fields):
+                    note = Relation(message=entry['values'].get('message'))
+                    entry['values']['message_wrapped'] = (
+                        note.on_change_with_message_wrapped())
                 entry['values'].setdefault(
                     'rec_name',
                     entry['values'].get(

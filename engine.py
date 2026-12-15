@@ -2691,6 +2691,9 @@ class CassiniEngine:
         stored = parent.get('records', {}).get(origin.get('record'))
         if not stored:
             return None, None
+        if parent.get('resource_relation'):
+            return (tab.get('relation_parent_field'),
+                parent['resource_relation']['reference'])
         Parent = self.pool.get(parent['model'])
         values = decode_value(stored.get('values', {}))
         record = Parent(
@@ -3160,9 +3163,20 @@ class CassiniEngine:
                     raise ValueError(_('Unknown related record'))
             else:
                 relation_values.append(create_values)
-            self.update_field(
-                parent['id'], parent_record['key'],
-                field_name, relation_values)
+            relation = parent.get('resource_relation')
+            if relation and field_name == relation['field']:
+                # This field belongs to the dialog, not the Tryton model.
+                # Only the outer OK should persist its pending changes.
+                key = origin.get('item') or record_key
+                create_values['__key__'] = key
+                parent_values[field_name] = relation_values
+                parent_record['values'] = encode_value(parent_values)
+                state = parent_record['x2many'][field_name]
+                state.update(current=key, selected=[key])
+            else:
+                self.update_field(
+                    parent['id'], parent_record['key'],
+                    field_name, relation_values)
         else:
             raise ValueError(_('Unknown relation parent'))
 
