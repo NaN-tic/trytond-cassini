@@ -192,3 +192,29 @@ persists typed state through its generic endpoint. The shell/demo scenario
 covers the Sao toolbar ordering and icons, column hamburger, search completion,
 theme and shell persistence, welcome/help panels and the complete no-XML
 application with unfinished drafts.
+
+Optional Web Push notifications
+-------------------------------
+
+Activate ``notification_web_push`` and update Cassini in the same database.
+Configure the Fernet key, VAPID keys and contact as described in that module's
+README. Create an enabled Web Push application with code ``cassini``, the
+public HTTPS origin (for example ``https://erp.example.com``) and the exact
+database path including the trailing slash (for example ``/demo/cassini/``).
+Run the Web Push delivery cron. With a Tryton queue worker enabled, Cassini
+also queues new deliveries immediately after a notification is created.
+
+In the Tryton user administration form, open Preferences and set Cassini
+Push Recipient to a dedicated web user. A web user can be linked to only
+one Tryton account. No link is inferred from email addresses. Service
+notifications must be allowed for that web user and application.
+
+On each device, open Cassini's user menu, select Enable notifications on
+this device and grant the browser permission. The same menu disables the
+subscription. Explicit logout disconnects that session's device. On iOS,
+open the installed app from the home screen.
+
+Cassini forwards new unread Tryton notifications. The push provider receives
+a generic notice with a web message URL. The service worker fetches details
+using the recipient's Tryton session. Clicking the notification opens its
+Tryton action. If the session is unavailable the notice stays generic.
