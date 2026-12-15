@@ -2916,15 +2916,14 @@ class ViewRenderer:
                 inherited_readonly, page.attrib.get('col', 4))
         return widget
 
-    def form_children(
-            self, parent, node, renderer, tab, record, path=(),
-            inherited_readonly=False, columns=4, row_start=1):
-        columns = self.form_columns(node, columns)
+    @staticmethod
+    def form_grid(node, view, columns, row_start=1):
+        """Share positions and shortcuts across full and partial renders."""
         mnemonics = {}
         for item in node:
             if item.tag != 'label' or not item.attrib.get('name'):
                 continue
-            definition = renderer.view.get(
+            definition = view.get(
                 'fields', {}).get(item.attrib['name'], {})
             text = (
                 item.attrib.get('string')
@@ -2935,7 +2934,6 @@ class ViewRenderer:
         grid_row = row_start
         for index, child in enumerate(node):
             attributes = dict(child.attrib)
-            child_path = path + (index,)
             if child.tag == 'label':
                 attributes.setdefault('xexpand', '0')
                 attributes.setdefault('xalign', '1.0')
@@ -2959,6 +2957,18 @@ class ViewRenderer:
             attributes['_grid_row'] = '%d / %d' % (
                 grid_row, grid_row + 1)
             grid_column += colspan
+            if child.tag in {'field', 'label'}:
+                attributes['_accesskey'] = mnemonics.get(
+                    attributes.get('name'))
+            yield index, child, attributes
+
+    def form_children(
+            self, parent, node, renderer, tab, record, path=(),
+            inherited_readonly=False, columns=4, row_start=1):
+        columns = self.form_columns(node, columns)
+        for index, child, attributes in self.form_grid(
+                node, renderer.view, columns, row_start):
+            child_path = path + (index,)
             if (
                     tab.get('exclude_field')
                     and attributes.get('name') == tab['exclude_field']
@@ -2984,8 +2994,6 @@ class ViewRenderer:
             if child.tag == 'field':
                 if inherited_readonly:
                     attributes['readonly'] = '1'
-                attributes['_accesskey'] = mnemonics.get(
-                    attributes['name'])
                 attributes['_columns'] = columns
                 attributes['_layout_style'] = layout_style
                 parent.add(renderer.render(attributes['name'], attributes))
@@ -3002,7 +3010,7 @@ class ViewRenderer:
                         if name else None),
                     cls='vs-standalone-label%s' % (
                         ' vs-label-required' if required else ''),
-                    data_accesskey=mnemonics.get(name),
+                    data_accesskey=attributes['_accesskey'],
                     title=attributes.get('help'),
                     style=layout_style))
             elif child.tag == 'button':
@@ -3954,6 +3962,30 @@ class WorkspaceRenderer:
                     ViewRenderer(self.interface).screen(tab)
         return host
 
+    @staticmethod
+    def render_favorites(favorites, *, popup=False):
+        pool = Pool()
+        Menu = pool.get('ir.ui.menu')
+        OpenMenu = pool.get('cassini.open.menu')
+        for menu_id, name, _icon_name in favorites:
+            action_url = menu_action_url(Menu(menu_id))
+            if action_url:
+                favorite = a(
+                    href=action_url, target='_blank',
+                    rel='noreferrer noopener')
+            else:
+                favorite = button(
+                    type='button', hx_post=OpenMenu.url(menu=menu_id),
+                    hx_target='#workspace', hx_swap='outerHTML')
+            if popup:
+                favorite['class'] = 'vs-popup-item'
+                favorite['role'] = 'menuitem'
+            else:
+                favorite['class'] = 'vs-welcome-favorite'
+            with favorite:
+                icon('star')
+                span(name)
+
     def welcome(self):
         try:
             self.pool.get('nantic.chat.conversation')
@@ -3967,7 +3999,6 @@ class WorkspaceRenderer:
                 if assistant_available else _('Search 🔍︎')),
             }
         Favorite = self.pool.get('ir.ui.menu.favorite')
-        OpenMenu = self.pool.get('cassini.open.menu')
         with div(cls='vs-welcome'):
             self.welcome_hints(assistant_available)
             with div(cls='vs-welcome-center'):
@@ -3982,27 +4013,10 @@ class WorkspaceRenderer:
                         data_welcome_search='true')
                 favorites = Favorite.get()
                 if favorites:
-                    Menu = self.pool.get('ir.ui.menu')
                     with nav(
                             cls='vs-welcome-favorites',
                             aria_label=_('Favorites')):
-                        for menu_id, name, _icon_name in favorites:
-                            action_url = menu_action_url(Menu(menu_id))
-                            favorite = (
-                                a(
-                                    href=action_url,
-                                    target='_blank',
-                                    rel='noreferrer noopener')
-                                if action_url else
-                                button(
-                                    type='button',
-                                    hx_post=OpenMenu.url(menu=menu_id),
-                                    hx_target='#workspace',
-                                    hx_swap='outerHTML'))
-                            favorite['class'] = 'vs-welcome-favorite'
-                            with favorite:
-                                icon('star')
-                                span(name)
+                        self.render_favorites(favorites)
 
     def welcome_hints(self, assistant_available):
         panel = self.interface.component('shell', {}).get('panel', 'none')

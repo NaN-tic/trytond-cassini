@@ -46,7 +46,7 @@ from .state import (
     decode_value, encode_value,
     normalize_htmx_markup, render_state_component)
 from .views import (
-    ViewRenderer, WorkspaceRenderer, form_accesskey, help_updates,
+    ViewRenderer, WorkspaceRenderer, help_updates,
     parse_architecture)
 from .website import cassini_session_id
 from .widgets import HierarchyWidget, WidgetRenderer, binary_filename, dom_id
@@ -94,8 +94,9 @@ def login_redirect_target(target):
     return expected if parsed.path == expected else Shell.url()
 
 
-def field_attributes(view, name):
-    root = parse_architecture(view)
+def field_attributes(view, name, *, root=None):
+    if root is None:
+        root = parse_architecture(view)
 
     def find(node, columns):
         try:
@@ -118,53 +119,14 @@ def field_attributes(view, name):
     return {}
 
 
-def field_layout_attributes(view, name):
+def field_layout_attributes(view, root, name):
     """Return field attributes including its current form-grid position."""
-    root = parse_architecture(view)
 
     def find(node, columns):
         columns = ViewRenderer.form_columns(node, columns)
-        mnemonics = {}
-        for child in node:
-            if child.tag != 'label' or not child.attrib.get('name'):
-                continue
-            definition = view.get('fields', {}).get(
-                child.attrib['name'], {})
-            text = (
-                child.attrib.get('string')
-                or definition.get('string')
-                or child.attrib['name'])
-            mnemonics[child.attrib['name']] = form_accesskey(text)
-
-        grid_column = 1
-        grid_row = 1
-        for child in node:
-            attributes = dict(child.attrib)
-            if child.tag == 'label':
-                attributes.setdefault('xexpand', '0')
-                attributes.setdefault('xalign', '1.0')
-                attributes.setdefault('yalign', '0.5')
-            if child.tag in {'notebook', 'hpaned', 'vpaned'}:
-                attributes.setdefault('colspan', '4')
-            if child.tag == 'newline':
-                grid_column = 1
-                grid_row += 1
-                continue
-            try:
-                colspan = max(1, int(attributes.get('colspan', 1)))
-            except (TypeError, ValueError):
-                colspan = 1
-            colspan = min(columns, colspan)
-            if grid_column + colspan > columns + 1:
-                grid_column = 1
-                grid_row += 1
-            attributes['_grid_column'] = '%d / %d' % (
-                grid_column, grid_column + colspan)
-            attributes['_grid_row'] = '%d / %d' % (
-                grid_row, grid_row + 1)
-            grid_column += colspan
+        for _index, child, attributes in ViewRenderer.form_grid(
+                node, view, columns):
             if child.tag == 'field' and attributes.get('name') == name:
-                attributes['_accesskey'] = mnemonics.get(name)
                 attributes['_columns'] = columns
                 attributes['_layout_style'] = ViewRenderer.form_layout_style(
                     attributes, columns)
@@ -189,14 +151,17 @@ def field_layout_attributes(view, name):
     return {}
 
 
-def form_state_fields(view, root):
-    """Index the first occurrence of each field in a single traversal."""
+def form_field_changes(previous, current, changed):
+    """Compare PYSON states even for fields whose values did not change."""
+    view = current.view
+    root = current.root
     attributes_by_name = {}
     for node in root.iter('field'):
         name = node.attrib.get('name')
         if name in view.get('fields', {}):
             attributes_by_name.setdefault(name, node.attrib)
     state_fields = set()
+    changed_states = set()
     for name, attributes in attributes_by_name.items():
         definition = view['fields'][name]
         states = (
@@ -210,7 +175,28 @@ def form_state_fields(view, root):
                 pass
         if states:
             state_fields.add(name)
-    return attributes_by_name, state_fields
+            if (previous.states(definition, attributes)
+                    != current.states(definition, attributes)):
+                changed_states.add(name)
+    visible = [name for name in changed if name in attributes_by_name]
+    visible.extend(name for name in attributes_by_name
+        if name in changed_states and name not in visible)
+    return visible, state_fields, changed_states
+
+
+def form_field_fragments(renderer, tab_id, record_key, names, state_fields):
+    fragments = []
+    for name in names:
+        if name in state_fields:
+            attributes = field_layout_attributes(
+                renderer.view, renderer.root, name)
+        else:
+            attributes = field_attributes(
+                renderer.view, name, root=renderer.root)
+        fragments.append(Fragment(
+                dom_id('field', tab_id, record_key, name),
+                renderer.render(name, attributes)))
+    return fragments
 
 
 def relation_source(engine, tab_id, record_key, field_name):
@@ -343,6 +329,19 @@ def x2many_source(engine, tab_id, record_key, field_name):
     renderer.editable = False
     return (renderer.tab, renderer.record, renderer.view, renderer,
         renderer.Model, field, 'nested')
+
+
+def store_relation_values(engine, endpoint, tab, record, field, values):
+    """Restore row keys and draft values after on_change."""
+    if endpoint == 'record':
+        target = record
+    elif endpoint == 'wizard':
+        target = tab
+    else:
+        target = engine.interface.component('preferences')
+    stored = decode_value(target.get('values', {}))
+    stored[field] = values
+    target['values'] = encode_value(stored)
 
 
 def update_relation_source(
@@ -4004,7 +4003,6 @@ class GlobalSearch(CassiniEndpoint):
             placeholder = _('Search 🔍︎')
         GlobalSearchResults = Pool().get(
             'cassini.global.search.results')
-        Menu = Pool().get('ir.ui.menu')
         with div(
                 id='global-search', cls='vs-global-search',
                 data_dismissible_popup_container='true') as search:
@@ -4022,24 +4020,8 @@ class GlobalSearch(CassiniEndpoint):
                     favorites = sorted(
                         Favorite.get(), key=lambda item: item[1])
                     if favorites:
-                        for menu_id, name, _icon_name in favorites:
-                            action_url = menu_action_url(Menu(menu_id))
-                            favorite = (
-                                a(
-                                    href=action_url,
-                                    target='_blank',
-                                    rel='noreferrer noopener')
-                                if action_url else
-                                button(
-                                    type='button',
-                                    hx_post=OpenMenu.url(menu=menu_id),
-                                    hx_target='#workspace',
-                                    hx_swap='outerHTML'))
-                            favorite['class'] = 'vs-popup-item'
-                            favorite['role'] = 'menuitem'
-                            with favorite:
-                                icon('star')
-                                span(name)
+                        WorkspaceRenderer.render_favorites(
+                            favorites, popup=True)
                     else:
                         span(
                             _('No favorites yet'),
@@ -6073,20 +6055,8 @@ class X2ManyAction(CassiniEndpoint):
                     _('Creating related records is not allowed'))
         values = decode_value(stored.get('values', {}))
         relation_values = list(values.get(self.field) or [])
-        modes = (
-            ['tree']
-            if field._type == 'many2many' else [
-                mode.strip() for mode in attributes.get(
-                    'mode', 'tree,form').split(',')
-                if mode.strip() in {'tree', 'form'}])
-        if not modes:
-            modes = ['tree']
-        state = stored.setdefault(
-            'x2many', {}).setdefault(self.field, {
-                'view': modes[0],
-                'current': None,
-                'deleted': [],
-                })
+        modes, state = renderer.x2many_state(
+            stored, self.field, field._type, attributes)
         deleted = state.setdefault('deleted', [])
 
         active = [
@@ -6355,21 +6325,9 @@ class X2ManyAction(CassiniEndpoint):
                 if self.mode == 'confirm':
                     return screen_and_close_modal_response(self.engine, screen)
                 return screen_response(self.engine, screen, all_out_of_band=True)
-            if endpoint == 'record':
-                stored_values = decode_value(stored.get('values', {}))
-                stored_values[self.field] = relation_values
-                stored['values'] = encode_value(stored_values)
-            elif endpoint == 'wizard':
-                stored_values = decode_value(tab.get('values', {}))
-                stored_values[self.field] = relation_values
-                tab['values'] = encode_value(stored_values)
-            else:
-                preference_state = self.engine.interface.component(
-                    'preferences')
-                stored_values = decode_value(
-                    preference_state.get('values', {}))
-                stored_values[self.field] = relation_values
-                preference_state['values'] = encode_value(stored_values)
+            store_relation_values(
+                self.engine, endpoint, tab, stored,
+                self.field, relation_values)
             self.engine.save()
             changed = {self.field}
         else:
@@ -6457,17 +6415,8 @@ class UpdateX2ManyField(CassiniEndpoint):
         relation_access = ModelAccess.get_access([relation])[relation]
         values = decode_value(stored.get('values', {}))
         relation_values = list(values.get(self.field) or [])
-        modes = (
-            ['tree']
-            if parent_field._type == 'many2many' else [
-                mode.strip() for mode in attributes.get(
-                    'mode', 'tree,form').split(',')
-                if mode.strip() in {'tree', 'form'}])
-        if not modes:
-            modes = ['tree']
-        state = stored.setdefault(
-            'x2many', {}).setdefault(self.field, {
-                'view': modes[0], 'current': None, 'deleted': []})
+        modes, state = renderer.x2many_state(
+            stored, self.field, parent_field._type, attributes)
         view_type = state.get('view', modes[0])
         relation_view, rows = renderer.x2many_rows(
             definition, attributes, relation_values, state, view_type,
@@ -6505,10 +6454,12 @@ class UpdateX2ManyField(CassiniEndpoint):
                     'editable': True,
                     },
                 })
+        relation_root = parse_architecture(relation_view)
         child_renderer = WidgetRenderer(
             relation_tab, relation_record, relation_view,
-            editable=True, endpoint='x2many')
-        child_attributes = field_attributes(relation_view, self.child)
+            editable=True, endpoint='x2many', root=relation_root)
+        child_attributes = field_attributes(
+            relation_view, self.child, root=relation_root)
         if child_renderer.states(
                 relation_definition, child_attributes)[0]:
             raise ValueError(_('This relation field is read-only'))
@@ -6594,21 +6545,8 @@ class UpdateX2ManyField(CassiniEndpoint):
         if endpoint == 'context':
             return screen_response(self.engine,
                 self.engine.interface.get_tab(self.tab), all_out_of_band=True)
-        if endpoint == 'record':
-            stored_values = decode_value(stored.get('values', {}))
-            stored_values[self.field] = relation_values
-            stored['values'] = encode_value(stored_values)
-        elif endpoint == 'wizard':
-            stored_values = decode_value(tab.get('values', {}))
-            stored_values[self.field] = relation_values
-            tab['values'] = encode_value(stored_values)
-        else:
-            preference_state = self.engine.interface.component(
-                'preferences')
-            stored_values = decode_value(
-                preference_state.get('values', {}))
-            stored_values[self.field] = relation_values
-            preference_state['values'] = encode_value(stored_values)
+        store_relation_values(
+            self.engine, endpoint, tab, stored, self.field, relation_values)
         stored.setdefault('x2many', {}).setdefault(
             self.field, state)['current'] = self.item
         self.engine.save()
@@ -6621,12 +6559,7 @@ class UpdateX2ManyField(CassiniEndpoint):
         child_widget = (
             child_attributes.get('widget')
             or relation_definition.get('type', 'char'))
-        preserve_self = child_widget in (
-            WidgetRenderer.text_widgets
-            | WidgetRenderer.textarea_widgets
-            | WidgetRenderer.numeric_widgets
-            | WidgetRenderer.date_widgets)
-        fragments = []
+        preserve_self = child_widget in WidgetRenderer.preserved_widgets
         if preserve_self or child_widget == 'timedelta':
             updated_row = dict(relation_record)
             updated_values = dict(row['values'])
@@ -6636,40 +6569,19 @@ class UpdateX2ManyField(CassiniEndpoint):
             updated_row['dirty'] = set(row.get('dirty', ())).union(child_changes)
             updated_renderer = WidgetRenderer(
                 relation_tab, updated_row, relation_view,
-                editable=True, endpoint='x2many')
-            field_names, state_fields = form_state_fields(
-                relation_view, parse_architecture(relation_view))
-            changed_state_fields = set()
-            for name in state_fields:
-                definition = relation_view['fields'][name]
-                attributes = field_names[name]
-                if child_renderer.states(
-                        definition, attributes) != updated_renderer.states(
-                            definition, attributes):
-                    changed_state_fields.add(name)
-            visible_changed = [
-                name for name in child_changes
-                if name in field_names and (not preserve_self or name != self.child)]
-            for name in field_names:
-                if (
-                        name in changed_state_fields
-                        and name not in visible_changed):
-                    visible_changed.append(name)
-            for name in visible_changed:
-                fragments.append(Fragment(
-                        dom_id(
-                            'field', self.tab,
-                            updated_row['dom_key'], name),
-                        updated_renderer.render(
-                            name,
-                            (field_layout_attributes(relation_view, name)
-                             if name in state_fields else
-                             field_attributes(relation_view, name)))))
+                editable=True, endpoint='x2many', root=relation_root)
+            changed = (name for name in child_changes
+                if not preserve_self or name != self.child)
+            visible_changed, state_fields, _states = form_field_changes(
+                child_renderer, updated_renderer, changed)
+            fragments = form_field_fragments(
+                updated_renderer, self.tab, updated_row['dom_key'],
+                visible_changed, state_fields)
         else:
-            fragments.append(Fragment(
+            fragments = [Fragment(
                     dom_id('field', self.tab, self.record, self.field),
                     renderer.render(
-                        self.field, field_attributes(view, self.field))))
+                        self.field, field_attributes(view, self.field)))]
         if endpoint == 'record':
             fragments.extend(
                 toolbar_state_fragments(self.engine.interface, tab) + [
@@ -6717,9 +6629,11 @@ class UpdateField(CassiniEndpoint):
         previous_record = dict(tab['records'][self.record])
         previous_record['values'] = decode_value(
             previous_record.get('values', {}))
-        previous_renderer = WidgetRenderer(tab, previous_record, view)
+        root = parse_architecture(view)
+        previous_renderer = WidgetRenderer(
+            tab, previous_record, view, root=root)
         definition = view.get('fields', {}).get(self.field, {})
-        attributes = field_attributes(view, self.field)
+        attributes = field_attributes(view, self.field, root=root)
         filename_field = (
             attributes.get('filename')
             or definition.get('filename')
@@ -6744,71 +6658,37 @@ class UpdateField(CassiniEndpoint):
                 self.tab, self.record, self.field, raw_value,
                 attributes)
         tab = self.engine.interface.get_tab(self.tab)
-        view_definition = view
-        renderer = WidgetRenderer(tab, stored, view_definition)
-        root = parse_architecture(view_definition)
-        field_names, state_fields = form_state_fields(view_definition, root)
-        changed_state_fields = set()
-        for name in state_fields:
-            definition = view_definition['fields'][name]
-            attributes = field_names[name]
-            if previous_renderer.states(
-                    definition, attributes) != renderer.states(
-                        definition, attributes):
-                changed_state_fields.add(name)
-        visible_changed = [
-            name for name in changed
-            if name in field_names]
-        # A modification can alter any PYSON expression.  Evaluate every
-        # state and refresh the fields whose invisible, readonly or required
-        # value changed.
-        for name in field_names:
-            if name in changed_state_fields and name not in visible_changed:
-                visible_changed.append(name)
+        renderer = WidgetRenderer(tab, stored, view, root=root)
+        visible_changed, state_fields, changed_states = form_field_changes(
+            previous_renderer, renderer, changed)
         for node in root.iter('field'):
             binary_name = node.attrib.get('name')
             if (
                     node.attrib.get('filename') == self.field
-                    and binary_name in view_definition.get('fields', {})
+                    and binary_name in view.get('fields', {})
                     and binary_name not in visible_changed):
                 visible_changed.append(binary_name)
-            definition = view_definition.get('fields', {}).get(
-                binary_name, {})
-            symbol = node.attrib.get('symbol') or definition.get('symbol')
+            binary_field = view.get('fields', {}).get(binary_name, {})
+            symbol = node.attrib.get('symbol') or binary_field.get('symbol')
             if (
                     symbol == self.field
                     and binary_name not in visible_changed):
                 visible_changed.append(binary_name)
-        attributes = field_attributes(view_definition, self.field)
         widget = (
             attributes.get('widget')
-            or view_definition.get(
-                'fields', {}).get(self.field, {}).get('type', 'char'))
-        preserve_self = widget in (
-            WidgetRenderer.text_widgets
-            | WidgetRenderer.textarea_widgets
-            | WidgetRenderer.numeric_widgets
-            | WidgetRenderer.date_widgets)
+            or definition.get('type', 'char'))
+        preserve_self = widget in WidgetRenderer.preserved_widgets
         if preserve_self:
             if (
                     self.field in visible_changed
-                    and self.field not in changed_state_fields):
+                    and self.field not in changed_states):
                 visible_changed.remove(self.field)
         else:
             if self.field in visible_changed:
                 visible_changed.remove(self.field)
             visible_changed.insert(0, self.field)
-        fragments = []
-        for name in visible_changed:
-            target = dom_id(
-                'field', self.tab, self.record, name)
-            fragments.append(Fragment(
-                    target,
-                    renderer.render(
-                        name,
-                        (field_layout_attributes(view_definition, name)
-                         if name in state_fields else
-                         field_attributes(view_definition, name)))))
+        fragments = form_field_fragments(
+            renderer, self.tab, self.record, visible_changed, state_fields)
         notices = decode_value(tab.get('notice', []))
         if notices:
             with div(
@@ -6867,6 +6747,36 @@ class ScanCode(CassiniEndpoint):
         return screen_response(self.engine, tab)
 
 
+def save_response(engine, tab_id, record_key=None):
+    tab = engine.interface.get_tab(tab_id)
+    if tab and tab.get('relation_draft'):
+        # The draft is merged into its parent, which remains unsaved.
+        engine.save_relation_draft(tab_id)
+    else:
+        modal = tab and tab.get('relation_modal')
+        return_tab = tab.get('return_tab') if modal else None
+        if record_key is not None:
+            engine.save_record(tab_id, record_key)
+            origin = tab.get('relation_origin') if tab else None
+            if origin:
+                parent = engine.interface.get_tab(origin.get('tab'))
+                if parent and parent.get('resource_relation'):
+                    engine.refresh_resource_relation(parent)
+        elif tab and tab.get('resource_relation'):
+            engine.save_resource_relation(tab_id)
+        else:
+            engine.save_records(tab_id)
+        if not modal:
+            return screen_response(engine, engine.interface.get_tab(tab_id))
+        engine.close_tab(tab_id)
+        if engine.interface.get_tab(return_tab):
+            engine.activate_tab(return_tab)
+    return workspace_response(
+        engine, {'HX-Push-Url': active_workspace_url(engine)},
+        [Fragment('modal', div(id='modal', cls='vs-modal-host'))],
+        all_out_of_band=True)
+
+
 class SaveRecord(CassiniEndpoint):
     'Save Cassini Record'
     __name__ = 'cassini.save.record'
@@ -6877,37 +6787,7 @@ class SaveRecord(CassiniEndpoint):
 
     @handle_endpoint_errors
     def render(self):
-        tab = self.engine.interface.get_tab(self.tab)
-        if tab and tab.get('relation_draft'):
-            self.engine.save_relation_draft(self.tab)
-            return workspace_response(
-                self.engine, {
-                    'HX-Push-Url': active_workspace_url(self.engine),
-                    }, [Fragment(
-                        'modal', div(
-                            id='modal', cls='vs-modal-host'))],
-                all_out_of_band=True)
-        relation_modal = bool(tab and tab.get('relation_modal'))
-        return_tab = tab.get('return_tab') if relation_modal else None
-        self.engine.save_record(self.tab, self.record)
-        origin = tab.get('relation_origin') if tab else None
-        if origin:
-            parent = self.engine.interface.get_tab(origin.get('tab'))
-            if parent and parent.get('resource_relation'):
-                self.engine.refresh_resource_relation(parent)
-        if relation_modal:
-            self.engine.close_tab(self.tab)
-            if self.engine.interface.get_tab(return_tab):
-                self.engine.activate_tab(return_tab)
-            return workspace_response(
-                self.engine, {
-                    'HX-Push-Url': active_workspace_url(self.engine),
-                    }, [Fragment(
-                        'modal', div(
-                            id='modal', cls='vs-modal-host'))],
-                all_out_of_band=True)
-        tab = self.engine.interface.get_tab(self.tab)
-        return screen_response(self.engine, tab)
+        return save_response(self.engine, self.tab, self.record)
 
 
 class SaveRecords(CassiniEndpoint):
@@ -6919,35 +6799,7 @@ class SaveRecords(CassiniEndpoint):
 
     @handle_endpoint_errors
     def render(self):
-        tab = self.engine.interface.get_tab(self.tab)
-        if tab and tab.get('relation_draft'):
-            self.engine.save_relation_draft(self.tab)
-            return workspace_response(
-                self.engine, {
-                    'HX-Push-Url': active_workspace_url(self.engine),
-                    }, [Fragment(
-                        'modal', div(
-                            id='modal', cls='vs-modal-host'))],
-                all_out_of_band=True)
-        relation_modal = bool(tab and tab.get('relation_modal'))
-        return_tab = tab.get('return_tab') if relation_modal else None
-        if tab and tab.get('resource_relation'):
-            self.engine.save_resource_relation(self.tab)
-        else:
-            self.engine.save_records(self.tab)
-        if relation_modal:
-            self.engine.close_tab(self.tab)
-            if self.engine.interface.get_tab(return_tab):
-                self.engine.activate_tab(return_tab)
-            return workspace_response(
-                self.engine, {
-                    'HX-Push-Url': active_workspace_url(self.engine),
-                    }, [Fragment(
-                        'modal', div(
-                            id='modal', cls='vs-modal-host'))],
-                all_out_of_band=True)
-        tab = self.engine.interface.get_tab(self.tab)
-        return screen_response(self.engine, tab)
+        return save_response(self.engine, self.tab)
 
 
 class DeleteRecord(CassiniEndpoint):
@@ -7368,6 +7220,29 @@ class SetRevision(CassiniEndpoint):
             extra_fragments=[Fragment('modal', empty_modal)])
 
 
+def preferences_renderer(engine, view, state):
+    user_id = Transaction().user
+    values = decode_value(state.get('values', {}))
+    if 'active' not in values:
+        values['active'] = Pool().get('res.user')(user_id).active
+    tab = {
+        'id': 'preferences',
+        'kind': 'preferences',
+        'model': 'res.user',
+        'pages': state.setdefault('pages', {}),
+        'screen_width': engine.interface.data.get('screen_width'),
+        }
+    record = {
+        'key': str(user_id),
+        'id': user_id,
+        'values': values,
+        'x2many': state.setdefault('x2many', {}),
+        }
+    return WidgetRenderer(
+        tab, record, view, editable=True, endpoint='preferences',
+        root=parse_architecture(view))
+
+
 class Preferences(CassiniEndpoint):
     'Cassini Preferences'
     __name__ = 'cassini.preferences'
@@ -7419,26 +7294,8 @@ class Preferences(CassiniEndpoint):
             state = engine.interface.component('preferences')
         else:
             state = engine.open_preferences(User.get_preferences(False))
-        pages = state.setdefault('pages', {})
-        values = decode_value(state.get('values', {}))
-        values.setdefault('active', User(Transaction().user).active)
-        pseudo_tab = {
-            'id': 'preferences',
-            'kind': 'preferences',
-            'model': 'res.user',
-            'pages': pages,
-            'screen_width': engine.interface.data.get('screen_width'),
-            }
-        pseudo_record = {
-            'key': str(Transaction().user),
-            'id': Transaction().user,
-            'values': values,
-            'x2many': state.setdefault('x2many', {}),
-            }
-        renderer = WidgetRenderer(
-            pseudo_tab, pseudo_record, view,
-            editable=True, endpoint='preferences')
-        root = parse_architecture(view)
+        renderer = preferences_renderer(engine, view, state)
+        root = renderer.root
         view_renderer = ViewRenderer(self.engine.interface)
         SavePreferences = Pool().get('cassini.save.preferences')
         ClosePreferences = Pool().get('cassini.close.preferences')
@@ -7460,7 +7317,7 @@ class Preferences(CassiniEndpoint):
                         ) as preferences_form:
                     view_renderer.form_children(
                         preferences_form,
-                        root, renderer, pseudo_tab, pseudo_record)
+                        root, renderer, renderer.tab, renderer.record)
                     with div(cls='vs-dialog-actions'):
                         button(
                             _('Cancel'), type='button', cls='vs-button',
@@ -7649,6 +7506,25 @@ class PreferenceBinary(CassiniEndpoint):
         return response
 
 
+def dialog_field_response(renderer, field, changed):
+    """Refresh preferences or wizard fields without interrupting typing."""
+    view = renderer.view
+    fields = view.get('fields', {})
+    visible = [name for name in changed if name in fields and name != field]
+    attributes = field_attributes(view, field, root=renderer.root)
+    widget = (attributes.get('widget')
+        or fields.get(field, {}).get('type', 'char'))
+    if widget not in (
+            WidgetRenderer.text_widgets
+            | WidgetRenderer.textarea_widgets
+            | WidgetRenderer.date_widgets):
+        visible.insert(0, field)
+    fragments = form_field_fragments(
+        renderer, renderer.tab['id'], renderer.record['key'], visible, ())
+    return FragmentResponse.response(
+        fragments, stream=len(fragments) > 1, all_out_of_band=True)
+
+
 class UpdatePreferenceField(CassiniEndpoint):
     'Update Cassini Preference Field'
     __name__ = 'cassini.update.preference.field'
@@ -7674,52 +7550,8 @@ class UpdatePreferenceField(CassiniEndpoint):
                 else (raw_values[-1] if raw_values else None))
         state, changed = self.engine.update_preference(
             view, self.field, raw_value)
-        pseudo_tab = {
-            'id': 'preferences',
-            'kind': 'preferences',
-            'model': 'res.user',
-            'pages': state.get('pages', {}),
-            'screen_width': self.engine.interface.data.get('screen_width'),
-            }
-        values = decode_value(state.get('values', {}))
-        values.setdefault('active', User(Transaction().user).active)
-        pseudo_record = {
-            'key': str(Transaction().user),
-            'id': Transaction().user,
-            'values': values,
-            'x2many': state.setdefault('x2many', {}),
-            }
-        renderer = WidgetRenderer(
-            pseudo_tab, pseudo_record, view,
-            editable=True, endpoint='preferences')
-        visible_changed = [
-            name for name in changed
-            if name in view.get('fields', {})]
-        attributes = field_attributes(view, self.field)
-        widget = (
-            attributes.get('widget')
-            or view.get(
-                'fields', {}).get(self.field, {}).get('type', 'char'))
-        preserve_self = widget in (
-            WidgetRenderer.text_widgets
-            | WidgetRenderer.textarea_widgets
-            | WidgetRenderer.date_widgets)
-        if self.field in visible_changed:
-            visible_changed.remove(self.field)
-        if not preserve_self:
-            visible_changed.insert(0, self.field)
-        fragments = [
-            Fragment(
-                dom_id(
-                    'field', 'preferences',
-                    str(Transaction().user), name),
-                renderer.render(
-                    name, field_attributes(view, name)))
-            for name in visible_changed
-            ]
-        return FragmentResponse.response(
-            fragments, stream=len(fragments) > 1,
-            all_out_of_band=True)
+        renderer = preferences_renderer(self.engine, view, state)
+        return dialog_field_response(renderer, self.field, changed)
 
 
 class UpdateWizardField(CassiniEndpoint):
@@ -7757,33 +7589,8 @@ class UpdateWizardField(CassiniEndpoint):
             }
         renderer = WidgetRenderer(
             pseudo_tab, pseudo_record, view,
-            editable=True, endpoint='wizard')
-        visible_changed = [
-            name for name in changed
-            if name in view.get('fields', {})]
-        attributes = field_attributes(view, self.field)
-        widget = (
-            attributes.get('widget')
-            or view.get(
-                'fields', {}).get(self.field, {}).get('type', 'char'))
-        preserve_self = widget in (
-            WidgetRenderer.text_widgets
-            | WidgetRenderer.textarea_widgets
-            | WidgetRenderer.date_widgets)
-        if self.field in visible_changed:
-            visible_changed.remove(self.field)
-        if not preserve_self:
-            visible_changed.insert(0, self.field)
-        fragments = [
-            Fragment(
-                dom_id('field', self.tab, 'wizard', name),
-                renderer.render(
-                    name, field_attributes(view, name)))
-            for name in visible_changed
-            ]
-        return FragmentResponse.response(
-            fragments, stream=len(fragments) > 1,
-            all_out_of_band=True)
+            editable=True, endpoint='wizard', root=parse_architecture(view))
+        return dialog_field_response(renderer, self.field, changed)
 
 
 class WizardStep(CassiniEndpoint):
@@ -7894,17 +7701,8 @@ class DownloadX2ManyBinary(CassiniEndpoint):
         attributes = field_attributes(view, self.field)
         values = decode_value(stored.get('values', {}))
         relation_values = list(values.get(self.field) or [])
-        modes = (
-            ['tree']
-            if parent_field._type == 'many2many' else [
-                mode.strip() for mode in attributes.get(
-                    'mode', 'tree,form').split(',')
-                if mode.strip() in {'tree', 'form'}])
-        if not modes:
-            modes = ['tree']
-        state = stored.setdefault(
-            'x2many', {}).setdefault(self.field, {
-                'view': modes[0], 'current': None, 'deleted': []})
+        modes, state = renderer.x2many_state(
+            stored, self.field, parent_field._type, attributes)
         relation_view, rows = renderer.x2many_rows(
             definition, attributes, relation_values, state,
             state.get('view', modes[0]), item_key=self.item)
@@ -7938,6 +7736,21 @@ class DownloadX2ManyBinary(CassiniEndpoint):
             inline=self.inline)
 
 
+def state_component_response(endpoint, state):
+    name = endpoint.component
+    content = render_state_component(name, state, {
+            'session': endpoint.session,
+            'user': endpoint.session.system_user,
+            'site': endpoint.site,
+            })
+    with div(
+            id=dom_id('component', name),
+            cls='vs-state-component',
+            data_component=name) as wrapper:
+        wrapper.add(content)
+    return wrapper
+
+
 class StateComponent(CassiniEndpoint):
     """Render a registered custom component from its persistent state."""
     'Cassini State Component'
@@ -7951,18 +7764,7 @@ class StateComponent(CassiniEndpoint):
         if login:
             return login
         state = self.engine.interface.component(self.component)
-        content = render_state_component(
-            self.component, state, {
-                'session': self.session,
-                'user': self.session.system_user,
-                'site': self.site,
-                })
-        with div(
-                id=dom_id('component', self.component),
-                cls='vs-state-component',
-                data_component=self.component) as wrapper:
-            wrapper.add(content)
-        return wrapper
+        return state_component_response(self, state)
 
 
 class UpdateStateComponent(CassiniEndpoint):
@@ -7986,18 +7788,7 @@ class UpdateStateComponent(CassiniEndpoint):
         if not isinstance(values, dict):
             raise ValueError(_('Component state must be a JSON object'))
         engine = self.engine
-        engine.interface.component(self.component).update(values)
-        engine.save()
         state = engine.interface.component(self.component)
-        content = render_state_component(
-            self.component, state, {
-                'session': self.session,
-                'user': self.session.system_user,
-                'site': self.site,
-                })
-        with div(
-                id=dom_id('component', self.component),
-                cls='vs-state-component',
-                data_component=self.component) as wrapper:
-            wrapper.add(content)
-        return wrapper
+        state.update(values)
+        engine.save()
+        return state_component_response(self, state)
