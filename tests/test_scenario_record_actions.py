@@ -404,8 +404,29 @@ class TestRecordActions(WebTestCase):
             'button', name='New', exact=True)).to_be_enabled()
         expect(note_actions.get_by_role(
             'button', name='Open', exact=True)).to_be_enabled()
-        note_dialog.get_by_role(
-            'button', name='Cancel', exact=True).click()
+        for action in ('Cancel', 'OK'):
+            message = 'Note via dialog ' + action
+            note_actions.get_by_role(
+                'button', name='New', exact=True).click()
+            text = note_dialog.locator('[data-field="message"] textarea')
+            text.fill(message)
+            text.blur()
+            note_dialog.get_by_role('button', name='OK', exact=True).click()
+            expect(note_actions).to_be_visible()
+            expect(note_dialog).to_contain_text(message)
+            note_dialog.get_by_role('button', name=action, exact=True).click()
+            expect(note_dialog).to_have_count(0)
+            with Transaction().start(self.database, 1):
+                Note = Pool().get('ir.note')
+                saved = Note.search([('message', '=', message)])
+                if action == 'Cancel':
+                    self.assertFalse(saved)
+                else:
+                    self.assertEqual(len(saved), 1)
+                    self.assertEqual(str(saved[0].resource),
+                        'res.group,%s' % self.attachment_group_id)
+            if action == 'Cancel':
+                notes.click()
 
         relate = page.locator(
             'details.vs-action-popup[data-action-category="relate"]')
