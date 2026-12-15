@@ -1246,7 +1246,7 @@
     // leaving the workspace and the user's subsequent swipes untouched.
     const tabStripResize = new ResizeObserver(([entry]) => {
         const tabs = entry.target;
-        if (!compactLayout.matches || !entry.contentRect.width) return;
+        if (!entry.contentRect.width || tabs.scrollWidth <= tabs.clientWidth) return;
         const active = tabs.querySelector(".vs-tab-active");
         if (!active) return;
         const strip = tabs.getBoundingClientRect();
