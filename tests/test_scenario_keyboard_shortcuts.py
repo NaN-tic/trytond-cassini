@@ -144,7 +144,8 @@ class TestKeyboardShortcuts(WebTestCase):
         dialog = page.get_by_role(
             'dialog', name='Keyboard shortcuts')
         expect(dialog).to_be_visible()
-        expect(dialog.locator('kbd')).to_have_count(21)
+        expect(dialog.locator('kbd')).to_have_count(22)
+        expect(dialog.get_by_text('Alt+S', exact=True)).to_be_visible()
         expect(dialog.get_by_text('Ctrl+Shift+L', exact=True)).to_be_visible()
         expect(dialog.get_by_text('Ctrl+Shift+D', exact=True)).to_be_visible()
         expect(dialog.get_by_text('Alt+PageUp', exact=True)).to_be_visible()

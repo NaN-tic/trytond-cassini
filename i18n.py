@@ -5,6 +5,7 @@ def javascript_translations():
     """Return strings needed by the static client-side behaviour."""
     return {
         'Action': _('Action'),
+        'Share tab': _('Share tab'),
         'View logs': _('View logs'),
         'A maximum of 30 attachments is allowed.': _(
             'A maximum of 30 attachments is allowed.'),
