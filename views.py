@@ -1749,35 +1749,6 @@ class ViewRenderer:
                         cls='vs-tree-total-page')
         return row
 
-    def nested_tree(self, tab, view, rows):
-        # A second-level list has no selection or edit state on the parent.
-        # Render the tree fields and open saved records in their own dialog.
-        root = parse_architecture(view)
-        columns = [node for node in self.tree_columns(tab, root)[1]
-            if node.tag == 'field']
-        cache = WidgetRenderer.tree_cache(view, columns, rows, tab['context'])
-        Open = self.pool.get('cassini.open.relation.record')
-        with div(cls='vs-x2many-content vs-table-wrap'):
-            with table(cls='vs-table vs-x2many-table'):
-                with thead(), tr():
-                    for node in columns:
-                        th(node.get('string') or node.get('name'))
-                with tbody():
-                    for row in rows:
-                        renderer = WidgetRenderer(
-                            tab, row, view, editable=False, root=root,
-                            render_cache=cache)
-                        with tr(
-                                cls='vs-row vs-x2many-row',
-                                data_record=row['key'],
-                                data_row_open_url=Open.url(
-                                    tab=tab['id'], model=tab['model'],
-                                    record=row['id']) if row['id'] else None,
-                                data_row_open_target='#workspace'):
-                            for node in columns:
-                                with td(), div(cls='vs-tree-content'):
-                                    renderer.display(node.get('name'), node.attrib)
-
     def tree(self, tab, view, rows=None):
         root = parse_architecture(view)
         relation_origin = tab.get('relation_origin')
