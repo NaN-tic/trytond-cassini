@@ -19,10 +19,7 @@ from dominate.tags import (
     a, article, aside, br, button, details, div, form, h1, h2, h3, h4,
     header, img, input_, kbd, label, li, link, main, meta, nav, option, p,
     script, section, select, span, strong, summary, td, textarea, tr, ul)
-from dominate.tags import table as table_tag
-from dominate.tags import tbody as tbody_tag
-from dominate.tags import tfoot as tfoot_tag
-from dominate.util import container, raw
+from dominate.util import raw
 from sql.conditionals import Coalesce, NullIf
 from trytond.exceptions import (
     LoginException, RateLimitException, TrytonException, UserWarning)
@@ -399,11 +396,11 @@ def screen_response(engine, tab, all_out_of_band=False):
         all_out_of_band=all_out_of_band)
 
 
-def toolbar_state_fragments(interface, tab):
+def toolbar_state_fragments(interface, tab, *, view=None, root=None):
     if tab.get('relation_modal'):
         return []
     heading, actions, counter = ViewRenderer(interface).toolbar(
-        tab, state_only=True)
+        tab, state_only=True, view=view, root=root)
     fragments = [
         Fragment('toolbar-heading-state-' + tab['id'], heading),
         Fragment('toolbar-actions-state-' + tab['id'], actions),
@@ -420,18 +417,19 @@ def tree_selection_fragments(interface, tab):
     view = decode_value(tab.get('view', {}))
     root = parse_architecture(view)
     _all_columns, columns, multiple_buttons = renderer.tree_columns(tab, root)
-    fragments = toolbar_state_fragments(interface, tab)
+    fragments = toolbar_state_fragments(interface, tab, view=view, root=root)
     if multiple_buttons:
         fragments.append(Fragment(
                 'tree-multiple-actions-' + tab['id'],
-                renderer.tree_multiple_actions(tab, view, multiple_buttons)))
+                renderer.tree_multiple_actions(
+                    tab, view, multiple_buttons, root)))
     if any(
             node.tag == 'field'
             and str(node.attrib.get('sum', '0')).lower()
             in {'1', 'true', 'yes'}
             for node in columns):
         total_row = renderer.tree_total_row(
-            tab, view, columns, out_of_band=True)
+            tab, view, columns, root=root, out_of_band=True)
         fragments.append(Fragment(
                 '', '<template>%s</template>'
                 % normalize_htmx_markup(total_row.render())))
@@ -4927,29 +4925,13 @@ class LoadTreeRecords(CassiniEndpoint):
         tab, loaded_keys = self.engine.load_tree_records(self.tab)
         view = decode_value(tab.get('view', {}))
         renderer = ViewRenderer(self.engine.interface)
-        loaded_keys = set(loaded_keys)
-        rows = [
-            row for row in renderer.tree_rows(tab, view)
-            if row[0] in loaded_keys]
-        tree = renderer.tree(tab, view, rows=rows)
-        table = next(
-            child for child in tree.children
-            if isinstance(child, table_tag))
-        body = next(
-            child for child in table.children
-            if isinstance(child, tbody_tag))
-        fragment = container()
-        for row in list(body.children):
-            fragment.add(row)
-        if int(tab.get('tree_next_offset') or 0) >= int(
-                tab.get('tree_end_offset') or 0):
-            foot = next((
-                    child for child in table.children
-                    if isinstance(child, tfoot_tag)), None)
-            if foot:
-                for row in list(foot.children):
-                    fragment.add(row)
-        return html_response(fragment)
+        if view.get('field_childs'):
+            loaded = set(loaded_keys)
+            rows = [row for row in renderer.tree_rows(tab, view)
+                if row[0] in loaded]
+        else:
+            rows = [(key, 0, False) for key in loaded_keys]
+        return html_response(renderer.tree(tab, view, rows=rows))
 
 
 class NavigateCalendar(CassiniEndpoint):
@@ -6707,7 +6689,7 @@ class UpdateField(CassiniEndpoint):
                     != renderer.states({}, node.attrib)
                     for node in root.iter('button') if node.get('states'))):
             fragments.extend(toolbar_state_fragments(
-                    self.engine.interface, tab))
+                    self.engine.interface, tab, view=view, root=root))
         # Preserved editors receive no replacement markup, even on a 204.
         headers = {}
         if preserve_self:

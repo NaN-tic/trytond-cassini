@@ -3,6 +3,7 @@ import calendar as month_calendar
 import json
 import mimetypes
 import re
+from contextlib import nullcontext
 from datetime import date, datetime, time
 from decimal import Decimal, ROUND_HALF_UP
 from urllib.parse import quote
@@ -14,7 +15,7 @@ from dominate.tags import (
     option, p,
     section, select, span, strong, summary, table, tbody, td, th, thead,
     textarea, tfoot, tr, ul)
-from dominate.util import escape, raw
+from dominate.util import container, escape, raw
 from trytond.modules.xgettext import _
 from trytond.pool import Pool
 from trytond.pyson import PYSONEncoder
@@ -150,6 +151,7 @@ class ViewRenderer:
         tab = dict(tab)
         tab['screen_width'] = self.interface.data.get('screen_width')
         view = decode_value(tab.get('view', {}))
+        root = parse_architecture(view)
         screen = section(
             id='screen-' + tab['id'],
             cls='vs-screen',
@@ -167,17 +169,17 @@ class ViewRenderer:
             if tab.get('log_info'):
                 screen.add(self.log_details(tab))
         else:
-            screen.add(self.toolbar(tab, view=view))
+            screen.add(self.toolbar(tab, view=view, root=root))
         if tab.get('resource_relation'):
-            content = self.resource_relation(tab, view)
+            content = self.resource_relation(tab, view, root=root)
         elif tab.get('view_type') == 'tree':
-            content = self.tree(tab, view)
+            content = self.tree(tab, view, root=root)
         elif tab.get('view_type') == 'form':
-            content = self.form(tab, view)
+            content = self.form(tab, view, root=root)
         elif tab.get('view_type') == 'list-form':
-            content = self.list_form(tab, view)
+            content = self.list_form(tab, view, root=root)
         elif tab.get('view_type') == 'calendar':
-            content = self.calendar(tab, view)
+            content = self.calendar(tab, view, root=root)
         else:
             content = p(
                     _('Unsupported view: %s') % tab.get('view_type'),
@@ -218,12 +220,12 @@ class ViewRenderer:
             screen.add(self.relation_dialog_actions(tab))
         return screen
 
-    def resource_relation(self, tab, view):
+    def resource_relation(self, tab, view, root=None):
         """Render attachment and note management with the one2many widget."""
         relation = tab['resource_relation']
         record = tab['records']['resource']
         renderer = WidgetRenderer(
-            tab, record, view,
+            tab, record, view, root=root,
             editable=tab.get('access', {}).get('write', True))
         with div(cls='vs-resource-relation') as content:
             content.add(renderer.render(relation['field']))
@@ -450,7 +452,7 @@ class ViewRenderer:
                 hx_target='#workspace', hx_swap='outerHTML')
         return tag
 
-    def toolbar(self, tab, state_only=False, view=None):
+    def toolbar(self, tab, state_only=False, view=None, root=None):
         NewRecord = self.pool.get('cassini.new.record')
         CloseTab = self.pool.get('cassini.close.tab')
         DeleteRecords = self.pool.get('cassini.delete.records')
@@ -476,13 +478,12 @@ class ViewRenderer:
         current = tab.get('current_record')
         record = tab.get('records', {}).get(current) if current else None
         record_order = tab.get('record_order', [])
+        try:
+            record_position = record_order.index(current) + 1
+        except ValueError:
+            record_position = 0
         relation_position = (
-            record_order.index(current) + 1
-            if tab.get('relation_navigation')
-            and current in record_order else 0)
-        record_position = (
-            record_order.index(current) + 1
-            if current in record_order else 0)
+            record_position if tab.get('relation_navigation') else 0)
         selected_count = len(tab.get('selected', []))
         page_size = len(record_order)
         if tab.get('view_type') == 'tree':
@@ -534,7 +535,8 @@ class ViewRenderer:
             for item in dirty_records)
         if view is None:
             view = decode_value(tab.get('view', {}))
-        root = parse_architecture(view)
+        if root is None:
+            root = parse_architecture(view)
         view_creatable = str(
             root.attrib.get('creatable', '1')).lower() not in {
                 '0', 'false', 'no'}
@@ -1278,7 +1280,8 @@ class ViewRenderer:
                 root = parse_architecture(context_view)
                 record = context['record']
                 renderer = WidgetRenderer(
-                    context, record, context_view, endpoint='context')
+                    context, record, context_view,
+                    endpoint='context', root=root)
                 with div(
                         cls='vs-form vs-context-form',
                         data_context_model=context['model'],
@@ -1668,21 +1671,22 @@ class ViewRenderer:
                 columns.append(node)
         return all_columns, columns, multiple_buttons
 
-    def tree_total_row(self, tab, view, columns, out_of_band=False):
+    def tree_total_row(
+            self, tab, view, columns, out_of_band=False, *, root=None):
         total_row_id = 'tree-total-' + tab['id']
+        order = tab.get('record_order', [])
+        records = tab.get('records', {})
         total_renderer = WidgetRenderer(
             tab, {
                 'key': 'total',
-                'values': (
-                    decode_value(tab['records'][
-                        tab['record_order'][0]].get('values', {}))
-                    if tab.get('record_order') else {}),
-                }, view, editable=False)
+                'values': records[order[0]].get('values', {}) if order else {},
+                }, view, editable=False, root=root)
         selected = set(tab.get('selected', []))
         page_loaded = (
             tab.get('kind') != 'window'
             or int(tab.get('tree_next_offset') or 0) >= int(
                 tab.get('tree_end_offset') or 0))
+        selection_loaded = page_loaded or selected.issubset(order)
         row = tr(
             id=total_row_id,
             cls='vs-tree-total-row',
@@ -1699,25 +1703,25 @@ class ViewRenderer:
                     td()
                     continue
                 name = node.attrib['name']
-                values = {
-                    key: decode_value(tab['records'][key].get(
-                            'values', {})).get(name)
-                    for key in tab.get('record_order', [])
-                    }
-
-                def sum_values(keys):
-                    total = None
-                    for key in keys:
-                        value = values.get(key)
+                # Intermediate pages have no page total. Only decode the
+                # requested column, preserving row order for floating sums.
+                selected_total = page_total = None
+                if page_loaded or (selection_loaded and selected):
+                    for key in order:
+                        if not page_loaded and key not in selected:
+                            continue
+                        value = decode_value(
+                            records[key].get('values', {}).get(name))
                         if value is None:
                             continue
-                        total = value if total is None else total + value
-                    return total or 0
-
-                selected_total = sum_values(
-                    key for key in tab.get('record_order', [])
-                    if key in selected)
-                page_total = sum_values(tab.get('record_order', []))
+                        if page_loaded:
+                            page_total = (value if page_total is None
+                                else page_total + value)
+                        if key in selected:
+                            selected_total = (value if selected_total is None
+                                else selected_total + value)
+                selected_total = selected_total or 0
+                page_total = page_total or 0
                 definition = view.get('fields', {}).get(name, {})
                 widget = (
                     node.attrib.get('widget')
@@ -1735,7 +1739,7 @@ class ViewRenderer:
                     page_formatted = (
                         stringify(page_total) if page_loaded else '-')
 
-                if not page_loaded and not selected.issubset(values):
+                if not selection_loaded:
                     selected_formatted = '-'
                 with td(cls='vs-tree-total%s' % (
                             ' vs-tree-total-numeric'
@@ -1749,8 +1753,9 @@ class ViewRenderer:
                         cls='vs-tree-total-page')
         return row
 
-    def tree(self, tab, view, rows=None):
-        root = parse_architecture(view)
+    def tree(self, tab, view, rows=None, root=None):
+        if root is None:
+            root = parse_architecture(view)
         relation_origin = tab.get('relation_origin')
         # Relation record dialogs keep their parent origin too, but only an
         # embedded x2many tree has an HTMX target in that origin.  Treating a
@@ -1779,24 +1784,7 @@ class ViewRenderer:
                 or relation_origin.get('editable', True))
             and not decode_value(
                 tab.get('context', {})).get('_datetime'))
-        all_buttons = [
-            node for node in root
-            if node.tag == 'button'
-            ]
         all_columns, columns, multiple_buttons = self.tree_columns(tab, root)
-        all_buttons = [
-            node for node in all_buttons
-            if node in all_columns or node in multiple_buttons]
-        order = decode_value(tab.get('order')) or []
-        sort_field = None
-        sort_direction = None
-        if (len(order) == 1
-                and isinstance(order[0], (list, tuple))
-                and len(order[0]) >= 2):
-            direction = str(order[0][1]).strip().split(' ', 1)[0].upper()
-            if direction in {'ASC', 'DESC'}:
-                sort_field = order[0][0]
-                sort_direction = direction
         SelectRecord = self.pool.get('cassini.select.record')
         SelectAll = self.pool.get('cassini.select.all.records')
         SortRecords = self.pool.get('cassini.sort.records')
@@ -1850,42 +1838,18 @@ class ViewRenderer:
         first_field = next((
                 node.attrib['name']
                 for node in columns if node.tag == 'field'), None)
-        with div(
-                id='tree-' + tab['id'],
-                cls='vs-table-wrap',
-                data_editable_tree='true' if editable else None,
-                data_tree_reorder='true' if reorderable else None,
-                data_tree_children=(
-                    'true' if reorderable and view.get('field_childs')
-                    else None)) \
-                as wrapper:
-            if reorderable:
-                button(
-                    '', type='button', hidden=True,
-                    data_tree_move_action='true',
-                    data_tree_move_kind=(
-                        'relation' if relation_origin else 'screen'),
-                    hx_post=(
-                        X2ManyAction.url(
-                            tab=tab['id'],
-                            record=relation_origin['record'],
-                            field=relation_origin['field'],
-                            action='move')
-                        if relation_origin else
-                        MoveTreeRecord.url(tab=tab['id'])),
-                    hx_target=tree_target,
-                    hx_swap='outerHTML')
-            if editable and relation_origin:
-                button(
-                    '', type='button', hidden=True,
-                    data_editable_tree_new='true',
-                    hx_post=X2ManyAction.url(
-                        tab=tab['id'],
-                        record=relation_origin['record'],
-                        field=relation_origin['field'],
-                        action='new'),
-                    hx_target=tree_target,
-                    hx_swap='outerHTML')
+
+        def full_table():
+            order = decode_value(tab.get('order')) or []
+            sort_field = None
+            sort_direction = None
+            if (len(order) == 1
+                    and isinstance(order[0], (list, tuple))
+                    and len(order[0]) >= 2):
+                direction = str(order[0][1]).strip().split(' ', 1)[0].upper()
+                if direction in {'ASC', 'DESC'}:
+                    sort_field = order[0][0]
+                    sort_direction = direction
             optional_columns = [
                 node for node in all_columns
                 if node.tag == 'field' and node.attrib.get('optional')]
@@ -2122,6 +2086,47 @@ class ViewRenderer:
                             else:
                                 th(node.attrib.get(
                                     'string', _('Action')))
+            return tree_table
+
+        with div(
+                id='tree-' + tab['id'],
+                cls='vs-table-wrap',
+                data_editable_tree='true' if editable else None,
+                data_tree_reorder='true' if reorderable else None,
+                data_tree_children=(
+                    'true' if reorderable and view.get('field_childs')
+                    else None)) \
+                as wrapper:
+            if reorderable and not partial_tree:
+                button(
+                    '', type='button', hidden=True,
+                    data_tree_move_action='true',
+                    data_tree_move_kind=(
+                        'relation' if relation_origin else 'screen'),
+                    hx_post=(
+                        X2ManyAction.url(
+                            tab=tab['id'],
+                            record=relation_origin['record'],
+                            field=relation_origin['field'],
+                            action='move')
+                        if relation_origin else
+                        MoveTreeRecord.url(tab=tab['id'])),
+                    hx_target=tree_target,
+                    hx_swap='outerHTML')
+            if editable and relation_origin:
+                button(
+                    '', type='button', hidden=True,
+                    data_editable_tree_new='true',
+                    hx_post=X2ManyAction.url(
+                        tab=tab['id'],
+                        record=relation_origin['record'],
+                        field=relation_origin['field'],
+                        action='new'),
+                    hx_target=tree_target,
+                    hx_swap='outerHTML')
+            # Lazy loads replace a single loader row with sibling rows.
+            # Skip widths, sorting controls and the entire table header.
+            with (container() if partial_tree else full_table()) as tree_table:
                 # Scalar cells only need the formatted text and a fixed class.
                 # Prepare the markup once per column, outside the row loop.
                 scalar_cells = {}
@@ -2158,11 +2163,12 @@ class ViewRenderer:
                     open_url = SelectRecord.url(
                         tab=tab['id'], record='__record__', row='true',
                         open='true')
-                with tbody():
+                expanded = set(tab.get('expanded', []))
+                with (nullcontext() if partial_tree else tbody()):
                     for key, depth, has_children in rows:
                         record = tab['records'][key]
                         segment = quote(key, safe='')
-                        is_expanded = key in tab.get('expanded', [])
+                        is_expanded = key in expanded
                         renderer = WidgetRenderer(
                             tab, record, view,
                             editable=(
@@ -2284,9 +2290,7 @@ class ViewRenderer:
                                         aria_label=_(
                                             'Select %(record)s') % {
                                             'record': (
-                                                decode_value(record.get(
-                                                        'values', {})).get(
-                                                            'rec_name')
+                                                renderer.values.get('rec_name')
                                                 or record['id'])})
                                 elif relation_origin:
                                     input_(
@@ -2508,31 +2512,35 @@ class ViewRenderer:
                                 hx_trigger=(
                                     'intersect once root:.vs-main'),
                                 colspan=len(columns) + 2)
-                if any(
+                if (not partial_tree or not lazy_tree) and any(
                         node.tag == 'field'
                         and str(node.attrib.get('sum', '0')).lower()
                         in {'1', 'true', 'yes'}
                         for node in columns):
-                    with tfoot():
+                    with (nullcontext() if partial_tree else tfoot()):
                         self.tree_total_row(
-                            tab, view, columns,
+                            tab, view, columns, root=root,
                             out_of_band=partial_tree and not embedded)
+            if partial_tree:
+                return tree_table
             if not tab.get('record_order'):
                 p(
                     tab.get('empty_message') or _('No records'),
                     cls='vs-empty')
-            if multiple_buttons and not embedded and not partial_tree:
-                self.tree_multiple_actions(tab, view, multiple_buttons)
+            if multiple_buttons and not embedded:
+                self.tree_multiple_actions(tab, view, multiple_buttons, root)
         return wrapper
 
-    def tree_multiple_actions(self, tab, view, multiple_buttons):
+    def tree_multiple_actions(self, tab, view, multiple_buttons, root=None):
         target = 'tree-multiple-actions-' + tab['id']
         selected = [key for key in tab.get('selected', [])
             if key in tab['records']]
         if not selected:
             return div(id=target)
+        if root is None:
+            root = parse_architecture(view)
         editable = (
-            parse_architecture(view).get('editable') in {'top', 'bottom', '1'}
+            root.get('editable') in {'top', 'bottom', '1'}
             and tab.get('access', {}).get('write', True)
             and not decode_value(tab.get('context', {})).get('_datetime'))
         with div(
@@ -2547,12 +2555,14 @@ class ViewRenderer:
                     selected_record = tab['records'][key]
                     selected_renderer = WidgetRenderer(
                         tab, selected_record, view,
-                        editable=editable)
+                        editable=editable, root=root)
                     state_readonly, _required, state_invisible = (
                         selected_renderer.states(
                             {}, attributes))
                     readonly = readonly or state_readonly
-                    invisible = invisible or state_invisible
+                    if state_invisible:
+                        invisible = True
+                        break
                 if invisible:
                     continue
                 attributes['_state_readonly'] = readonly
@@ -2575,13 +2585,13 @@ class ViewRenderer:
         positions = {
             key: index for index, key in enumerate(order)}
         for key in order:
-            values = decode_value(
-                tab['records'][key].get('values', {}))
-            if values.get(child_field):
+            children_ids = decode_value(
+                tab['records'][key].get('values', {}).get(child_field)) or []
+            if children_ids:
                 branches.add(key)
             keys = sorted([
                 str(record_id)
-                for record_id in values.get(child_field, [])
+                for record_id in children_ids
                 if str(record_id) in tab['records']
                 ], key=lambda child: positions.get(child, len(order)))
             children[key] = keys
@@ -2740,7 +2750,9 @@ class ViewRenderer:
             ]
         return 'grid-template-columns:%s' % ' '.join(tracks)
 
-    def form(self, tab, view):
+    def form(self, tab, view, root=None):
+        if root is None:
+            root = parse_architecture(view)
         key = tab.get('current_record')
         if not key or key not in tab.get('records', {}):
             return p(_('No record selected'), cls='vs-empty')
@@ -2751,7 +2763,6 @@ class ViewRenderer:
             else access.get('write', True))
         editable = editable and not decode_value(
             tab.get('context', {})).get('_datetime')
-        root = parse_architecture(view)
         renderer = WidgetRenderer(tab, record, view, editable=editable, root=root)
         # Load the metadata for window links together. Counts still use
         # the current record and are evaluated only for rendered links.
@@ -3450,8 +3461,12 @@ class ViewRenderer:
                 or attributes.get('name', _('Action')))
         return control
 
-    def list_form(self, tab, view):
-        root = parse_architecture(view)
+    def list_form(self, tab, view, root=None):
+        if root is None:
+            root = parse_architecture(view)
+        historical = decode_value(tab.get('context', {})).get('_datetime')
+        columns = root.attrib.get('col', 4)
+        style = self.form_grid_style(root, columns)
         with div(cls='vs-list-form') as tag:
             for key in tab.get('record_order', []):
                 record = tab['records'][key]
@@ -3459,27 +3474,25 @@ class ViewRenderer:
                 editable = (
                     access.get('create', True) if record.get('new')
                     else access.get('write', True))
-                editable = editable and not decode_value(
-                    tab.get('context', {})).get('_datetime')
                 renderer = WidgetRenderer(
-                    tab, record, view, editable=editable)
+                    tab, record, view, editable=editable and not historical,
+                    root=root)
                 with article(
                         id=dom_id('card', tab['id'], key),
                         cls='vs-card',
-                        style=self.form_grid_style(
-                            root, root.attrib.get('col', 4)),
+                        style=style,
                         **WidgetRenderer.pending_relation_attributes(
                             record)) as card:
                     self.form_children(
-                        card, root, renderer, tab, record,
-                        columns=root.attrib.get('col', 4))
+                        card, root, renderer, tab, record, columns=columns)
                 tag.add(card)
             if not tab.get('record_order'):
                 p(_('No records'), cls='vs-empty')
         return tag
 
-    def calendar(self, tab, view):
-        root = parse_architecture(view)
+    def calendar(self, tab, view, root=None):
+        if root is None:
+            root = parse_architecture(view)
         start_name = root.attrib.get('dtstart')
         end_name = root.attrib.get('dtend')
         field_nodes = [
@@ -3502,18 +3515,6 @@ class ViewRenderer:
             and tab.get('access', {}).get('create', True)
             and not decode_value(
                 tab.get('context', {})).get('_datetime'))
-        events = []
-        for key in tab.get('record_order', []):
-            record = tab['records'][key]
-            values = decode_value(record.get('values', {}))
-            start = values.get(start_name)
-            end = values.get(end_name) if end_name else start
-            start_date = (
-                start.date() if isinstance(start, datetime) else start)
-            end_date = end.date() if isinstance(end, datetime) else end
-            events.append((
-                    key, record, values,
-                    start_date, end_date or start_date))
         if mode == 'day':
             days = [current]
         elif mode == 'week':
@@ -3526,6 +3527,28 @@ class ViewRenderer:
             weeks = month_calendar.Calendar().monthdatescalendar(
                 current.year, current.month)
             days = [day for week in weeks for day in week]
+        # Index only the visible span. A multi-day event shares its decoded
+        # fields and renderer across all the days on which it appears.
+        events = {day: [] for day in days}
+        for key in tab.get('record_order', []):
+            record = tab['records'][key]
+            values = record.get('values', {})
+            start = decode_value(values.get(start_name))
+            end = decode_value(values.get(end_name)) if end_name else None
+            if not start:
+                continue
+            if isinstance(start, datetime):
+                start = start.date()
+            if isinstance(end, datetime):
+                end = end.date()
+            first = max(start, days[0])
+            last = min(end or start, days[-1])
+            if first > last:
+                continue
+            renderer = WidgetRenderer(
+                tab, record, view, editable=False, root=root)
+            for day in days[(first - days[0]).days:(last - days[0]).days + 1]:
+                events[day].append((key, renderer))
         with div(
                 cls='vs-calendar vs-calendar-' + mode,
                 style=(
@@ -3609,85 +3632,79 @@ class ViewRenderer:
                                     day=day.isoformat()),
                                 hx_target='#screen-' + tab['id'],
                                 hx_swap='outerHTML')
-                        for (
-                                key, record, values,
-                                start_date, end_date) in events:
-                            if (start_date and end_date
-                                    and start_date <= day <= end_date):
-                                foreground = css_color(values.get(
-                                    root.attrib.get('color')))
-                                background = css_color(values.get(
-                                    root.attrib.get('background_color')))
-                                style = ';'.join(filter(None, [
-                                        'color: %s' % foreground
-                                        if foreground else None,
-                                        'background-color: %s' % background
-                                        if background else None,
-                                        ])) or None
-                                with article(
-                                        cls='vs-calendar-event',
-                                        style=style):
-                                    if editable:
-                                        with div(
-                                                cls='vs-calendar-move'):
-                                            for direction, image in (
-                                                    ('previous', 'back'),
-                                                    ('next', 'forward')):
-                                                label = (
-                                                    _('Move event previous')
-                                                    if direction == 'previous'
-                                                    else _('Move event next'))
-                                                with button(
-                                                        type='button',
-                                                        cls=(
-                                                            'vs-tree-toggle'),
-                                                        title=label,
-                                                        aria_label=label,
-                                                        hx_post=(
-                                                            MoveCalendarRecord
-                                                            .url(
-                                                                tab=tab['id'],
-                                                                record=key,
-                                                                direction=(
-                                                                    direction)
-                                                                )),
-                                                        hx_target=(
-                                                            '#screen-'
-                                                            + tab['id']),
-                                                        hx_swap='outerHTML'):
-                                                    icon(image)
-                                    button(
-                                        values.get('rec_name') or key,
-                                        type='button',
-                                        cls='vs-link-button',
-                                        hx_post=SelectRecord.url(
-                                            tab=tab['id'],
-                                            record=key,
-                                            open='true'),
-                                        hx_target=(
-                                            '#screen-' + tab['id']),
-                                        hx_swap='outerHTML')
-                                    if isinstance(
-                                            values.get(start_name),
-                                            datetime):
-                                        p(
-                                            values[start_name].strftime(
-                                                '%H:%M'),
-                                            cls='vs-calendar-start')
-                                    renderer = WidgetRenderer(
-                                        tab, record, view,
-                                        editable=False)
-                                    for node in field_nodes:
-                                        name = node.attrib['name']
-                                        if name not in {
-                                                start_name, end_name}:
-                                            with div(
+                        for key, renderer in events[day]:
+                            values = renderer.values
+                            foreground = css_color(values.get(
+                                root.attrib.get('color')))
+                            background = css_color(values.get(
+                                root.attrib.get('background_color')))
+                            style = ';'.join(filter(None, [
+                                    'color: %s' % foreground
+                                    if foreground else None,
+                                    'background-color: %s' % background
+                                    if background else None,
+                                    ])) or None
+                            with article(
+                                    cls='vs-calendar-event',
+                                    style=style):
+                                if editable:
+                                    with div(
+                                            cls='vs-calendar-move'):
+                                        for direction, image in (
+                                                ('previous', 'back'),
+                                                ('next', 'forward')):
+                                            label = (
+                                                _('Move event previous')
+                                                if direction == 'previous'
+                                                else _('Move event next'))
+                                            with button(
+                                                    type='button',
                                                     cls=(
-                                                        'vs-calendar-'
-                                                        'detail')):
-                                                renderer.display(
-                                                    name, node.attrib)
-            if not events:
+                                                        'vs-tree-toggle'),
+                                                    title=label,
+                                                    aria_label=label,
+                                                    hx_post=(
+                                                        MoveCalendarRecord
+                                                        .url(
+                                                            tab=tab['id'],
+                                                            record=key,
+                                                            direction=(
+                                                                direction)
+                                                            )),
+                                                    hx_target=(
+                                                        '#screen-'
+                                                        + tab['id']),
+                                                    hx_swap='outerHTML'):
+                                                icon(image)
+                                button(
+                                    values.get('rec_name') or key,
+                                    type='button',
+                                    cls='vs-link-button',
+                                    hx_post=SelectRecord.url(
+                                        tab=tab['id'],
+                                        record=key,
+                                        open='true'),
+                                    hx_target=(
+                                        '#screen-' + tab['id']),
+                                    hx_swap='outerHTML')
+                                if isinstance(
+                                        values.get(start_name),
+                                        datetime):
+                                    p(
+                                        values[start_name].strftime(
+                                            '%H:%M'),
+                                        cls='vs-calendar-start')
+                                for node in field_nodes:
+                                    name = node.attrib['name']
+                                    if name not in {
+                                            start_name, end_name}:
+                                        with div(
+                                                cls=(
+                                                    'vs-calendar-'
+                                                    'detail')):
+                                            renderer.display(
+                                                name, node.attrib)
+            if not tab.get('record_order'):
                 p(_('No events'), cls='vs-empty')
         return calendar
 
@@ -3710,10 +3727,10 @@ class ViewRenderer:
             'new': True,
             'x2many': tab.setdefault('x2many', {}),
             }
+        root = parse_architecture(view)
         renderer = WidgetRenderer(
             pseudo_tab, pseudo_record, view,
-            editable=True, endpoint='wizard')
-        root = parse_architecture(view)
+            editable=True, endpoint='wizard', root=root)
         wizard = form(
             id='wizard-' + tab['id'],
             cls='vs-form vs-wizard%s' % (
@@ -3763,7 +3780,7 @@ class ViewRenderer:
                     'view_type': 'tree',
                     })
             content = div(cls='vs-wizard-content')
-            content.add(self.tree(preview_tab, view))
+            content.add(self.tree(preview_tab, view, root=root))
         else:
             content = div(
                 cls='vs-form vs-wizard-content',
