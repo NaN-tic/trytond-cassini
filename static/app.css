@@ -1798,6 +1798,21 @@ button.vs-menu-group:focus-visible {
     align-items: center;
 }
 
+@media (max-width: 640px) {
+    .vs-filter-field:has(.vs-temporal-widget),
+    .vs-filter-range:has(.vs-temporal-widget) {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .vs-filter-field:has(.vs-temporal-widget) > span {
+        text-align: left;
+    }
+
+    .vs-filter-range:has(.vs-temporal-widget) > span {
+        display: none;
+    }
+}
+
 .vs-filter-form .vs-dialog-actions {
     grid-column: 1 / -1;
     justify-content: flex-end;
@@ -2236,6 +2251,7 @@ input.vs-input[type="checkbox"] {
 }
 
 .vs-temporal-entry {
+    min-width: 0;
     padding-right: .35rem;
 }
 

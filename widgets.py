@@ -138,6 +138,55 @@ class HierarchyWidget:
         return children
 
 
+def temporal_input(
+        widget, local_value, date_format_, time_format_, common, title,
+        readonly=False):
+    if widget == 'date':
+        format_ = date_format_
+        input_type = 'date'
+    elif widget == 'time':
+        format_ = time_format_
+        input_type = 'time'
+    else:
+        format_ = '%s %s' % (date_format_, time_format_)
+        input_type = 'datetime-local'
+
+    display_value = (
+        local_value.strftime(format_) if local_value else '')
+    if isinstance(local_value, datetime):
+        picker_value = local_value.isoformat(timespec='seconds')
+    elif isinstance(local_value, time):
+        picker_value = local_value.isoformat(timespec='seconds')
+    elif isinstance(local_value, date):
+        picker_value = local_value.isoformat()
+    else:
+        picker_value = ''
+
+    common['data_temporal_input'] = 'true'
+    common['data_temporal_kind'] = widget
+    common['data_temporal_value'] = picker_value
+    common['data_temporal_format'] = format_
+    common['cls'] += ' vs-temporal-entry'
+    with div(
+            cls='vs-temporal-widget',
+            data_temporal_widget='true') as control:
+        input_(type='text', value=display_value,
+            autocomplete='off', **common)
+        if not readonly:
+            with span(cls='vs-temporal-picker'):
+                with button(
+                        type='button', tabindex='-1',
+                        cls='vs-temporal-picker-button',
+                        title=title):
+                    icon('date')
+                input_(
+                    type=input_type, value=picker_value,
+                    tabindex='-1', aria_hidden='true',
+                    cls='vs-temporal-picker-input',
+                    data_temporal_picker_input='true')
+    return control
+
+
 class WidgetRenderer:
     """Dominate renderer for every field/widget family supported by Sao."""
 
@@ -617,53 +666,11 @@ class WidgetRenderer:
         date_format_ = date_format(context)
         time_format_ = self.evaluate(
             definition.get('format'), '%H:%M:%S') or '%H:%M:%S'
-        if widget == 'date':
-            format_ = date_format_
-            input_type = 'date'
-        elif widget == 'time':
-            format_ = time_format_
-            input_type = 'time'
-        else:
-            format_ = '%s %s' % (date_format_, time_format_)
-            input_type = 'datetime-local'
-
-        local_value = value
         if isinstance(value, datetime):
-            local_value = to_local_datetime(value, context)
-        display_value = (
-            local_value.strftime(format_) if local_value else '')
-        if isinstance(local_value, datetime):
-            picker_value = local_value.isoformat(timespec='seconds')
-        elif isinstance(local_value, time):
-            picker_value = local_value.isoformat(timespec='seconds')
-        elif isinstance(local_value, date):
-            picker_value = local_value.isoformat()
-        else:
-            picker_value = ''
-
-        common['data_temporal_input'] = 'true'
-        common['data_temporal_kind'] = widget
-        common['data_temporal_value'] = picker_value
-        common['data_temporal_format'] = format_
-        common['cls'] += ' vs-temporal-entry'
-        with div(
-                cls='vs-temporal-widget',
-                data_temporal_widget='true') as control:
-            input_(type='text', value=display_value,
-                autocomplete='off', **common)
-            if not readonly:
-                with span(cls='vs-temporal-picker'):
-                    with button(
-                            type='button', tabindex='-1',
-                            cls='vs-temporal-picker-button',
-                            title=definition.get('string') or ''):
-                        icon('date')
-                    input_(
-                        type=input_type, value=picker_value,
-                        tabindex='-1', aria_hidden='true',
-                        cls='vs-temporal-picker-input',
-                        data_temporal_picker_input='true')
-        return control
+            value = to_local_datetime(value, context)
+        return temporal_input(
+            widget, value, date_format_, time_format_, common,
+            definition.get('string') or '', readonly)
 
     def url_control(
             self, widget, value, definition, attributes, common, readonly,

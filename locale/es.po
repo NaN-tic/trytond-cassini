@@ -2045,11 +2045,11 @@ msgstr "Crear el registro relacionado desde su propia ventana"
 
 msgctxt "xgettext:x:"
 msgid "Created at"
-msgstr "Fecha de creación"
+msgstr "Creado el"
 
 msgctxt "xgettext:x:"
 msgid "Created by"
-msgstr "Usuario de creación"
+msgstr "Creado por"
 
 msgctxt "xgettext:x:"
 msgid "Create…"
@@ -2281,6 +2281,10 @@ msgstr "El ancho de columna no es válido"
 msgctxt "xgettext:x:"
 msgid "Invalid column widths"
 msgstr "Los anchos de columna no son válidos"
+
+msgctxt "xgettext:x:"
+msgid "Invalid date or time"
+msgstr "La fecha o la hora no es válida"
 
 msgctxt "xgettext:x:"
 msgid "Invalid decimal value"
