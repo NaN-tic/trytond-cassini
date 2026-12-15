@@ -22,7 +22,16 @@ class TestLoginChallenge(WebTestCase):
             lambda route: route.fulfill(json={'status': 'expired'}))
         page.route('**/webauthn/desktop/cancel',
             lambda route: route.fulfill(json={'status': 'cancelled'}))
-        expect(page.locator('#password')).to_have_count(0)
+        User = Pool(self.database).get('res.user')
+        expect(page.locator('input[type="password"]')).to_have_count(0)
+        page.locator('#username').fill(self.user)
+        code = LoginException('otp', 'Verification code', type='char')
+        with patch.object(User, 'get_login', side_effect=code) as login:
+            page.get_by_role('button', name='Sign in').click()
+            expect(page.get_by_label('Verification code')).to_be_visible()
+            login.assert_called_once_with(self.user, {})
+            expect(page.locator('input[type="password"]')).to_have_count(0)
+        page.reload(wait_until='domcontentloaded')
         page.locator('#username').fill(self.user)
         page.get_by_role('button', name='Sign in').click()
         page.locator('#password').fill(self.password)
@@ -31,7 +40,6 @@ class TestLoginChallenge(WebTestCase):
                     'qr_url': 'data:image/svg+xml,<svg/>',
                     'desktop_token': 'test-token',
                     }), type='webauthn_registration')
-        User = Pool(self.database).get('res.user')
         with patch.object(User, 'get_login', side_effect=challenge):
             page.get_by_role('button', name='Sign in').click()
             expect(page.get_by_text(
