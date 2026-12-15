@@ -94,6 +94,24 @@ class TestSearchSyntaxMenu(WebTestCase):
                 failed_searches.append((response.url, response.status))
                 if '/search' in response.url and response.status >= 500
                 else None))
+        options = page.locator('.vs-search-completion').get_by_role('option')
+        with page.expect_response(lambda response: (
+                response.url.endswith('/search/draft'))):
+            search.fill('C')
+            expect(options.nth(1)).to_be_visible()
+            search.press('ArrowDown')
+            expect(options.first).to_be_focused()
+        expect(page.locator('.vs-search-completion[data-query="C"]')).to_be_visible()
+        expect(options.first).to_be_focused()
+        page.keyboard.press('ArrowDown')
+        expect(options.nth(1)).to_be_focused()
+        page.keyboard.press('ArrowUp')
+        expect(options.first).to_be_focused()
+        page.keyboard.press('ArrowUp')
+        expect(options.last).to_be_focused()
+        page.keyboard.press('Escape')
+        expect(search).to_be_focused()
+        expect(options).to_have_count(0)
         search.fill('N')
         expect(page.locator('.vs-search-completion').get_by_role(
             'option', name='Name:', exact=True)).to_be_visible()
@@ -150,7 +168,9 @@ class TestSearchSyntaxMenu(WebTestCase):
         suggestion = page.locator('.vs-search-completion').get_by_role(
             'option', name='"Created at": >=01/01/2024', exact=True)
         expect(suggestion).to_be_visible()
-        suggestion.click()
+        search.press('ArrowDown')
+        expect(suggestion).to_be_focused()
+        page.keyboard.press('Enter')
         expect(search).to_have_value('"Created at": >=01/01/2024')
 
         filters = page.locator('details.vs-filter-popup')
