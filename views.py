@@ -1723,7 +1723,7 @@ class ViewRenderer:
                     node.attrib.get('widget')
                     or definition.get('type', 'char'))
 
-                if widget in WidgetRenderer.numeric_widgets:
+                if widget == 'timedelta' or widget in WidgetRenderer.numeric_widgets:
                     selected_formatted = total_renderer.format_numeric(
                         name, selected_total, node.attrib)
                     page_formatted = (
@@ -1832,7 +1832,7 @@ class ViewRenderer:
                 node.attrib.get('name'), {}).get('type', 'char')
             for node in columns if node.tag == 'field'}
         format_context = None
-        if widgets & WidgetRenderer.date_widgets:
+        if widgets & WidgetRenderer.date_widgets or 'timedelta' in widgets:
             format_context = dict(
                 self.pool.get('res.user').get_preferences(context_only=True))
             format_context.update(Transaction().context)
@@ -2137,7 +2137,8 @@ class ViewRenderer:
                             cls = 'vs-value vs-numeric-value'
                         elif widget in WidgetRenderer.date_widgets:
                             cls = 'vs-value vs-temporal-value'
-                        elif widget in {'char', 'boolean', 'selection', 'multiselection'}:
+                        elif widget in {'char', 'boolean', 'selection',
+                                'multiselection', 'timedelta'}:
                             cls = 'vs-value'
                         else:
                             continue

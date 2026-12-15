@@ -346,45 +346,53 @@ def to_local_datetime(value, context):
     return value
 
 
+TIME_UNITS = {'h': 3600, 'm': 60, 's': 1}
+DURATION_UNITS = {
+    'Y': 31536000, 'M': 2592000, 'w': 604800, 'd': 86400, **TIME_UNITS,
+    }
+
+
 def timedelta_converter(field, context):
-    converter = context.get(field.get('converter')) or {}
-    if converter:
-        return converter
+    return context.get(field.get('converter')) or DURATION_UNITS
+
+
+def timedelta_units():
     return {
-        's': 1, 'm': 60, 'h': 3600, 'd': 86400,
-        'w': 604800, 'M': 2592000, 'Y': 31536000,
+        'Y': _('Y'), 'M': _('M'), 'w': _('w'), 'd': _('d'),
+        'h': _('h'), 'm': _('m'), 's': _('s'),
         }
 
 
 def parse_timedelta(value, field, context):
-    if not value:
+    if isinstance(value, datetime.timedelta):
+        return value
+    if value is None or value == '':
         return None
     converter = timedelta_converter(field, context)
+    units = {label: key for key, label in timedelta_units().items()}
+    text = str(value)
+    # Separate adjacent units (1h30m) without splitting a clock (1:30).
+    for label in units:
+        text = text.replace(label, label + ' ')
     seconds = 0
-    for part in str(value).split():
+    for part in text.split():
         if ':' in part:
-            for amount, unit in zip(part.split(':'), ('h', 'm', 's')):
-                try:
-                    seconds += abs(parse_number(amount, context)) * converter[unit]
-                except (ValueError, InvalidOperation):
-                    pass
-            continue
-        for unit in ('Y', 'M', 'w', 'd', 'h', 'm', 's'):
-            if part.endswith(unit):
-                try:
-                    seconds += abs(parse_number(
-                            part[:-len(unit)], context)) * converter[unit]
-                except (ValueError, InvalidOperation):
-                    pass
-                break
+            amounts = zip(part.split(':'), ('h', 'm', 's'))
+        elif part[-1] in units:
+            amounts = [(part[:-1], units[part[-1]])]
         else:
+            amounts = [(part, None)]
+        for amount, unit in amounts:
             try:
-                seconds += abs(parse_number(part, context))
-            except (ValueError, InvalidOperation):
-                pass
-    if '-' in str(value):
-        seconds *= -1
-    return datetime.timedelta(seconds=seconds)
+                number = abs(float(amount.replace(',', '.')))
+            except ValueError:
+                continue
+            factor = converter.get(unit) if unit else 1
+            seconds += number * (factor or 0)
+    try:
+        return datetime.timedelta(seconds=-seconds if '-' in text else seconds)
+    except (ValueError, OverflowError) as exception:
+        raise ValueError(_('Invalid date or time')) from exception
 
 
 def convert_value(field, value, context):
@@ -444,29 +452,42 @@ def convert_value(field, value, context):
     return value
 
 
-def format_timedelta(value, field, context):
-    seconds = value.total_seconds()
-    sign = '-' if seconds < 0 else ''
-    seconds = abs(seconds)
-    converter = timedelta_converter(field, context)
+def format_timedelta(value, field, context, *, time_only=False):
+    if value is None or value == '':
+        return ''
+    if not isinstance(value, datetime.timedelta):
+        value = datetime.timedelta(seconds=float(value))
+    sign = '-' if value < datetime.timedelta() else ''
+    value = abs(value)
+    seconds = value.days * 86400 + value.seconds
+    converter = TIME_UNITS if time_only else timedelta_converter(field, context)
     parts = []
-    for unit in ('Y', 'M', 'w', 'd'):
+    clock = []
+    labels = None
+    for unit in DURATION_UNITS:
         factor = converter.get(unit)
+        amount = 0
         if factor:
-            amount = int(seconds // factor)
-            seconds -= amount * factor
-            if amount:
-                parts.append('%d%s' % (amount, unit))
-    hours = int(seconds // converter['h'])
-    seconds -= hours * converter['h']
-    minutes = int(seconds // converter['m'])
-    seconds -= minutes * converter['m']
-    if hours or minutes or seconds or not parts:
-        clock = '%02d:%02d' % (hours, minutes)
-        if seconds:
-            clock += ':%02d' % int(seconds)
-        parts.append(clock)
-    return sign + ' '.join(parts)
+            amount, seconds = divmod(seconds, factor)
+        if unit in TIME_UNITS:
+            clock.append(amount)
+        elif amount:
+            if labels is None:
+                labels = timedelta_units()
+            parts.append('%d%s' % (amount, labels[unit]))
+    hours, minutes, seconds = clock
+    show_clock = any(clock) or not parts
+    if show_clock:
+        time = '%02d:%02d' % (hours, minutes)
+        if seconds or value.microseconds:
+            time += ':%02d' % seconds
+        parts.append(time)
+    result = sign + ' '.join(parts)
+    if value.microseconds:
+        if not show_clock:
+            result += ' '
+        result += '.%06d' % value.microseconds
+    return result
 
 
 def format_value(field, value, context, target=None, quote_empty=False):
@@ -501,7 +522,7 @@ def format_value(field, value, context, target=None, quote_empty=False):
     elif type_ == 'time':
         result = value.strftime(time_format(field)) if value else ''
     elif type_ == 'timedelta':
-        result = format_timedelta(value, field, context) if value else ''
+        result = format_timedelta(value, field, context)
     elif type_ == 'integer':
         if (isinstance(value, bool)
                 or not isinstance(value, (int, float, Decimal))):
@@ -655,7 +676,7 @@ class DomainParser:
                 operator = '!=' if operator.startswith('not') else '='
             if field.get('type') in {
                     'integer', 'float', 'numeric', 'datetime', 'timestamp',
-                    'date', 'time'}:
+                    'date', 'time', 'timedelta'}:
                 if isinstance(value, str) and '..' in value:
                     left, right = value.split('..', 1)
                     yield iter([
