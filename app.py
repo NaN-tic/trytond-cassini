@@ -1284,7 +1284,7 @@ class PageLayout(CassiniComponent):
             meta(name='cassini-loaded', content=str(time_ns() // 1_000_000))
             meta(
                 name='viewport',
-                content='width=device-width, initial-scale=1')
+                content='width=device-width, initial-scale=1, interactive-widget=resizes-content')
             meta(name='color-scheme', content='light dark')
             meta(name='theme-color', content='#245580')
             link(rel='apple-touch-icon', href=STATIC + '/tryton-icon-192.png')
@@ -2662,57 +2662,60 @@ class HelpPanel(CassiniEndpoint):
                     disabled=not enabled or None,
                     cls='vs-chat-message-input')
                 with div(cls='vs-chat-composer-actions'):
-                    with div(cls='vs-chat-actions-left'):
-                        for action, image, title in (
-                                (
-                                    'upload', 'upload-file.svg',
-                                    _('Attach files')),
-                                (
-                                    'capture', 'upload-screenshot.svg',
-                                    _('Attach screenshot')),
-                                (
-                                    'record', 'upload-record.svg',
-                                    _('Attach recording'))):
+                    with details(cls='vs-popup vs-chat-tools'):
+                        summary('+', cls='vs-chat-action',
+                            aria_label=_('Tools'), title=_('Tools'))
+                        with div(cls='vs-chat-actions-left'):
+                            for action, image, title in (
+                                    (
+                                        'upload', 'upload-file.svg',
+                                        _('Attach files')),
+                                    (
+                                        'capture', 'upload-screenshot.svg',
+                                        _('Attach screenshot')),
+                                    (
+                                        'record', 'upload-record.svg',
+                                        _('Attach recording'))):
+                                with button(
+                                        type='button',
+                                        cls='vs-chat-action',
+                                        title=title, aria_label=title,
+                                        disabled=not enabled or None,
+                                        **{'data_help_' + action: 'true'}):
+                                    img(
+                                        src=HELP_ICONS + image, alt='',
+                                        aria_hidden='true', cls='vs-icon')
                             with button(
                                     type='button',
                                     cls='vs-chat-action',
-                                    title=title, aria_label=title,
+                                    title=_('Toggle assistant voice'),
+                                    aria_label=_('Toggle assistant voice'),
                                     disabled=not enabled or None,
-                                    **{'data_help_' + action: 'true'}):
+                                    data_help_speech='true'):
                                 img(
-                                    src=HELP_ICONS + image, alt='',
-                                    aria_hidden='true', cls='vs-icon')
-                        with button(
-                                type='button',
-                                cls='vs-chat-action',
-                                title=_('Toggle assistant voice'),
-                                aria_label=_('Toggle assistant voice'),
-                                disabled=not enabled or None,
-                                data_help_speech='true'):
-                            img(
-                                src=(
-                                    HELP_ICONS
-                                    + 'text_speech_shutdown.svg'),
-                                alt='', aria_hidden='true',
-                                cls='vs-icon')
-                        with button(
-                                type='button',
-                                cls='vs-chat-action',
-                                title=_('Conversation artifacts'),
-                                aria_label=_('Conversation artifacts'),
-                                disabled=(
-                                    not enabled or not conversation or None),
-                                data_chat_artifacts='true',
-                                hx_post=HelpResource.url(
-                                    resource='artifacts',
-                                    conversation=(
-                                        conversation.identifier
-                                        if conversation else '')),
-                                hx_target='#workspace',
-                                hx_swap='outerHTML'):
-                            img(
-                                src=HELP_ICONS + 'artifacts.svg',
-                                alt='', aria_hidden='true', cls='vs-icon')
+                                    src=(
+                                        HELP_ICONS
+                                        + 'text_speech_shutdown.svg'),
+                                    alt='', aria_hidden='true',
+                                    cls='vs-icon')
+                            with button(
+                                    type='button',
+                                    cls='vs-chat-action',
+                                    title=_('Conversation artifacts'),
+                                    aria_label=_('Conversation artifacts'),
+                                    disabled=(
+                                        not enabled or not conversation or None),
+                                    data_chat_artifacts='true',
+                                    hx_post=HelpResource.url(
+                                        resource='artifacts',
+                                        conversation=(
+                                            conversation.identifier
+                                            if conversation else '')),
+                                    hx_target='#workspace',
+                                    hx_swap='outerHTML'):
+                                img(
+                                    src=HELP_ICONS + 'artifacts.svg',
+                                    alt='', aria_hidden='true', cls='vs-icon')
                     with div(cls='vs-chat-actions-right'):
                         with button(
                                 type='button',

@@ -3334,6 +3334,15 @@
         chatScroll = null;
     });
 
+    // Mobile Safari can shrink just the visual viewport for the keyboard.
+    function fitChatViewport() {
+        const viewport = window.visualViewport;
+        const app = document.getElementById("cassini");
+        if (!app || !viewport || !compactLayout.matches || viewport.scale !== 1) return;
+        app.style.setProperty("--chat-height", viewport.height + "px");
+    }
+    if (window.visualViewport) listen(window.visualViewport, "resize", fitChatViewport);
+
     function initializeHelp(sent = false) {
         const panel = document.getElementById("help-panel");
         if (!panel) {
@@ -3342,6 +3351,7 @@
         const chat = panel.querySelector("#assistant-chat");
         if (!chat || chat.dataset.initialized) return;
         chat.dataset.initialized = "true";
+        fitChatViewport();
         renderChatMarkdown(panel);
         trackChatScroll(chat, sent);
         const speech = panel.querySelector("[data-help-speech]");
@@ -3349,7 +3359,7 @@
         if (speechEnabled) {
             speakAssistant(panel, false);
         }
-        if (!document.activeElement?.matches(
+        if (!compactLayout.matches && !document.activeElement?.matches(
                 "input, textarea, select, [contenteditable=true]")) {
             panel.querySelector("#message")?.focus({preventScroll: true});
         }
@@ -4892,6 +4902,8 @@
             showShortcutHelp();
             return;
         }
+        const chatTool = event.target.closest(".vs-chat-actions-left button");
+        if (chatTool) chatTool.closest("details").open = false;
         const upload = event.target.closest("[data-help-upload]");
         if (upload) {
             chatFileInput(upload)?.click();
