@@ -76,7 +76,7 @@ class TestViewsWidgets(WebTestCase):
                             ('create', [{'name': 'Alpha Child'}])],
                         'one2one_value': first_group.id,
                         'password_value': 'secret',
-                        'progress_value': .65,
+                        'progress_value': .6525,
                         'pyson_value': '{}',
                         'reference_value': str(first_group),
                         'richtext_value': 'Rich Alpha',
@@ -133,6 +133,7 @@ class TestViewsWidgets(WebTestCase):
                         'data': (
                             '<tree>'
                             '<field name="char_value"/>'
+                            '<field name="progress_value" widget="progressbar"/>'
                             '<field name="binary_value" '
                             'filename="binary_filename"/>'
                             '<field name="datetime_value" widget="date"/>'
@@ -419,6 +420,10 @@ class TestViewsWidgets(WebTestCase):
             self.today.strftime('%d/%m/%Y'), exact=True)).to_be_visible()
         expect(alpha_row.get_by_text(
             self.now.strftime('%H:%M:%S'), exact=True)).to_be_visible()
+        progress = alpha_row.get_by_role('progressbar', name='Progress')
+        expect(progress).to_have_text('65.25%')
+        expect(progress).to_have_attribute('aria-valuenow', '65.25')
+        expect(progress).to_have_attribute('title', '65.25%')
         tree_binary = alpha_row.locator('.vs-tree-binary')
         expect(tree_binary.get_by_text('6B', exact=True)).to_be_visible()
         expect(tree_binary.get_by_role(
@@ -518,6 +523,7 @@ class TestViewsWidgets(WebTestCase):
             'menuitem', name='Mark selected', exact=True)).to_be_visible()
         beta_row = page.locator(
             '.vs-row', has=page.get_by_text('Widget Beta', exact=True))
+        expect(beta_row.get_by_role('progressbar')).to_have_text('')
         expect(beta_row.get_by_role(
             'button', name='Mark', exact=True).locator(
                 'img[src$="tryton-ok.svg"]')).to_be_visible()
@@ -582,6 +588,7 @@ class TestViewsWidgets(WebTestCase):
         expect(page.locator('.vs-search-toolbar')).to_have_count(0)
         expect(page.locator(
             '[data-field="char_value"] input')).to_be_focused()
+        expect(page.get_by_role('progressbar', name='Progress')).to_have_text('')
         widget_names = {
             'binary', 'boolean', 'callto', 'char', 'color', 'date',
             'datetime', 'dict', 'document', 'email', 'float', 'html',
