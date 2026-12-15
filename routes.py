@@ -18,13 +18,17 @@ MODULE_PATH = os.path.dirname(os.path.realpath(__file__))
 STATIC_PATH = os.path.join(MODULE_PATH, 'static')
 SAO_ICON_PATH = os.path.abspath(os.path.join(
         MODULE_PATH, '..', '..', '..', '..', 'sao', 'images'))
-HELP_ICON_PATH = os.path.abspath(os.path.join(
-        MODULE_PATH, '..', '..', '..', '..', '..', 'roots',
-        'private', 'sao', 'help_popup', 'img'))
-PRIVATE_SAO_IMAGE_PATH = os.path.abspath(os.path.join(
-        MODULE_PATH, '..', '..', '..', '..', '..', 'roots',
-        'private', 'sao', 'images'))
-PRIVATE_SAO_PATH = os.path.dirname(PRIVATE_SAO_IMAGE_PATH)
+# Development keeps these assets in roots/private. Docker overlays them
+# on the installed Sao client, which may also be the configured web root.
+SAO_PATH = os.path.dirname(SAO_ICON_PATH)
+PRIVATE_SAO_PATH = os.path.abspath(os.path.join(
+        SAO_PATH, '..', '..', 'roots', 'private', 'sao'))
+for directory in (PRIVATE_SAO_PATH, SAO_PATH, config.get('web', 'root')):
+    if directory and os.path.isfile(os.path.join(directory, 'images', 'logo.png')):
+        PRIVATE_SAO_PATH = directory
+        break
+HELP_ICON_PATH = os.path.join(PRIVATE_SAO_PATH, 'help_popup', 'img')
+PRIVATE_SAO_IMAGE_PATH = os.path.join(PRIVATE_SAO_PATH, 'images')
 app.wsgi_app = SharedDataMiddlewareIndex(app.wsgi_app, {
         '/cassini-static': STATIC_PATH,
         '/cassini-icons': SAO_ICON_PATH,
