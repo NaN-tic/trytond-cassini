@@ -5820,6 +5820,11 @@
         if (event.detail.successful && fieldRequest.editor.isConnected &&
                 event.detail.xhr.getResponseHeader("HX-Reswap") !== "none" &&
                 editorValue(fieldRequest.editor) === fieldRequest.value) {
+            const modified = event.detail.xhr.getResponseHeader("X-Cassini-Modified");
+            if (modified !== null) {
+                fieldRequest.editor.closest(".vs-field")?.classList.toggle(
+                    "vs-field-modified", modified === "1");
+            }
             fieldRequest.editor.dataset.serverValue = fieldRequest.value;
             delete fieldRequest.editor.dataset.draftPending;
         }

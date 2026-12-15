@@ -1067,8 +1067,22 @@ class TestViewsWidgets(WebTestCase):
         relation_actions.get_by_role(
             'button', name='Switch', exact=True).click()
         expect(one2many.locator('.vs-x2many-form')).to_be_visible()
-        expect(one2many.locator(
-            '[data-field="name"] input')).to_have_value('Beta Child One')
+        child_input = one2many.locator('[data-field="name"] input')
+        expect(child_input).to_have_value('Beta Child One')
+        with page.expect_response(
+                lambda response: response.url.endswith('/field/name')):
+            child_input.fill('Child draft')
+        expect(child_input).to_have_css('border-bottom-color', 'rgb(215, 156, 54)')
+        relation_actions.get_by_role('button', name='Next', exact=True).click()
+        expect(child_input).to_have_value('Beta Child Two')
+        expect(one2many.locator('.vs-field-modified')).to_have_count(0)
+        relation_actions.get_by_role('button', name='Previous', exact=True).click()
+        expect(child_input).to_have_value('Child draft')
+        expect(child_input).to_have_css('border-bottom-color', 'rgb(215, 156, 54)')
+        with page.expect_response(
+                lambda response: response.url.endswith('/field/name')):
+            child_input.fill('Beta Child One')
+        expect(child_input).to_have_css('border-bottom-color', 'rgb(51, 122, 183)')
         relation_actions.get_by_role(
             'button', name='Switch', exact=True).click()
 

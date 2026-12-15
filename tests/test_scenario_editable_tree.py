@@ -128,6 +128,8 @@ class TestEditableTree(WebTestCase):
             alpha_name.press_sequentially('Editable Alpha Changed')
         expect(page.get_by_role(
                 'button', name='Save', exact=True)).to_be_enabled()
+        expect(alpha_name).to_have_css('border-bottom-color', 'rgb(215, 156, 54)')
+        expect(beta.locator('.vs-field-modified')).to_have_count(0)
         beta_name = beta.locator('[data-field="name"] input')
         beta_name.press('Control+A')
         with page.expect_response(
@@ -143,6 +145,7 @@ class TestEditableTree(WebTestCase):
         with page.expect_response(
                 lambda response: '/field/name' in response.url):
             new_name.press_sequentially('Editable Created with Enter')
+        expect(rows.first.locator('.vs-field-modified')).to_have_count(0)
 
         page.get_by_role('button', name='Save', exact=True).click()
         expect(page.get_by_text('Unsaved changes')).not_to_be_visible()
