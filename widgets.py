@@ -199,6 +199,8 @@ class WidgetRenderer:
     progress_widgets = {'progress', 'progressbar'}
     numeric_widgets = {'integer', 'float', 'numeric'}
     date_widgets = {'date', 'datetime', 'timestamp', 'time'}
+    debounced_widgets = text_widgets | textarea_widgets | numeric_widgets
+    preserved_widgets = debounced_widgets | date_widgets
     relation_widgets = {'many2one', 'one2one'}
     x2many_widgets = {'one2many', 'many2many'}
     binary_widgets = {'binary', 'image', 'document'}
@@ -508,103 +510,46 @@ class WidgetRenderer:
             return stringify(value)
 
     def htmx(self, name, field_id, widget):
-        preserve_self = widget in (
-            self.text_widgets | self.textarea_widgets
-            | self.numeric_widgets | self.date_widgets)
         if self.endpoint == 'preferences':
-            UpdateField = self.pool.get(
-                'cassini.update.preference.field')
-            trigger = 'change'
-            synchronization = 'body:queue all'
-            if widget in (
-                    self.text_widgets | self.textarea_widgets
-                    | self.numeric_widgets):
-                trigger = 'input changed delay:400ms, change changed, cassini-flush'
-            return {
-                'hx_post': UpdateField.url(field=name),
-                'hx_trigger': trigger,
-                'hx_target': '#' + field_id,
-                'hx_swap': (
-                    'none'
-                    if preserve_self
-                    else 'outerHTML'),
-                'hx_include': 'this',
-                'hx_sync': synchronization,
-                }
-        if self.endpoint == 'wizard':
+            UpdateField = self.pool.get('cassini.update.preference.field')
+            url = UpdateField.url(field=name)
+        elif self.endpoint == 'wizard':
             UpdateField = self.pool.get('cassini.update.wizard.field')
-            trigger = 'change'
-            synchronization = 'body:queue all'
-            if widget in (
-                    self.text_widgets | self.textarea_widgets
-                    | self.numeric_widgets):
-                trigger = 'input changed delay:400ms, change changed, cassini-flush'
-            return {
-                'hx_post': UpdateField.url(
-                    tab=self.tab['id'], field=name),
-                'hx_trigger': trigger,
-                'hx_target': '#' + field_id,
-                'hx_swap': (
-                    'none'
-                    if preserve_self
-                    else 'outerHTML'),
-                'hx_include': 'this',
-                'hx_sync': synchronization,
-                }
-        if self.endpoint == 'x2many':
-            UpdateField = self.pool.get(
-                'cassini.update.x2many.field')
+            url = UpdateField.url(tab=self.tab['id'], field=name)
+        elif self.endpoint == 'x2many':
+            UpdateField = self.pool.get('cassini.update.x2many.field')
             origin = self.tab['relation_origin']
-            trigger = 'change'
-            synchronization = 'body:queue all'
-            if widget in (
-                    self.text_widgets | self.textarea_widgets
-                    | self.numeric_widgets):
-                trigger = 'input changed delay:400ms, change changed, cassini-flush'
-            return {
-                'hx_post': UpdateField.url(
-                    tab=self.tab['id'], record=origin['record'],
-                    field=origin['field'], item=self.record['key'],
-                    child=name),
-                'hx_trigger': trigger,
-                'hx_target': '#' + field_id,
-                'hx_swap': 'none' if preserve_self else 'outerHTML',
-                'hx_include': 'this',
-                'hx_sync': synchronization,
-                }
-        if self.endpoint == 'context':
+            url = UpdateField.url(
+                tab=self.tab['id'], record=origin['record'],
+                field=origin['field'], item=self.record['key'], child=name)
+        elif self.endpoint in {'record', 'context'}:
             UpdateField = self.pool.get('cassini.update.field')
-            return {
-                'hx_post': UpdateField.url(
-                    tab=self.tab['id'], record='context', field=name),
-                'hx_trigger': 'change',
-                'hx_target': '#screen-' + self.tab['id'],
-                'hx_swap': 'outerHTML',
-                'hx_include': 'this',
-                'hx_sync': 'body:queue all',
-                }
-        if self.endpoint != 'record':
+            record = (
+                'context' if self.endpoint == 'context' else self.record['key'])
+            url = UpdateField.url(
+                tab=self.tab['id'], record=record, field=name)
+        else:
             return {}
-        UpdateField = self.pool.get('cassini.update.field')
+
         trigger = 'change'
-        synchronization = 'body:queue all'
-        if widget in (
-                self.text_widgets | self.textarea_widgets
-                | self.numeric_widgets):
-            trigger = 'input changed delay:400ms, change changed, cassini-flush'
-        values = {
-            'hx_post': UpdateField.url(
-                tab=self.tab['id'], record=self.record['key'], field=name),
+        target = '#' + field_id
+        swap = 'outerHTML'
+        if self.endpoint == 'context':
+            target = '#screen-' + self.tab['id']
+        else:
+            if widget in self.debounced_widgets:
+                trigger = (
+                    'input changed delay:400ms, change changed, cassini-flush')
+            if widget in self.preserved_widgets:
+                swap = 'none'
+        return {
+            'hx_post': url,
             'hx_trigger': trigger,
-            'hx_target': '#' + field_id,
-            'hx_swap': (
-                'none'
-                if preserve_self
-                else 'outerHTML'),
+            'hx_target': target,
+            'hx_swap': swap,
             'hx_include': 'this',
-            'hx_sync': synchronization,
+            'hx_sync': 'body:queue all',
             }
-        return values
 
     @staticmethod
     def binary_size(value):
@@ -1314,6 +1259,25 @@ class WidgetRenderer:
         return input_(type='text', value=stringify(value), **common)
 
     @staticmethod
+    def x2many_state(record, name, widget, attributes):
+        """Share allowed views and initial selection across relation actions."""
+        modes = (
+            ['tree']
+            if widget == 'many2many' else [
+                mode.strip() for mode in attributes.get(
+                    'mode', 'tree,form').split(',')
+                if mode.strip() in {'tree', 'form'}])
+        if not modes:
+            modes = ['tree']
+        state = record.setdefault(
+            'x2many', {}).setdefault(name, {
+                'view': modes[0],
+                'current': None,
+                'deleted': [],
+                })
+        return modes, state
+
+    @staticmethod
     def x2many_item_key(item, index):
         if isinstance(item, dict) and item.get('__key__'):
             return str(item['__key__'])
@@ -1681,20 +1645,7 @@ class WidgetRenderer:
         modal_target = (
             '#relation-modal'
             if self.endpoint == 'preferences' else '#modal')
-        modes = (
-            ['tree']
-            if widget == 'many2many' else [
-                mode.strip() for mode in attributes.get(
-                    'mode', 'tree,form').split(',')
-                if mode.strip() in {'tree', 'form'}])
-        if not modes:
-            modes = ['tree']
-        state = self.record.setdefault(
-            'x2many', {}).setdefault(name, {
-                'view': modes[0],
-                'current': None,
-                'deleted': [],
-                })
+        modes, state = self.x2many_state(self.record, name, widget, attributes)
         view_type = state.get('view')
         if view_type not in modes:
             view_type = modes[0]

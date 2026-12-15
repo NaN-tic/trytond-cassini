@@ -4335,25 +4335,30 @@
         });
     }
 
-    function resizeTableColumn(resizer, delta) {
+    function beginColumnResize(resizer) {
         const header = resizer.closest("th");
         const table = resizer.closest(".vs-resizable-table");
         if (!header || !table) {
             return;
         }
-        const headers = Array.from(header.parentElement.children);
-        const index = headers.indexOf(header);
-        const columns = setTableColumnPixels(table);
-        const column = columns[index];
+        const column = setTableColumnPixels(table)[header.cellIndex];
         if (!column) {
             return;
         }
-        const oldWidth = column.getBoundingClientRect().width;
-        const tableWidth = table.getBoundingClientRect().width;
-        const width = Math.max(48, oldWidth + delta);
-        column.style.width = width + "px";
-        table.style.width = tableWidth + width - oldWidth + "px";
-        persistTableColumnWidths(table);
+        const startWidth = column.getBoundingClientRect().width;
+        const startTableWidth = table.getBoundingClientRect().width;
+        return {
+            table,
+            resize(delta) {
+                const width = Math.max(48, startWidth + delta);
+                column.style.width = width + "px";
+                table.style.width = startTableWidth + width - startWidth + "px";
+            },
+            restore() {
+                column.style.width = startWidth + "px";
+                table.style.width = startTableWidth + "px";
+            },
+        };
     }
 
     listen(document, "pointerdown", function (event) {
@@ -4361,33 +4366,20 @@
         if (!resizer || (event.button !== undefined && event.button !== 0)) {
             return;
         }
-        const header = resizer.closest("th");
-        const table = resizer.closest(".vs-resizable-table");
-        if (!header || !table) {
+        const drag = beginColumnResize(resizer);
+        if (!drag) {
             return;
         }
-        const headers = Array.from(header.parentElement.children);
-        const index = headers.indexOf(header);
-        const columns = setTableColumnPixels(table);
-        const column = columns[index];
-        if (!column) {
-            return;
-        }
+        const {table} = drag;
         event.preventDefault();
         event.stopPropagation();
         const startX = event.clientX;
-        const startWidth = column.getBoundingClientRect().width;
-        const startTableWidth = table.getBoundingClientRect().width;
         table.classList.add("vs-column-resizing");
         resizer.classList.add("vs-column-resizing");
         resizer.setPointerCapture?.(event.pointerId);
 
         function move(moveEvent) {
-            const width = Math.max(
-                48, startWidth + moveEvent.clientX - startX);
-            column.style.width = width + "px";
-            table.style.width =
-                startTableWidth + width - startWidth + "px";
+            drag.resize(moveEvent.clientX - startX);
         }
 
         function finish(finishEvent) {
@@ -4401,8 +4393,7 @@
         }
 
         function cancel(cancelEvent) {
-            column.style.width = startWidth + "px";
-            table.style.width = startTableWidth + "px";
+            drag.restore();
             finish(cancelEvent);
         }
 
@@ -4836,8 +4827,11 @@
         if (resizer && (event.key === "ArrowLeft"
                 || event.key === "ArrowRight")) {
             event.preventDefault();
-            resizeTableColumn(
-                resizer, event.key === "ArrowLeft" ? -16 : 16);
+            const column = beginColumnResize(resizer);
+            if (column) {
+                column.resize(event.key === "ArrowLeft" ? -16 : 16);
+                persistTableColumnWidths(column.table);
+            }
             return;
         }
         const searchOption = event.target.closest("[data-search-completion-option]");

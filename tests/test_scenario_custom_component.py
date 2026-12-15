@@ -32,15 +32,11 @@ class TestCustomComponent(WebTestCase):
 
     @browser()
     def test(self, page: Page):
-        root_url = (
-            f'{self.base_url}/{self.database}/cassini')
-        page.goto(root_url + '/', wait_until='domcontentloaded')
-        page.locator('#username').fill(self.user)
-        page.get_by_role('button', name='Sign in').click()
-        page.locator('#password').fill(self.password)
-        page.get_by_role('button', name='Sign in').click()
+        self.login(page)
+        expect(page.locator('#workspace')).to_be_attached()
 
-        component_url = root_url + '/component/playwright-counter'
+        component_url = (
+            f'{self.base_url}/{self.database}/cassini/component/playwright-counter')
         response = page.context.request.get(component_url)
         self.assertTrue(response.ok)
         self.assertIn('data-testid="counter-value">0<', response.text())
