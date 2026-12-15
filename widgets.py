@@ -1643,6 +1643,21 @@ class WidgetRenderer:
                     _('%(count)d records') % {
                         'count': len(value or [])},
                     cls='vs-x2many-nested-count')
+                if (value and relation
+                        and self.tab.get('kind') in {'window', 'wizard'}
+                        and attributes.get('mode', 'tree').startswith('tree')
+                        and self.model_access(relation)['read']):
+                    from .views import ViewRenderer
+
+                    view, rows = self.x2many_rows(
+                        definition, attributes, value, {}, 'tree')
+                    ViewRenderer(None).nested_tree({
+                            'id': self.tab['id'],
+                            'model': relation,
+                            'exclude_field': (definition.get('relation_field')
+                                or getattr(self.Model._fields.get(name), 'field', None)),
+                            'context': self.tab.get('context', {}),
+                            }, view, rows)
             return control
         relation_access = {
             'read': False, 'write': False,
@@ -2015,19 +2030,36 @@ class WidgetRenderer:
                             relation_tab, relation_view))
                 else:
                     self.x2many_form(
-                        name, definition, attributes, relation_view,
+                        name, definition, relation_view,
                         current_row, readonly, relation_access)
         return control
 
     def x2many_form(
-            self, name, definition, attributes, relation_view,
+            self, name, definition, relation_view,
             current_row, readonly, relation_access):
         # Sao keeps rendering the form view when the relation is empty.  The
         # disabled fields explain what a new row will contain and, crucially,
         # preserve the layout selected by ``mode="form,tree"``.
-        from .views import ViewRenderer, parse_architecture
+        from .views import ViewRenderer
 
-        root = parse_architecture(relation_view)
+        renderer = self.x2many_form_renderer(
+            name, definition, relation_view, current_row, readonly, relation_access)
+        root = renderer.root
+        with div(
+                cls='vs-form vs-x2many-form',
+                data_record_key=current_row['key'] if current_row else None,
+                style=ViewRenderer.form_grid_style(
+                    root, root.attrib.get('col', 4))) as form:
+            ViewRenderer(None).form_children(
+                form, root, renderer, renderer.tab, renderer.record,
+                inherited_readonly=not renderer.editable,
+                columns=root.attrib.get('col', 4))
+
+    def x2many_form_renderer(
+            self, name, definition, relation_view, current_row, readonly,
+            relation_access):
+        from .views import parse_architecture
+
         values = current_row['values'] if current_row else {}
         record_id = current_row['id'] if current_row else None
         relation_field = (
@@ -2062,18 +2094,10 @@ class WidgetRenderer:
             'new': record_id is None,
             'x2many': {},
             }
-        renderer = WidgetRenderer(
+        return WidgetRenderer(
             relation_tab, relation_record, relation_view,
-            editable=can_edit, endpoint='x2many')
-        with div(
-                cls='vs-form vs-x2many-form',
-                data_record_key=current_row['key'] if current_row else None,
-                style=ViewRenderer.form_grid_style(
-                    root, root.attrib.get('col', 4))) as form:
-            ViewRenderer(None).form_children(
-                form, root, renderer, relation_tab, relation_record,
-                inherited_readonly=not can_edit,
-                columns=root.attrib.get('col', 4))
+            editable=can_edit, endpoint='x2many',
+            root=parse_architecture(relation_view))
 
     def selection(self, definition):
         if definition.get('relation'):

@@ -2677,6 +2677,10 @@ msgid "Revisions"
 msgstr "Revisiones"
 
 msgctxt "xgettext:x:"
+msgid "Retry"
+msgstr "Reintentar"
+
+msgctxt "xgettext:x:"
 msgid "Save"
 msgstr "Ahorrar"
 

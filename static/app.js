@@ -4493,7 +4493,7 @@
             }
             if (!wasSelected && notebookTab.dataset.notebookSwitchUrl &&
                     !selectedPanel?.querySelector(
-                        "[hx-get][hx-trigger~='intersect']")) {
+                        ":scope > [hx-get][hx-trigger~='intersect']")) {
                 window.htmx.ajax(
                     "POST", notebookTab.dataset.notebookSwitchUrl, {
                         source: notebookTab,
@@ -5699,6 +5699,23 @@
         }
     });
     listen(document, "htmx:afterRequest", scheduleInitialFormFocus);
+    listen(document, "htmx:afterRequest", event => {
+        const {elt, xhr, failed} = event.detail;
+        if (!elt?.matches(".vs-page > [hx-get][hx-trigger~='intersect']") ||
+                (!failed && xhr?.getResponseHeader("HX-Reswap") !== "none")) {
+            return;
+        }
+        // A notice swapped out of band leaves the original loader in place.
+        const retry = document.createElement("button");
+        retry.type = "button";
+        retry.className = "vs-button";
+        retry.textContent = tr("Retry");
+        retry.addEventListener("click", () => {
+            retry.disabled = true;
+            window.htmx.trigger(elt, "intersect");
+        });
+        elt.replaceChildren(retry);
+    });
     const unavailable = new Set([408, 502, 503, 504]);
     let connectionNotice;
     let reconnectTimer;

@@ -2676,6 +2676,10 @@ msgid "Revisions"
 msgstr "Revisions"
 
 msgctxt "xgettext:x:"
+msgid "Retry"
+msgstr "Torna-ho a provar"
+
+msgctxt "xgettext:x:"
 msgid "Save"
 msgstr "Desa"
 

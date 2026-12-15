@@ -38,6 +38,17 @@ class TestAssistantLoading(ChatTestCase):
                             'nantic_connection', 'documentation_type_user_manual'),
                         'active': True,
                         }])
+            cls.manual_id = manual.id
+            cls.manual_type = manual.type.name
+            types, = ActionWindow.create([{
+                        'name': 'Cassini Documentation Types',
+                        'res_model': 'nantic.documentation.type',
+                        'domain': json.dumps([['id', '=', manual.type.id]]),
+                        }])
+            Menu.create([{
+                        'name': 'Cassini Documentation Types',
+                        'action': str(types),
+                        }])
             Paragraph.create([{
                         'document': manual.id,
                         'sequence': sequence,
@@ -564,12 +575,16 @@ class TestAssistantLoading(ChatTestCase):
                         'party': company_party.id,
                         'currency': currency.id,
                         }])
-            Agent.create([{
+            agent, = Agent.create([{
                         'name': nan_name,
                         'mission': 'Test refreshing the available NaNs.',
                         'owner': 1,
                         'company': company.id,
                         'available_as_nan': True,
+                        }])
+            pool.get('nantic.documentation.step').create([{
+                        'document': self.manual_id,
+                        'agent': agent.id,
                         }])
             transaction.commit()
         with page.expect_response(
@@ -1069,3 +1084,23 @@ class TestAssistantLoading(ChatTestCase):
             'dialog', name='Cassini Help Wizard').get_by_role(
                 'button', name='Cancel', exact=True).click()
         expect(page.locator('.vs-wizard')).not_to_be_visible()
+
+        page.get_by_role(
+            'button', name='Cassini Documentation Types', exact=True).click()
+        page.locator('.vs-active-panel .vs-row').get_by_text(
+            self.manual_type, exact=True).first.dblclick()
+        generations = page.locator('[data-field="documents"]')
+        generations.get_by_role('button', name='Switch', exact=True).click()
+        generation = generations.locator('.vs-x2many-form')
+        steps = generation.get_by_role('tab', name='Steps', exact=True)
+        steps.click()
+        step = generation.locator('[data-field="steps"] .vs-row')
+        expect(step).to_contain_text(self.manual_type)
+        expect(page.get_by_role('tab', name='Generations')).to_have_attribute(
+            'aria-selected', 'true')
+        page.reload()
+        expect(steps).to_have_attribute('aria-selected', 'true')
+        expect(step).to_be_visible()
+        step.dblclick()
+        expect(page.locator('.vs-relation-dialog-title')).to_have_text(
+            self.manual_type)
