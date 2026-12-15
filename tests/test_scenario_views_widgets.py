@@ -397,6 +397,8 @@ class TestViewsWidgets(WebTestCase):
         page.get_by_role(
             'tab', name='Cassini Widget Matrix', exact=True).click()
         expect(page.locator('.vs-row-current')).to_have_count(0)
+        expect(page.get_by_role(
+            'button', name='Show inactive records')).to_have_count(0)
         expect(page.locator(
             '.vs-select-column input[aria-label="Select record"]:checked'
             )).to_have_count(0)

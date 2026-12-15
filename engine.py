@@ -1440,6 +1440,10 @@ class CassiniEngine:
                 tab.get('search_domain', [])):
             base_domain = combine_domains(
                 base_domain, self._search_domain(tab, view))
+        # active_test=False allows both states. Like Sao, restrict the
+        # records and every domain counter to archived records in this mode.
+        if not tab.get('active_only', True) and 'active' in Model._fields:
+            base_domain = combine_domains(base_domain, [('active', '=', False)])
         domain_tabs = decode_value(tab.get('domain_tabs', []))
         active_domain = []
         active_domain_index = 0
@@ -2099,9 +2103,13 @@ class CassiniEngine:
     def search_domain_text(tab, view, domain):
         return search_domain_parser(tab, view).string(domain)
 
-    def toggle_active(self, tab_id):
+    def toggle_active(self, tab_id, query=None):
         tab = self._tab(tab_id, kind='window')
+        if 'active' not in self.pool.get(tab['model'])._fields:
+            return tab
         tab['active_only'] = not tab.get('active_only', True)
+        if query is not None and query != tab.get('search', ''):
+            return self.search(tab_id, query)
         tab['offset'] = 0
         self.load_tab(tab)
         self.save()

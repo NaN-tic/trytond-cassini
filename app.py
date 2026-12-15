@@ -4719,8 +4719,8 @@ class ToggleActive(CassiniEndpoint):
 
     @handle_endpoint_errors
     def render(self):
-        self.engine.toggle_active(self.tab)
-        tab = self.engine.interface.get_tab(self.tab)
+        tab = self.engine.toggle_active(
+            self.tab, current_request().form.get('query'))
         return screen_response(self.engine, tab)
 
 

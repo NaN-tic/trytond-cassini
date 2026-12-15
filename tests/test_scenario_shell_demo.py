@@ -110,6 +110,8 @@ class TestShellDemo(WebTestCase):
             groups = Group.create([
                     {'name': 'Shell Group Alpha'},
                     {'name': 'Shell Group Beta'},
+                    {'name': 'Shell Group Archived', 'active': False},
+                    {'name': 'Other Archived', 'active': False},
                     ])
             cls.alpha_id = groups[0].id
             cls.group_count = Group.search_count([])
@@ -486,6 +488,24 @@ class TestShellDemo(WebTestCase):
         expect(domain_counts.nth(0)).to_have_text(str(self.group_count))
         expect(domain_counts.nth(1)).to_have_text(
             str(self.active_group_count))
+        search = page.get_by_placeholder('Search', exact=True)
+        archived = page.get_by_text('Shell Group Archived', exact=True)
+        expect(archived).to_have_count(0)
+        search.fill('Shell Group')
+        page.get_by_role('button', name='Show inactive records').click()
+        active_button = page.get_by_role('button', name='Show active records')
+        expect(active_button).to_have_attribute('aria-pressed', 'true')
+        expect(archived).to_be_visible()
+        expect(page.locator('.vs-row')).to_have_count(1)
+        expect(domain_counts.nth(0)).to_have_text('1')
+        expect(domain_counts.nth(1)).to_have_text('0')
+        page.reload(wait_until='domcontentloaded')
+        expect(archived).to_be_visible()
+        expect(search).to_have_value('Shell Group')
+        search.fill('')
+        active_button.click()
+        expect(archived).to_have_count(0)
+        expect(domain_counts.nth(0)).to_have_text(str(self.group_count))
         only_active.click()
         expect(only_active).to_have_attribute('aria-selected', 'true')
         domain_geometry = domain_tabs.evaluate(
