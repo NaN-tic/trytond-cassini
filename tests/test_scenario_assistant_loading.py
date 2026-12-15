@@ -348,6 +348,8 @@ class TestAssistantLoading(ChatTestCase):
         expect(message).to_have_value('Unsent follow-up')
         self.assertTrue(subscriptions)
         subscription = subscriptions.pop()
+        self.assertEqual(subscription.request.headers['x-requested-with'],
+            'XMLHttpRequest')
         self.assertEqual(subscription.request.post_data_json['channels'],
             ['cassini:server', f'nantic.chat.conversation:{identifier}'])
         # An idle conversation only refreshes when notified.

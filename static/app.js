@@ -1710,7 +1710,7 @@
             try {
                 const response = await fetch(url, {
                     method: "POST", credentials: "include", signal,
-                    headers: {"Content-Type": "application/json"},
+                    headers: {"Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest"},
                     body: JSON.stringify({
                         channels, last_message: lastMessage,
                     }),
@@ -2330,7 +2330,7 @@
                         method: "POST",
                         cache: "no-cache",
                         credentials: "same-origin",
-                        headers: {"Content-Type": "application/json"},
+                        headers: {"Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest"},
                         body: JSON.stringify({request: toSign}),
                     }).then(function (response) {
                         if (!response.ok) {
@@ -5244,15 +5244,22 @@
         row.nextElementSibling.hidden = !expanded;
     }
 
-    // A refresh or action on the current tab must not add another
-    // identical history entry or discard the user's forward history.
+    // Mobile Back must not replay old workspace fragments. Replace the
+    // current entry and ignore HTMX entries left by a wider viewport.
+    let workspaceUrl = location.href;
     listen(document, "htmx:beforeHistoryUpdate", event => {
         const change = event.detail.history;
-        if (change.type === "push" &&
-                new URL(change.path, document.baseURI).href === location.href) {
+        if (change.type === "push" && (compactLayout.matches ||
+                new URL(change.path, location.href).href === location.href)) {
             change.type = "replace";
         }
+        workspaceUrl = new URL(change.path, location.href).href;
     });
+    listen(window, "popstate", event => {
+        if (!compactLayout.matches || !event.state?.htmx) return;
+        event.stopImmediatePropagation();
+        history.replaceState(event.state, "", workspaceUrl);
+    }, true);
     listen(document, "change", event => {
         const select = event.target;
         if (!select.matches(".vs-chat-notify")) return;
@@ -5279,6 +5286,7 @@
     });
 
     listen(document, "htmx:configRequest", event => {
+        event.detail.headers["X-Requested-With"] = "XMLHttpRequest";
         const log = event.detail.elt;
         // The summary click precedes the native details toggle.
         if (log.matches(".vs-nan-popup[open] > .vs-nan-toggle")) {
