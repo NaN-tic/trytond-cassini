@@ -2251,7 +2251,9 @@ class ViewRenderer:
                                     open_url.replace('__record__', segment)),
                                 data_row_open_target=(
                                     '#workspace' if relation_origin else
-                                    tree_target)):
+                                    tree_target),
+                                **WidgetRenderer.pending_relation_attributes(
+                                    record)):
                             with td(cls='vs-drag-column'):
                                 if reorderable:
                                     with span(
@@ -3449,7 +3451,9 @@ class ViewRenderer:
                         id=dom_id('card', tab['id'], key),
                         cls='vs-card',
                         style=self.form_grid_style(
-                            root, root.attrib.get('col', 4))) as card:
+                            root, root.attrib.get('col', 4)),
+                        **WidgetRenderer.pending_relation_attributes(
+                            record)) as card:
                     self.form_children(
                         card, root, renderer, tab, record,
                         columns=root.attrib.get('col', 4))

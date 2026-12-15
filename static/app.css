@@ -2783,10 +2783,22 @@ textarea.vs-input {
     background: var(--vs-primary-soft);
 }
 
-.vs-x2many-row-deleted {
-    color: var(--vs-muted);
+[data-pending-relation="delete"] {
+    --vs-pending-color: #d9534f;
+}
+
+[data-pending-relation="remove"] {
+    --vs-pending-color: #f0d637;
+}
+
+.vs-x2many-form[data-pending-relation],
+.vs-card[data-pending-relation],
+.vs-row[data-pending-relation] > .vs-drag-column {
+    box-shadow: inset 4px 0 var(--vs-pending-color);
+}
+
+.vs-row[data-pending-relation] :is(.vs-tree-content, .vs-rec-name, .vs-input) {
     text-decoration: line-through;
-    opacity: .7;
 }
 
 .vs-x2many-form {
@@ -6004,6 +6016,10 @@ td > .vs-tree-content {
         white-space: normal;
         overflow-wrap: anywhere;
         border: 0;
+    }
+
+    .vs-table[data-layout] .vs-row[data-pending-relation] {
+        box-shadow: inset 4px 0 var(--vs-pending-color);
     }
 
     .vs-table[data-layout="cards"] .vs-row {

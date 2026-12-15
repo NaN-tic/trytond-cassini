@@ -1466,6 +1466,7 @@ class WidgetRenderer:
             self, definition, attributes, values, state, view_type, *,
             item_key=None):
         deleted = list(state.get('deleted', []))
+        detached = set(state.get('detached', ()))
         entries = []
         for index, item in enumerate(list(values or []) + deleted):
             entries.append({
@@ -1478,6 +1479,11 @@ class WidgetRenderer:
                         else None),
                     'deleted': index >= len(values or []),
                     })
+            entry = entries[-1]
+            if entry['deleted']:
+                entry['removed'] = (
+                    definition.get('type') == 'many2many'
+                    or entry['key'] in detached)
         relation_view = self.x2many_view(
             definition, attributes, view_type)
         # Keep every key for navigation and selection. Only a tree needs
@@ -2007,6 +2013,7 @@ class WidgetRenderer:
                             'dirty': row.get('dirty', ()),
                             'new': row['id'] is None,
                             'deleted': row['deleted'],
+                            'removed': row.get('removed', False),
                             }
                     relation_tab = {
                         'id': self.tab['id'],
@@ -2046,6 +2053,20 @@ class WidgetRenderer:
                         current_row, readonly, relation_access)
         return control
 
+    @staticmethod
+    def pending_relation_attributes(record):
+        if not record or not record.get('deleted'):
+            return {}
+        removed = record.get('removed')
+        message = (
+            _('This record will be unlinked when you save.')
+            if removed else _('This record will be deleted when you save.'))
+        return {
+            'data_pending_relation': 'remove' if removed else 'delete',
+            'title': message,
+            'aria_description': message,
+            }
+
     def x2many_form(
             self, name, definition, relation_view,
             current_row, readonly, relation_access):
@@ -2061,7 +2082,8 @@ class WidgetRenderer:
                 cls='vs-form vs-x2many-form',
                 data_record_key=current_row['key'] if current_row else None,
                 style=ViewRenderer.form_grid_style(
-                    root, root.attrib.get('col', 4))) as form:
+                    root, root.attrib.get('col', 4)),
+                **self.pending_relation_attributes(current_row)) as form:
             ViewRenderer(None).form_children(
                 form, root, renderer, renderer.tab, renderer.record,
                 inherited_readonly=not renderer.editable,
