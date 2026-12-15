@@ -1,5 +1,6 @@
 import datetime
 import io
+import re
 from collections import OrderedDict
 from decimal import Decimal, InvalidOperation
 from shlex import shlex
@@ -270,6 +271,39 @@ def time_format(field):
 
 
 def parse_date(value, format_):
+    # Match temporalParse in the browser, including compact searches
+    # and Moment's two-digit year cutoff (different from dateutil's).
+    value = value.strip()
+    if re.fullmatch(r'\d{4}-\d\d-\d\d(?:[ T]\d\d:\d\d(?::\d\d)?)?', value):
+        return datetime.datetime.fromisoformat(value)
+    if re.fullmatch(r'\d[\d./:\s,-]*(?:AM|PM)?', value, re.I):
+        rest = value
+        parts = {}
+        for token in re.findall(r'%([YymdHIMSp])', format_):
+            if not rest:
+                break
+            pattern = {'Y': r'\d{1,4}', 'p': 'AM|PM'}.get(token, r'\d{1,2}')
+            match = re.match(pattern, rest, re.I)
+            if not match:
+                raise ValueError(value)
+            raw = match.group()
+            rest = rest[match.end():].lstrip('./: ,-\t\n\r')
+            if token == 'p':
+                parts[token] = raw.upper()
+            elif token == 'y' or (token == 'Y' and len(raw) == 2):
+                parts['Y'] = int(raw) + (1900 if int(raw) > 68 else 2000)
+            else:
+                parts[token] = int(raw)
+        if not rest:
+            today = datetime.date.today()
+            day = 1 if 'Y' in parts or 'm' in parts else today.day
+            month = 1 if 'Y' in parts else today.month
+            hour = parts.get('H', parts.get('I', 0))
+            if 'p' in parts:
+                hour = hour % 12 + (12 if parts['p'] == 'PM' else 0)
+            return datetime.datetime(
+                parts.get('Y', today.year), parts.get('m', month),
+                parts.get('d', day), hour, parts.get('M', 0), parts.get('S', 0))
     try:
         return datetime.datetime.strptime(value, format_)
     except (TypeError, ValueError):
@@ -454,6 +488,8 @@ def format_value(field, value, context, target=None, quote_empty=False):
     elif type_ in {'datetime', 'timestamp'}:
         if not value:
             result = ''
+        elif not isinstance(value, datetime.datetime):
+            result = value.strftime(date_format(context))
         else:
             value = to_local_datetime(value, context)
             format_ = date_format(context)
@@ -800,8 +836,10 @@ class DomainParser:
                     else:
                         yield key
         elif type_ in {'datetime', 'timestamp'}:
-            yield datetime.date.today()
-            yield datetime.datetime.now().replace(microsecond=0)
+            now = datetime.datetime.now(datetime.timezone.utc).replace(
+                tzinfo=None, microsecond=0)
+            yield to_local_datetime(now, self.context).date()
+            yield now
         elif type_ == 'date':
             yield datetime.date.today()
         elif type_ == 'time':

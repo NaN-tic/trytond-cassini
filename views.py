@@ -3,7 +3,7 @@ import calendar as month_calendar
 import json
 import mimetypes
 import re
-from datetime import date, datetime
+from datetime import date, datetime, time
 from decimal import Decimal, ROUND_HALF_UP
 from urllib.parse import quote
 from xml.etree import ElementTree
@@ -24,11 +24,12 @@ from .engine import (
     RECORD_COUNT_LIMIT, combine_domains, evaluate,
     menu_action_url, search_field_definitions)
 from .icons import filter_icon, icon, toolbox_icon
-from .search import date_format, search_domain_parser, to_local_datetime
+from .search import (
+    date_format, search_domain_parser, time_format, to_local_datetime)
 from .state import decode_value
 from .widgets import (
     HierarchyWidget, WidgetRenderer, dom_id, list_layout_picker, stringify,
-    tree_column_keys)
+    temporal_input, tree_column_keys)
 
 
 def help_updates(tab, filter_, *, wizard=None, update=None):
@@ -1313,6 +1314,7 @@ class ViewRenderer:
 
         definitions = search_field_definitions(view)
         search_filters = decode_value(tab.get('search_filters', {}))
+        date_format_ = date_format(decode_value(tab.get('search_context', {})))
         search_domain = decode_value(tab.get('search_domain', []))
         bookmarks = ViewSearch.get().get(tab['model'], [])
         bookmark_id = int(tab.get('search_bookmark') or 0)
@@ -1353,7 +1355,7 @@ class ViewRenderer:
                                 name, definition,
                                 self.search_selection(
                                     tab, name, definition),
-                                search_filters.get(name, {}))
+                                search_filters.get(name, {}), date_format_)
                         with div(cls='vs-dialog-actions'):
                             button(
                                 _('Find'), type='submit',
@@ -1362,6 +1364,8 @@ class ViewRenderer:
             search_toolbar.add(query_group)
             search_form = form(
                 cls='vs-search-form',
+                # The focused input is preserved across submitted searches.
+                hx_vals=json.dumps({'applied': tab.get('search', '')}),
                 hx_post=Search.url(tab=tab['id']),
                 hx_target='#screen-' + tab['id'],
                 hx_swap='outerHTML')
@@ -1381,7 +1385,6 @@ class ViewRenderer:
                     aria_expanded='false',
                     hx_trigger='input changed delay:350ms, cassini-flush',
                     hx_post=SearchDraft.url(tab=tab['id']),
-                    hx_vals=json.dumps({'applied': tab.get('search', '')}),
                     hx_target='#search-completion-' + tab['id'],
                     hx_swap='outerHTML',
                     hx_sync='this:replace',
@@ -1531,7 +1534,14 @@ class ViewRenderer:
                 cls='vs-search-completion',
                 data_search_completion_list='true',
                 role='listbox', hidden=True) as completion:
-            for value in self.search_suggestions(tab, view):
+            query = tab.get('search_draft', tab.get('search', ''))
+            parser = search_domain_parser(tab, view)
+            suggestions = dict.fromkeys(parser.completion(query))
+            if query:
+                completion['data-query'] = query
+                completion['data-match-count'] = len(suggestions)
+                suggestions.update(dict.fromkeys(parser.completion('')))
+            for value in suggestions:
                 button(
                     value, type='button',
                     cls='vs-search-completion-option',
@@ -1563,7 +1573,8 @@ class ViewRenderer:
         return options
 
     @staticmethod
-    def search_filter_control(name, definition, selection, values):
+    def search_filter_control(
+            name, definition, selection, values, date_format_):
         title = definition.get('string') or name
         type_ = definition.get('type')
         prefix = 'filter__%s__' % name
@@ -1597,44 +1608,32 @@ class ViewRenderer:
             elif type_ in {
                     'integer', 'bigint', 'float', 'numeric',
                     'date', 'datetime', 'timestamp', 'time'}:
-                input_type = (
-                    'number'
-                    if type_ in {
-                        'integer', 'bigint', 'float', 'numeric'}
-                    else 'datetime-local'
-                    if type_ in {'datetime', 'timestamp'}
-                    else type_)
+                kind = 'datetime' if type_ == 'timestamp' else type_
+                temporal = {'date': date, 'datetime': datetime, 'time': time}
                 with div(cls='vs-filter-range'):
-                    input_(
-                        type=input_type,
-                        name=prefix + 'from',
-                        value=values.get('from', ''),
-                        placeholder=_('From'),
-                        step='any' if input_type == 'number' else None,
-                        cls='vs-input')
-                    span('..', aria_hidden='true')
-                    input_(
-                        type=input_type,
-                        name=prefix + 'to',
-                        value=values.get('to', ''),
-                        placeholder=_('To'),
-                        step='any' if input_type == 'number' else None,
-                        cls='vs-input')
+                    for bound, hint in [('from', _('From')), ('to', _('To'))]:
+                        if bound == 'to':
+                            span('..', aria_hidden='true')
+                        value = values.get(bound, '')
+                        common = {
+                            'name': prefix + bound, 'placeholder': hint,
+                            'cls': 'vs-input', 'aria_label': f'{title} ({hint})',
+                            }
+                        if kind in temporal:
+                            local = (
+                                temporal[kind].fromisoformat(value)
+                                if value else None)
+                            temporal_input(
+                                kind, local, date_format_,
+                                time_format(definition), common, title)
+                        else:
+                            input_(type='number', value=value, step='any',
+                                **common)
             else:
                 input_(
                     type='text', name=prefix + 'value',
                     value=values.get('value', ''),
                     placeholder=title, cls='vs-input')
-
-    def search_suggestions(self, tab, view):
-        query = (
-            tab.get('search_draft', tab.get('search', '')) or ''
-        )
-        parser = search_domain_parser(tab, view)
-        suggestions = dict.fromkeys(parser.completion(query))
-        if query:
-            suggestions.update(dict.fromkeys(parser.completion('')))
-        return suggestions
 
     def tree_columns(self, tab, root):
         tree_context = dict(Transaction().context)
