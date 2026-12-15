@@ -8,7 +8,7 @@ msgstr "Pestaña"
 
 msgctxt "field:cassini.apply.search.bookmark,bookmark:"
 msgid "Bookmark"
-msgstr "Marcador"
+msgstr "Búsqueda favorita"
 
 msgctxt "field:cassini.apply.search.bookmark,tab:"
 msgid "Tab"
@@ -100,7 +100,7 @@ msgstr "Tipo"
 
 msgctxt "field:cassini.csv.relation.fields,path:"
 msgid "Path"
-msgstr "Camino"
+msgstr "Ruta"
 
 msgctxt "field:cassini.csv.relation.fields,tab:"
 msgid "Tab"
@@ -120,7 +120,7 @@ msgstr "Pestaña"
 
 msgctxt "field:cassini.delete.search.bookmark,bookmark:"
 msgid "Bookmark"
-msgstr "Marcador"
+msgstr "Búsqueda favorita"
 
 msgctxt "field:cassini.delete.search.bookmark,tab:"
 msgid "Tab"
@@ -152,7 +152,7 @@ msgstr "Pestaña"
 
 msgctxt "field:cassini.download.x2many.binary,child:"
 msgid "Child Field"
-msgstr "Campo infantil"
+msgstr "Campo del registro hijo"
 
 msgctxt "field:cassini.download.x2many.binary,field:"
 msgid "Field"
@@ -216,7 +216,7 @@ msgstr "Filtro"
 
 msgctxt "field:cassini.help.updates,update:"
 msgid "Update"
-msgstr "Actualizar"
+msgstr "Actualización"
 
 msgctxt "field:cassini.import.records,tab:"
 msgid "Tab"
@@ -332,7 +332,7 @@ msgstr "Registro"
 
 msgctxt "field:cassini.open.menu,menu:"
 msgid "Menu"
-msgstr "Menús"
+msgstr "Menú"
 
 msgctxt "field:cassini.open.notification,notification:"
 msgid "Notification"
@@ -480,7 +480,7 @@ msgstr "Pestaña"
 
 msgctxt "field:cassini.report.download,key:"
 msgid "Key"
-msgstr "Llave"
+msgstr "Clave"
 
 msgctxt "field:cassini.resize.tree.columns,model:"
 msgid "Model"
@@ -488,7 +488,7 @@ msgstr "Modelo"
 
 msgctxt "field:cassini.resize.tree.columns,reset:"
 msgid "Reset"
-msgstr "Reiniciar"
+msgstr "Restablecer"
 
 msgctxt "field:cassini.resize.tree.columns,screen_width:"
 msgid "Screen Width"
@@ -708,7 +708,7 @@ msgstr "Pestaña"
 
 msgctxt "field:cassini.switch.page,notebook:"
 msgid "Notebook"
-msgstr "Computadora portátil"
+msgstr "Cuaderno"
 
 msgctxt "field:cassini.switch.page,page:"
 msgid "Page"
@@ -720,7 +720,7 @@ msgstr "Pestaña"
 
 msgctxt "field:cassini.switch.preference.page,notebook:"
 msgid "Notebook"
-msgstr "Computadora portátil"
+msgstr "Cuaderno"
 
 msgctxt "field:cassini.switch.preference.page,page:"
 msgid "Page"
@@ -756,11 +756,11 @@ msgstr "Calle"
 
 msgctxt "field:cassini.test.tree.node,amount:"
 msgid "Amount"
-msgstr "Cantidad"
+msgstr "Importe"
 
 msgctxt "field:cassini.test.tree.node,children:"
 msgid "Children"
-msgstr "Niños"
+msgstr "Registros hijos"
 
 msgctxt "field:cassini.test.tree.node,name:"
 msgid "Name"
@@ -768,7 +768,7 @@ msgstr "Nombre"
 
 msgctxt "field:cassini.test.tree.node,parent:"
 msgid "Parent"
-msgstr "Padre"
+msgstr "Registro padre"
 
 msgctxt "field:cassini.test.tree.node,sequence:"
 msgid "Sequence"
@@ -792,7 +792,7 @@ msgstr "Llamar"
 
 msgctxt "field:cassini.test.widget,char_value:"
 msgid "Character"
-msgstr "Personaje"
+msgstr "Caracteres"
 
 msgctxt "field:cassini.test.widget,color_value:"
 msgid "Color"
@@ -800,7 +800,7 @@ msgstr "Color"
 
 msgctxt "field:cassini.test.widget,currency_value:"
 msgid "Currency"
-msgstr "Divisa"
+msgstr "Moneda"
 
 msgctxt "field:cassini.test.widget,date_value:"
 msgid "Date"
@@ -828,7 +828,7 @@ msgstr "Correo electrónico"
 
 msgctxt "field:cassini.test.widget,float_value:"
 msgid "Float"
-msgstr "Flotar"
+msgstr "Número de coma flotante"
 
 msgctxt "field:cassini.test.widget,html_value:"
 msgid "HTML"
@@ -864,11 +864,11 @@ msgstr "Numérico"
 
 msgctxt "field:cassini.test.widget,one2many_value:"
 msgid "One to Many"
-msgstr "De uno a muchos"
+msgstr "Uno a muchos"
 
 msgctxt "field:cassini.test.widget,one2one_value:"
 msgid "One to One"
-msgstr "Cara a cara"
+msgstr "Uno a uno"
 
 msgctxt "field:cassini.test.widget,password_value:"
 msgid "Password"
@@ -881,6 +881,10 @@ msgstr "Progreso"
 msgctxt "field:cassini.test.widget,pyson_value:"
 msgid "PYSON"
 msgstr "PYSON"
+
+msgctxt "field:cassini.test.widget,readonly_url_value:"
+msgid "Readonly URL"
+msgstr "URL de solo lectura"
 
 msgctxt "field:cassini.test.widget,reference_value:"
 msgid "Reference"
@@ -896,7 +900,7 @@ msgstr "Selección"
 
 msgctxt "field:cassini.test.widget,sip_value:"
 msgid "SIP"
-msgstr "SORBO"
+msgstr "SIP"
 
 msgctxt "field:cassini.test.widget,text_value:"
 msgid "Text"
@@ -904,11 +908,11 @@ msgstr "Texto"
 
 msgctxt "field:cassini.test.widget,time_value:"
 msgid "Time"
-msgstr "Tiempo"
+msgstr "Hora"
 
 msgctxt "field:cassini.test.widget,timedelta_value:"
 msgid "Time Delta"
-msgstr "Delta de tiempo"
+msgstr "Duración"
 
 msgctxt "field:cassini.test.widget,timestamp_value:"
 msgid "Timestamp"
@@ -972,11 +976,11 @@ msgstr "Acción"
 
 msgctxt "field:cassini.toggle.menu.favorite,menu:"
 msgid "Menu"
-msgstr "Menús"
+msgstr "Menú"
 
 msgctxt "field:cassini.toggle.menu.item,menu:"
 msgid "Menu"
-msgstr "Menús"
+msgstr "Menú"
 
 msgctxt "field:cassini.toggle.tree.node,record:"
 msgid "Record"
@@ -1020,7 +1024,7 @@ msgstr "Componente"
 
 msgctxt "field:cassini.update.state.component,payload:"
 msgid "Payload"
-msgstr "Carga útil"
+msgstr "Contenido"
 
 msgctxt "field:cassini.update.wizard.field,field:"
 msgid "Field"
@@ -1032,7 +1036,7 @@ msgstr "Pestaña"
 
 msgctxt "field:cassini.update.x2many.field,child:"
 msgid "Child Field"
-msgstr "Campo infantil"
+msgstr "Campo del registro hijo"
 
 msgctxt "field:cassini.update.x2many.field,field:"
 msgid "Field"
@@ -1060,7 +1064,7 @@ msgstr "Acción"
 
 msgctxt "field:cassini.version.changes,update:"
 msgid "Update"
-msgstr "Actualizar"
+msgstr "Actualización"
 
 msgctxt "field:cassini.wizard.help,action:"
 msgid "Action"
@@ -1076,7 +1080,7 @@ msgstr "Pestaña"
 
 msgctxt "field:cassini.wizard.help,update:"
 msgid "Update"
-msgstr "Actualizar"
+msgstr "Actualización"
 
 msgctxt "field:cassini.wizard.step,state:"
 msgid "State"
@@ -1152,491 +1156,491 @@ msgstr "Valor"
 
 msgctxt "model:cassini.activate.tab,string:"
 msgid "Cassini Activate Tab"
-msgstr "Pestaña de activación de Cassini"
+msgstr "Cassini – Activar la pestaña"
 
 msgctxt "model:cassini.apply.search.bookmark,string:"
 msgid "Cassini Apply Search Bookmark"
-msgstr "Cassini Aplicar Buscar Marcador"
+msgstr "Cassini – Aplicar la búsqueda favorita"
 
 msgctxt "model:cassini.asset,string:"
 msgid "Cassini Asset"
-msgstr "Recurso de Cassini"
+msgstr "Cassini – Recurso estático"
 
 msgctxt "model:cassini.attachment.data,string:"
 msgid "Cassini Attachment Data"
-msgstr "Datos de los archivos adjuntos de Cassini"
+msgstr "Cassini – Datos del adjunto"
 
 msgctxt "model:cassini.attachment.preview,string:"
 msgid "Cassini Attachment Preview"
-msgstr "Vista previa del accesorio Cassini"
+msgstr "Cassini – Vista previa del adjunto"
 
 msgctxt "model:cassini.attachment.preview.navigate,string:"
 msgid "Cassini Attachment Preview Navigate"
-msgstr "Vista previa de archivos adjuntos de Cassini Navegar"
+msgstr "Cassini – Navegación entre adjuntos"
 
 msgctxt "model:cassini.attachment.upload,string:"
 msgid "Cassini Attachment Upload"
-msgstr "Carga de archivos adjuntos de Cassini"
+msgstr "Cassini – Subida de adjuntos"
 
 msgctxt "model:cassini.chat.new,string:"
 msgid "Cassini Chat New"
-msgstr "Chat de Cassini Nuevo"
+msgstr "Cassini – Nueva conversación"
 
 msgctxt "model:cassini.chat.refresh,string:"
 msgid "Cassini Chat Refresh"
-msgstr "Actualización del chat de Cassini"
+msgstr "Cassini – Actualizar la conversación"
 
 msgctxt "model:cassini.chat.request,string:"
 msgid "Cassini Chat Request"
-msgstr "Solicitud de chat de Cassini"
+msgstr "Cassini – Solicitud de chat"
 
 msgctxt "model:cassini.chat.select,string:"
 msgid "Cassini Chat Select"
-msgstr "Selección de chat de Cassini"
+msgstr "Cassini – Seleccionar la conversación"
 
 msgctxt "model:cassini.chat.speech,string:"
 msgid "Cassini Chat Speech"
-msgstr "Discurso de Cassini"
+msgstr "Cassini – Lectura en voz alta de la conversación"
 
 msgctxt "model:cassini.chat.transcribe,string:"
 msgid "Cassini Chat Transcribe"
-msgstr "Transcripción del chat de Cassini"
+msgstr "Cassini – Transcribir la grabación"
 
 msgctxt "model:cassini.close.preferences,string:"
 msgid "Cassini Close Preferences"
-msgstr "Preferencias de cierre de Cassini"
+msgstr "Cassini – Cerrar las preferencias"
 
 msgctxt "model:cassini.close.revisions,string:"
 msgid "Cassini Close Revisions"
-msgstr "Revisiones de cierre de Cassini"
+msgstr "Cassini – Cerrar las revisiones"
 
 msgctxt "model:cassini.close.tab,string:"
 msgid "Cassini Close Tab"
-msgstr "Pestaña Cassini Cerrar"
+msgstr "Cassini – Cerrar la pestaña"
 
 msgctxt "model:cassini.csv.dialog.close,string:"
 msgid "Cassini Csv Dialog Close"
-msgstr "Cerrar diálogo CSV de Cassini"
+msgstr "Cassini – Cerrar el diálogo CSV"
 
 msgctxt "model:cassini.csv.export.delete,string:"
 msgid "Cassini Csv Export Delete"
-msgstr "Eliminar exportación CSV de Cassini"
+msgstr "Cassini – Eliminar la exportación CSV"
 
 msgctxt "model:cassini.csv.export.save,string:"
 msgid "Cassini Csv Export Save"
-msgstr "Exportar a CSV de Cassini Guardar"
+msgstr "Cassini – Guardar la exportación CSV"
 
 msgctxt "model:cassini.csv.export.show,string:"
 msgid "Cassini Csv Export Show"
-msgstr "Presentación de exportación CSV de Cassini"
+msgstr "Cassini – Mostrar la exportación CSV"
 
 msgctxt "model:cassini.csv.import.autodetect,string:"
 msgid "Cassini Csv Import Autodetect"
-msgstr "Detección automática de importación de CSV de Cassini"
+msgstr "Cassini – Detección automática del formato CSV"
 
 msgctxt "model:cassini.csv.import.show,string:"
 msgid "Cassini Csv Import Show"
-msgstr "Programa de importación de Cassini Csv"
+msgstr "Cassini – Mostrar la importación CSV"
 
 msgctxt "model:cassini.csv.relation.fields,string:"
 msgid "Cassini Csv Relation Fields"
-msgstr "Campos de relación CSV de Cassini"
+msgstr "Cassini – Campos de relación del CSV"
 
 msgctxt "model:cassini.delete.record,string:"
 msgid "Cassini Delete Record"
-msgstr "Cassini Eliminar registro"
+msgstr "Cassini – Eliminar el registro"
 
 msgctxt "model:cassini.delete.records,string:"
 msgid "Cassini Delete Records"
-msgstr "Cassini Eliminar registros"
+msgstr "Cassini – Eliminar los registros"
 
 msgctxt "model:cassini.delete.search.bookmark,string:"
 msgid "Cassini Delete Search Bookmark"
-msgstr "Cassini Eliminar Buscar Marcador"
+msgstr "Cassini – Eliminar la búsqueda favorita"
 
 msgctxt "model:cassini.demo,string:"
 msgid "Cassini Demo"
-msgstr "Demostración de Cassini"
+msgstr "Cassini – Demostración"
 
 msgctxt "model:cassini.demo.update,string:"
 msgid "Cassini Demo Update"
-msgstr "Actualización de la demostración de Cassini"
+msgstr "Cassini – Actualizar la demostración"
 
 msgctxt "model:cassini.download.binary,string:"
 msgid "Cassini Download Binary"
-msgstr "Descarga del binario de Cassini"
+msgstr "Cassini – Descargar el archivo binario"
 
 msgctxt "model:cassini.download.x2many.binary,string:"
 msgid "Cassini Download X2Many Binary"
-msgstr "Descarga binaria de Cassini X2Many"
+msgstr "Cassini – Descargar el archivo binario relacionado"
 
 msgctxt "model:cassini.duplicate.record,string:"
 msgid "Cassini Duplicate Record"
-msgstr "Registro duplicado de Cassini"
+msgstr "Cassini – Duplicar el registro"
 
 msgctxt "model:cassini.export.records,string:"
 msgid "Cassini Export Records"
-msgstr "Registros de exportación de Cassini"
+msgstr "Cassini – Exportar los registros"
 
 msgctxt "model:cassini.global.search,string:"
 msgid "Cassini Global Search"
-msgstr "Búsqueda global de Cassini"
+msgstr "Cassini – Búsqueda global"
 
 msgctxt "model:cassini.global.search.results,string:"
 msgid "Cassini Global Search Results"
-msgstr "Resultados de la búsqueda global de Cassini"
+msgstr "Cassini – Resultados de la búsqueda global"
 
 msgctxt "model:cassini.help.documentation,string:"
 msgid "Cassini Help Documentation"
-msgstr "Documentación de ayuda de Cassini"
+msgstr "Cassini – Documentación de ayuda"
 
 msgctxt "model:cassini.help.nan.options,string:"
 msgid "Cassini Help Nan Options"
-msgstr "Opciones de ayuda de Cassini para Nan"
+msgstr "Cassini – Opciones de ayuda de los NaNs"
 
 msgctxt "model:cassini.help.panel,string:"
 msgid "Cassini Help Panel"
-msgstr "Panel de ayuda de Cassini"
+msgstr "Cassini – Panel de ayuda"
 
 msgctxt "model:cassini.help.resource,string:"
 msgid "Cassini Help Resource"
-msgstr "Recursos de ayuda de Cassini"
+msgstr "Cassini – Recurso de ayuda"
 
 msgctxt "model:cassini.help.section,string:"
 msgid "Cassini Help Section"
-msgstr "Sección de ayuda de Cassini"
+msgstr "Cassini – Sección de ayuda"
 
 msgctxt "model:cassini.help.updates,string:"
 msgid "Cassini Help Updates"
-msgstr "Actualizaciones de ayuda de Cassini"
+msgstr "Cassini – Novedades de la ayuda"
 
 msgctxt "model:cassini.import.records,string:"
 msgid "Cassini Import Records"
-msgstr "Discos de importación Cassini"
+msgstr "Cassini – Importar los registros"
 
 msgctxt "model:cassini.index,string:"
 msgid "Cassini Index"
-msgstr "Índice de Cassini"
+msgstr "Cassini – Índice"
 
 msgctxt "model:cassini.load.tree.records,string:"
 msgid "Cassini Load Tree Records"
-msgstr "Registros del árbol de carga de Cassini"
+msgstr "Cassini – Cargar los registros de la lista"
 
 msgctxt "model:cassini.login,string:"
 msgid "Cassini Login"
-msgstr "Inicio de sesión de Cassini"
+msgstr "Cassini – Inicio de sesión"
 
 msgctxt "model:cassini.login.form,string:"
 msgid "Cassini Login Form"
-msgstr "Formulario de inicio de sesión de Cassini"
+msgstr "Cassini – Formulario de inicio de sesión"
 
 msgctxt "model:cassini.login.page,string:"
 msgid "Cassini Login Page"
-msgstr "Página de inicio de sesión de Cassini"
+msgstr "Cassini – Página de inicio de sesión"
 
 msgctxt "model:cassini.logout,string:"
 msgid "Cassini Logout"
-msgstr "Cierre de sesión de Cassini"
+msgstr "Cassini – Cerrar sesión"
 
 msgctxt "model:cassini.menu,string:"
 msgid "Cassini Menu"
-msgstr "Menú de Cassini"
+msgstr "Cassini – Menú"
 
 msgctxt "model:cassini.move.calendar.record,string:"
 msgid "Cassini Move Calendar Record"
-msgstr "Registro del calendario de movimientos de Cassini"
+msgstr "Cassini – Mover el registro del calendario"
 
 msgctxt "model:cassini.move.tree.record,string:"
 msgid "Cassini Move Tree Record"
-msgstr "Registro de movimiento de árboles de Cassini"
+msgstr "Cassini – Mover el registro de la lista"
 
 msgctxt "model:cassini.navigate.calendar,string:"
 msgid "Cassini Navigate Calendar"
-msgstr "Calendario de navegación de Cassini"
+msgstr "Cassini – Navegación por el calendario"
 
 msgctxt "model:cassini.new.calendar.record,string:"
 msgid "Cassini New Calendar Record"
-msgstr "Cassini establece un nuevo récord en el calendario."
+msgstr "Cassini – Nuevo registro de calendario"
 
 msgctxt "model:cassini.new.record,string:"
 msgid "Cassini New Record"
-msgstr "Cassini establece un nuevo récord."
+msgstr "Cassini – Nuevo registro"
 
 msgctxt "model:cassini.open.action,string:"
 msgid "Cassini Open Action"
-msgstr "Acción abierta de Cassini"
+msgstr "Cassini – Abrir la acción"
 
 msgctxt "model:cassini.open.menu,string:"
 msgid "Cassini Open Menu"
-msgstr "Menú abierto de Cassini"
+msgstr "Cassini – Abrir el menú"
 
 msgctxt "model:cassini.open.notification,string:"
 msgid "Cassini Open Notification"
-msgstr "Notificación abierta de Cassini"
+msgstr "Cassini – Abrir la notificación"
 
 msgctxt "model:cassini.open.notifications,string:"
 msgid "Cassini Open Notifications"
-msgstr "Notificaciones abiertas de Cassini"
+msgstr "Cassini – Abrir las notificaciones"
 
 msgctxt "model:cassini.open.related,string:"
 msgid "Cassini Open Related"
-msgstr "Cassini Abierto Relacionado"
+msgstr "Cassini – Abrir los registros relacionados"
 
 msgctxt "model:cassini.open.relation.new,string:"
 msgid "Cassini Open Relation New"
-msgstr "Cassini abre nueva relación"
+msgstr "Cassini – Abrir un nuevo registro relacionado"
 
 msgctxt "model:cassini.open.relation.record,string:"
 msgid "Cassini Open Relation Record"
-msgstr "Registro de relaciones abiertas de Cassini"
+msgstr "Cassini – Abrir el registro relacionado"
 
 msgctxt "model:cassini.open.resource,string:"
 msgid "Cassini Open Resource"
-msgstr "Recursos abiertos de Cassini"
+msgstr "Cassini – Abrir el recurso"
 
 msgctxt "model:cassini.page.layout,string:"
 msgid "Cassini Page Layout"
-msgstr "Disposición de página de Cassini"
+msgstr "Cassini – Diseño de la página"
 
 msgctxt "model:cassini.page.records,string:"
 msgid "Cassini Page Records"
-msgstr "Registros de páginas de Cassini"
+msgstr "Cassini – Paginación de los registros"
 
 msgctxt "model:cassini.preference.binary,string:"
 msgid "Cassini Preference Binary"
-msgstr "Binario de preferencias de Cassini"
+msgstr "Cassini – Archivo binario de las preferencias"
 
 msgctxt "model:cassini.preferences,string:"
 msgid "Cassini Preferences"
-msgstr "Preferencias de Cassini"
+msgstr "Cassini – Preferencias"
 
 msgctxt "model:cassini.reference.autocomplete,string:"
 msgid "Cassini Reference Autocomplete"
-msgstr "Autocompletar la referencia de Cassini"
+msgstr "Cassini – Autocompletado de referencias"
 
 msgctxt "model:cassini.relation.autocomplete,string:"
 msgid "Cassini Relation Autocomplete"
-msgstr "Autocompletar la relación de Cassini"
+msgstr "Cassini – Autocompletado de relaciones"
 
 msgctxt "model:cassini.relation.search,string:"
 msgid "Cassini Relation Search"
-msgstr "Búsqueda de relaciones de Cassini"
+msgstr "Cassini – Búsqueda de registros relacionados"
 
 msgctxt "model:cassini.reload.tab,string:"
 msgid "Cassini Reload Tab"
-msgstr "Pestaña de recarga de Cassini"
+msgstr "Cassini – Recargar la pestaña"
 
 msgctxt "model:cassini.report.download,string:"
 msgid "Cassini Report Download"
-msgstr "Descargar informe de Cassini"
+msgstr "Cassini – Descarga del informe"
 
 msgctxt "model:cassini.resize.tree.columns,string:"
 msgid "Cassini Resize Tree Columns"
-msgstr "Cassini Redimensionar columnas de árbol"
+msgstr "Cassini – Ajustar el ancho de las columnas de la lista"
 
 msgctxt "model:cassini.resolve.unsaved.changes,string:"
 msgid "Cassini Resolve Unsaved Changes"
-msgstr "Cassini resuelve los cambios no guardados"
+msgstr "Cassini – Gestionar los cambios sin guardar"
 
 msgctxt "model:cassini.revert.record,string:"
 msgid "Cassini Revert Record"
-msgstr "Registro de reversión de Cassini"
+msgstr "Cassini – Deshacer los cambios del registro"
 
 msgctxt "model:cassini.run.button,string:"
 msgid "Cassini Run Button"
-msgstr "Botón de ejecución de Cassini"
+msgstr "Cassini – Ejecutar la acción del botón"
 
 msgctxt "model:cassini.save.preferences,string:"
 msgid "Cassini Save Preferences"
-msgstr "Preferencias de guardado de Cassini"
+msgstr "Cassini – Guardar las preferencias"
 
 msgctxt "model:cassini.save.record,string:"
 msgid "Cassini Save Record"
-msgstr "Cassini guarda el récord"
+msgstr "Cassini – Guardar el registro"
 
 msgctxt "model:cassini.save.records,string:"
 msgid "Cassini Save Records"
-msgstr "Registros de Cassini Save"
+msgstr "Cassini – Guardar los registros"
 
 msgctxt "model:cassini.save.search.bookmark,string:"
 msgid "Cassini Save Search Bookmark"
-msgstr "Cassini Guardar búsqueda Marcador"
+msgstr "Cassini – Guardar la búsqueda favorita"
 
 msgctxt "model:cassini.scan.code,string:"
 msgid "Cassini Scan Code"
-msgstr "Código de escaneo de Cassini"
+msgstr "Cassini – Escanear el código"
 
 msgctxt "model:cassini.search,string:"
 msgid "Cassini Search"
-msgstr "Búsqueda de Cassini"
+msgstr "Cassini – Búsqueda"
 
 msgctxt "model:cassini.search.bookmark.dialog,string:"
 msgid "Cassini Search Bookmark Dialog"
-msgstr "Cuadro de diálogo de marcadores de búsqueda de Cassini"
+msgstr "Cassini – Diálogo de búsquedas favoritas"
 
 msgctxt "model:cassini.search.draft,string:"
 msgid "Cassini Search Draft"
-msgstr "Borrador de la búsqueda de Cassini"
+msgstr "Cassini – Borrador de búsqueda"
 
 msgctxt "model:cassini.select.all.records,string:"
 msgid "Cassini Select All Records"
-msgstr "Cassini Seleccionar todos los registros"
+msgstr "Cassini – Seleccionar todos los registros"
 
 msgctxt "model:cassini.select.neighbor,string:"
 msgid "Cassini Select Neighbor"
-msgstr "Cassini Select Vecino"
+msgstr "Cassini – Seleccionar el registro adyacente"
 
 msgctxt "model:cassini.select.record,string:"
 msgid "Cassini Select Record"
-msgstr "Registro Selecto de Cassini"
+msgstr "Cassini – Seleccionar el registro"
 
 msgctxt "model:cassini.set.calendar.mode,string:"
 msgid "Cassini Set Calendar Mode"
-msgstr "Cassini establece el modo calendario."
+msgstr "Cassini – Establecer el modo del calendario"
 
 msgctxt "model:cassini.set.revision,string:"
 msgid "Cassini Set Revision"
-msgstr "Revisión del conjunto Cassini"
+msgstr "Cassini – Establecer la revisión"
 
 msgctxt "model:cassini.share.login,string:"
 msgid "Cassini Share Login"
-msgstr "Inicio de sesión para compartir de Cassini"
+msgstr "Cassini – Inicio de sesión para un enlace compartido"
 
 msgctxt "model:cassini.share.tab,string:"
 msgid "Cassini Share Tab"
-msgstr "Pestaña compartida de Cassini"
+msgstr "Cassini – Compartir la pestaña"
 
 msgctxt "model:cassini.shell,string:"
 msgid "Cassini Shell"
-msgstr "Interfaz de Cassini"
+msgstr "Cassini – Interfaz principal"
 
 msgctxt "model:cassini.shell.control,string:"
 msgid "Cassini Shell Control"
-msgstr "Control de la capa de Cassini"
+msgstr "Cassini – Control de la interfaz principal"
 
 msgctxt "model:cassini.show.revisions,string:"
 msgid "Cassini Show Revisions"
-msgstr "Revisiones del programa Cassini"
+msgstr "Cassini – Mostrar las revisiones"
 
 msgctxt "model:cassini.sort.records,string:"
 msgid "Cassini Sort Records"
-msgstr "Registros de clasificación de Cassini"
+msgstr "Cassini – Ordenar los registros"
 
 msgctxt "model:cassini.state.component,string:"
 msgid "Cassini State Component"
-msgstr "Componente del estado de Cassini"
+msgstr "Cassini – Componente de estado"
 
 msgctxt "model:cassini.stateful.component,string:"
 msgid "Cassini Stateful Component"
-msgstr "Componente estatal de Cassini"
+msgstr "Cassini – Componente con estado"
 
 msgctxt "model:cassini.switch.domain,string:"
 msgid "Cassini Switch Domain"
-msgstr "Dominio de conmutación de Cassini"
+msgstr "Cassini – Cambiar de dominio"
 
 msgctxt "model:cassini.switch.page,string:"
 msgid "Cassini Switch Page"
-msgstr "Página de conmutación de Cassini"
+msgstr "Cassini – Cambiar de página"
 
 msgctxt "model:cassini.switch.preference.page,string:"
 msgid "Cassini Switch Preference Page"
-msgstr "Página de preferencias del conmutador Cassini"
+msgstr "Cassini – Cambiar de página de preferencias"
 
 msgctxt "model:cassini.switch.view,string:"
 msgid "Cassini Switch View"
-msgstr "Vista del interruptor Cassini"
+msgstr "Cassini – Cambiar de vista"
 
 msgctxt "model:cassini.test.pyson_state,string:"
 msgid "Cassini Test Pyson State"
-msgstr "Prueba de Cassini Estado de Pyson"
+msgstr "Cassini – Estado PYSON de prueba"
 
 msgctxt "model:cassini.test.tree.node,string:"
 msgid "Cassini Test Tree Node"
-msgstr "Nodo del árbol de prueba de Cassini"
+msgstr "Cassini – Nodo de árbol de prueba"
 
 msgctxt "model:cassini.test.widget,string:"
 msgid "Cassini Test Widget"
-msgstr "Widget de prueba de Cassini"
+msgstr "Cassini – Widget de prueba"
 
 msgctxt "model:cassini.test.widget-res.group,string:"
 msgid "Cassini Test Widget - Group"
-msgstr "Widget de prueba de Cassini - Grupo"
+msgstr "Cassini – Widget de prueba - Grupo"
 
 msgctxt "model:cassini.test.widget-res.group.one2one,string:"
 msgid "Cassini Test Widget - Group One2One"
-msgstr "Widget de prueba de Cassini - Grupo One2One"
+msgstr "Cassini – Widget de prueba - Grupo uno a uno"
 
 msgctxt "model:cassini.test.widget.child,string:"
 msgid "Cassini Test Widget Child"
-msgstr "Widget de prueba Cassini hijo"
+msgstr "Cassini – Widget de prueba hijo"
 
 msgctxt "model:cassini.test.widget.currency,string:"
 msgid "Cassini Test Widget Currency"
-msgstr "Widget de prueba de Cassini Moneda"
+msgstr "Cassini – Moneda del widget de prueba"
 
 msgctxt "model:cassini.toggle.active,string:"
 msgid "Cassini Toggle Active"
-msgstr "Cassini Activar"
+msgstr "Cassini – Mostrar u ocultar los registros inactivos"
 
 msgctxt "model:cassini.toggle.column,string:"
 msgid "Cassini Toggle Column"
-msgstr "Columna de alternancia Cassini"
+msgstr "Cassini – Mostrar u ocultar la columna"
 
 msgctxt "model:cassini.toggle.menu.favorite,string:"
 msgid "Cassini Toggle Menu Favorite"
-msgstr "Menú Cassini Alternar Favorito"
+msgstr "Cassini – Añadir o quitar el menú de favoritos"
 
 msgctxt "model:cassini.toggle.menu.item,string:"
 msgid "Cassini Toggle Menu Item"
-msgstr "Elemento del menú Cassini"
+msgstr "Cassini – Expandir o contraer la entrada del menú"
 
 msgctxt "model:cassini.toggle.tree.node,string:"
 msgid "Cassini Toggle Tree Node"
-msgstr "Nodo de árbol de alternancia de Cassini"
+msgstr "Cassini – Expandir o contraer el nodo del árbol"
 
 msgctxt "model:cassini.toolbar.action,string:"
 msgid "Cassini Toolbar Action"
-msgstr "Acción de la barra de herramientas de Cassini"
+msgstr "Cassini – Acción de la barra de herramientas"
 
 msgctxt "model:cassini.update.field,string:"
 msgid "Cassini Update Field"
-msgstr "Campo de actualización de Cassini"
+msgstr "Cassini – Actualizar el campo"
 
 msgctxt "model:cassini.update.preference.field,string:"
 msgid "Cassini Update Preference Field"
-msgstr "Campo de preferencias de actualización de Cassini"
+msgstr "Cassini – Actualizar el campo de preferencias"
 
 msgctxt "model:cassini.update.state.component,string:"
 msgid "Cassini Update State Component"
-msgstr "Componente de actualización de estado de Cassini"
+msgstr "Cassini – Actualizar el componente de estado"
 
 msgctxt "model:cassini.update.wizard.field,string:"
 msgid "Cassini Update Wizard Field"
-msgstr "Campo del mago de actualización de Cassini"
+msgstr "Cassini – Actualizar el campo del asistente"
 
 msgctxt "model:cassini.update.x2many.field,string:"
 msgid "Cassini Update X2Many Field"
-msgstr "Actualización de Cassini Campo X2Many"
+msgstr "Cassini – Actualizar el campo de relación múltiple"
 
 msgctxt "model:cassini.version.changes,string:"
 msgid "Cassini Version Changes"
-msgstr "Cambios en la versión de Cassini"
+msgstr "Cassini – Cambios de versión"
 
 msgctxt "model:cassini.wizard.help,string:"
 msgid "Cassini Wizard Help"
-msgstr "Ayuda del mago Cassini"
+msgstr "Cassini – Ayuda del asistente"
 
 msgctxt "model:cassini.wizard.step,string:"
 msgid "Cassini Wizard Step"
-msgstr "Paso del mago de Cassini"
+msgstr "Cassini – Paso del asistente"
 
 msgctxt "model:cassini.workspace,string:"
 msgid "Cassini Workspace"
-msgstr "Espacio de trabajo de Cassini"
+msgstr "Cassini – Espacio de trabajo"
 
 msgctxt "model:cassini.x2many.action,string:"
 msgid "Cassini X2Many Action"
-msgstr "Cassini X2 Muchas acciones"
+msgstr "Cassini – Acción de la relación múltiple"
 
 msgctxt ""
 "model:ir.message,text:msg_a_cassini_session_can_only_have_one_workspace_4bb90d57"
@@ -1645,7 +1649,7 @@ msgstr "Una sesión de Cassini solo puede tener un espacio de trabajo."
 
 msgctxt "selection:cassini.attachment.preview.navigate,direction:"
 msgid "Next"
-msgstr "Próximo"
+msgstr "Siguiente"
 
 msgctxt "selection:cassini.attachment.preview.navigate,direction:"
 msgid "Previous"
@@ -1726,7 +1730,7 @@ msgstr "(Zona horaria CET/CEST)"
 
 msgctxt "xgettext:x:"
 msgid "A bookmark name and search are required"
-msgstr "Se requiere un nombre de marcador y una búsqueda"
+msgstr "Es necesario indicar un nombre y una búsqueda"
 
 msgctxt "xgettext:x:"
 msgid "A component name and callable renderer are required"
@@ -1837,7 +1841,7 @@ msgstr "Vista previa del adjunto"
 
 msgctxt "xgettext:x:"
 msgid "Attachments"
-msgstr "Aadjuntos"
+msgstr "Adjuntos"
 
 msgctxt "xgettext:x:"
 msgid "Auto-Detect"
@@ -1857,7 +1861,7 @@ msgstr "Acciones binarias"
 
 msgctxt "xgettext:x:"
 msgid "Bookmark Name"
-msgstr "Nombre del marcador"
+msgstr "Nombre de la búsqueda favorita"
 
 msgctxt "xgettext:x:"
 msgid "Bookmark this filter"
@@ -1903,7 +1907,7 @@ msgstr "Seguir editando"
 
 msgctxt "xgettext:x:"
 msgid "Notifications\nPreferences and company\nLog out"
-msgstr "Notificaciones\nPreferencias y empresa\nSalir"
+msgstr "Notificaciones\nPreferencias y empresa\nCerrar sesión"
 
 msgctxt "xgettext:x:"
 msgid "Choose a CSV file to import"
@@ -1944,7 +1948,7 @@ msgstr "Limpiar"
 
 msgctxt "xgettext:x:"
 msgid "Clear the field"
-msgstr "Vacíar el campo"
+msgstr "Vaciar el campo"
 
 msgctxt "xgettext:x:"
 msgid "Close"
@@ -1957,7 +1961,7 @@ msgstr "Cerrar %(tab)s"
 
 msgctxt "xgettext:x:"
 msgid "Close Tab"
-msgstr "Cerrar pestaña"
+msgstr "Cerrar la pestaña"
 
 msgctxt "xgettext:x:"
 msgid "Close all tabs?"
@@ -2029,7 +2033,7 @@ msgstr "Se ha copiado al portapapeles."
 
 msgctxt "xgettext:x:"
 msgid "Copy Selected Records"
-msgstr "Copiar registros seleccionados"
+msgstr "Copiar los registros seleccionados"
 
 msgctxt "xgettext:x:"
 msgid "Copying %(count)s records to the clipboard…"
@@ -2105,7 +2109,7 @@ msgstr "Por defecto"
 
 msgctxt "xgettext:x:"
 msgid "Delete"
-msgstr "Borrar"
+msgstr "Eliminar"
 
 msgctxt "xgettext:x:"
 msgid "Delete Export"
@@ -2192,7 +2196,7 @@ msgstr "Expandir el nodo"
 
 msgctxt "xgettext:x:"
 msgid "Export"
-msgstr "Exportación"
+msgstr "Exportar"
 
 msgctxt "xgettext:x:"
 msgid "Export Name"
@@ -2264,7 +2268,7 @@ msgstr "Acciones de la imagen"
 
 msgctxt "xgettext:x:"
 msgid "Import"
-msgstr "Importe"
+msgstr "Importar"
 
 msgctxt "xgettext:x:"
 msgid "Increment"
@@ -2328,7 +2332,7 @@ msgstr "Cerrar sesión"
 
 msgctxt "xgettext:x:"
 msgid "Logs"
-msgstr "Registros"
+msgstr "Historial"
 
 msgctxt "xgettext:x:"
 msgid "Manage..."
@@ -2336,7 +2340,7 @@ msgstr "Gestionar..."
 
 msgctxt "xgettext:x:"
 msgid "Menu"
-msgstr "Menús"
+msgstr "Menú"
 
 msgctxt "xgettext:x:"
 msgid "Message"
@@ -2393,7 +2397,7 @@ msgstr "Registro nuevo"
 
 msgctxt "xgettext:x:"
 msgid "Next"
-msgstr "Próximo"
+msgstr "Siguiente"
 
 msgctxt "xgettext:x:"
 msgid "Next page"
@@ -2417,7 +2421,7 @@ msgstr "No hay adjuntos"
 
 msgctxt "xgettext:x:"
 msgid "No bookmarks"
-msgstr "No hay marcadores"
+msgstr "No hay búsquedas favoritas"
 
 msgctxt "xgettext:x:"
 msgid "No documentation found."
@@ -2635,7 +2639,7 @@ msgstr "No se ha cargado la asistencia remota."
 
 msgctxt "xgettext:x:"
 msgid "Remove"
-msgstr "Eliminar"
+msgstr "Quitar"
 
 #, python-format
 msgctxt "xgettext:x:"
@@ -2681,6 +2685,10 @@ msgid "Resize %(column)s column"
 msgstr "Redimensionar la columna %(column)s"
 
 msgctxt "xgettext:x:"
+msgid "Revision %s"
+msgstr "Revisión %s"
+
+msgctxt "xgettext:x:"
 msgid "Revisions"
 msgstr "Revisiones"
 
@@ -2690,7 +2698,7 @@ msgstr "Reintentar"
 
 msgctxt "xgettext:x:"
 msgid "Save"
-msgstr "Ahorrar"
+msgstr "Guardar"
 
 msgctxt "xgettext:x:"
 msgid "Save As..."
@@ -2763,7 +2771,7 @@ msgstr "Buscar documentación…"
 
 msgctxt "xgettext:x:"
 msgid "Search for records before adding a bookmark"
-msgstr "Busque registros antes de añadir un marcador"
+msgstr "Busque registros antes de añadir una búsqueda favorita"
 
 msgctxt "xgettext:x:"
 msgid "Search records"
@@ -2791,7 +2799,7 @@ msgstr "Compartir pestaña"
 
 msgctxt "xgettext:x:"
 msgid "See tickets"
-msgstr "Ver tiques"
+msgstr "Ver los tiques"
 
 msgctxt "xgettext:x:"
 msgid "Select"
@@ -2800,7 +2808,7 @@ msgstr "Seleccionar"
 #, python-format
 msgctxt "xgettext:x:"
 msgid "Select %(record)s"
-msgstr "Selecciona %(record)s"
+msgstr "Seleccionar %(record)s"
 
 msgctxt "xgettext:x:"
 msgid "Select a predefined export"
@@ -2856,7 +2864,7 @@ msgstr "Mostrar registros inactivos"
 
 msgctxt "xgettext:x:"
 msgid "Show this help"
-msgstr "Muestra esta ayuda"
+msgstr "Mostrar esta ayuda"
 
 msgctxt "xgettext:x:"
 msgid "Show/Hide access keys"
@@ -3084,7 +3092,7 @@ msgstr "Esta relación no se puede leer"
 
 msgctxt "xgettext:x:"
 msgid "This search bookmark can not be removed"
-msgstr "Este marcador de búsqueda no se puede eliminar"
+msgstr "No se puede eliminar esta búsqueda favorita"
 
 msgctxt "xgettext:x:"
 msgid "This tab can not be reloaded"
@@ -3175,19 +3183,19 @@ msgstr "Campo binario desconocido"
 #, python-format
 msgctxt "xgettext:x:"
 msgid "Unknown button %s"
-msgstr "No se ha encontrado: botón %s"
+msgstr "Botón desconocido: %s"
 
 msgctxt "xgettext:x:"
 msgid "Unknown calendar direction"
-msgstr "No se ha encontrado: dirección del calendario"
+msgstr "Dirección del calendario desconocida"
 
 msgctxt "xgettext:x:"
 msgid "Unknown calendar mode"
-msgstr "No se ha encontrado: modo del calendario"
+msgstr "Modo del calendario desconocido"
 
 msgctxt "xgettext:x:"
 msgid "Unknown calendar record"
-msgstr "No se ha encontrado: registro del calendario"
+msgstr "Registro del calendario desconocido"
 
 #, python-format
 msgctxt "xgettext:x:"
@@ -3196,7 +3204,7 @@ msgstr "Cabecera de columna \"%(header)s\" desconocida"
 
 msgctxt "xgettext:x:"
 msgid "Unknown conversation"
-msgstr "No se ha encontrado: conversación"
+msgstr "Conversación desconocida"
 
 msgctxt "xgettext:x:"
 msgid "Unknown dashboard"
@@ -3204,98 +3212,98 @@ msgstr "Panel desconocido"
 
 msgctxt "xgettext:x:"
 msgid "Unknown demo action"
-msgstr "No se ha encontrado: acción de demostración"
+msgstr "Acción de demostración desconocida"
 
 msgctxt "xgettext:x:"
 msgid "Unknown demo task"
-msgstr "No se ha encontrado: tarea de demostración"
+msgstr "Tarea de demostración desconocida"
 
 msgctxt "xgettext:x:"
 msgid "Unknown documentation action"
-msgstr "No se ha encontrado: acción de documentación"
+msgstr "Acción de documentación desconocida"
 
 msgctxt "xgettext:x:"
 msgid "Unknown domain tab"
-msgstr "No se ha encontrado: pestaña de dominio"
+msgstr "Pestaña de dominio desconocida"
 
 msgctxt "xgettext:x:"
 msgid "Unknown favorite action"
-msgstr "No se ha encontrado: acción de favoritos"
+msgstr "Acción de favoritos desconocida"
 
 #, python-format
 msgctxt "xgettext:x:"
 msgid "Unknown field %s"
-msgstr "No se ha encontrado: campo %s"
+msgstr "Campo desconocido: %s"
 
 msgctxt "xgettext:x:"
 msgid "Unknown help resource"
-msgstr "No se ha encontrado: recurso de ayuda"
+msgstr "Recurso de ayuda desconocido"
 
 msgctxt "xgettext:x:"
 msgid "Unknown help section"
-msgstr "No se ha encontrado: sección de ayuda"
+msgstr "Sección de ayuda desconocida"
 
 msgctxt "xgettext:x:"
 msgid "Unknown leave action"
-msgstr "No se ha encontrado: acción de salida"
+msgstr "Acción de salida desconocida"
 
 msgctxt "xgettext:x:"
 msgid "Unknown menu action"
-msgstr "No se ha encontrado: acción de menú"
+msgstr "Acción de menú desconocida"
 
 msgctxt "xgettext:x:"
 msgid "Unknown menu item"
-msgstr "No se ha encontrado: elemento de menú"
+msgstr "Elemento de menú desconocido"
 
 msgctxt "xgettext:x:"
 msgid "Unknown notification"
-msgstr "No se ha encontrado: notificación"
+msgstr "Notificación desconocida"
 
 msgctxt "xgettext:x:"
 msgid "Unknown optional column"
-msgstr "No se ha encontrado: columna opcional"
+msgstr "Columna opcional desconocida"
 
 msgctxt "xgettext:x:"
 msgid "Unknown page direction"
-msgstr "No se ha encontrado: dirección de página"
+msgstr "Dirección de página desconocida"
 
 msgctxt "xgettext:x:"
 msgid "Unknown predefined export"
-msgstr "No se ha encontrado: exportación predefinida"
+msgstr "Exportación predefinida desconocida"
 
 #, python-format
 msgctxt "xgettext:x:"
 msgid "Unknown preference field %s"
-msgstr "No se ha encontrado: campo de preferencias %s"
+msgstr "Campo de preferencias desconocido: %s"
 
 msgctxt "xgettext:x:"
 msgid "Unknown preference record"
-msgstr "No se ha encontrado: registro de preferencias"
+msgstr "Registro de preferencias desconocido"
 
 msgctxt "xgettext:x:"
 msgid "Unknown preferences page"
-msgstr "No se ha encontrado: página de preferencias"
+msgstr "Página de preferencias desconocida"
 
 msgctxt "xgettext:x:"
 msgid "Unknown record"
-msgstr "No se ha encontrado: registro"
+msgstr "Registro desconocido"
 
 #, python-format
 msgctxt "xgettext:x:"
 msgid "Unknown record %s"
-msgstr "No se ha encontrado: registro %s"
+msgstr "Registro desconocido: %s"
 
 msgctxt "xgettext:x:"
 msgid "Unknown record direction"
-msgstr "No se ha encontrado: dirección de registro"
+msgstr "Dirección de registro desconocida"
 
 msgctxt "xgettext:x:"
 msgid "Unknown related record"
-msgstr "No se ha encontrado: registro relacionado"
+msgstr "Registro relacionado desconocido"
 
 msgctxt "xgettext:x:"
 msgid "Unknown related resource"
-msgstr "No se ha encontrado: recurso relacionado"
+msgstr "Recurso relacionado desconocido"
 
 msgctxt "xgettext:x:"
 msgid "Unknown relation column"
@@ -3307,7 +3315,7 @@ msgstr "Borrador de relación desconocido"
 
 msgctxt "xgettext:x:"
 msgid "Unknown relation field"
-msgstr "No se ha encontrado: campo de relación"
+msgstr "Campo de relación desconocido"
 
 msgctxt "xgettext:x:"
 msgid "Unknown relation parent"
@@ -3315,45 +3323,45 @@ msgstr "Padre de relación desconocido"
 
 msgctxt "xgettext:x:"
 msgid "Unknown revision"
-msgstr "No se ha encontrado: revisión"
+msgstr "Revisión desconocida"
 
 msgctxt "xgettext:x:"
 msgid "Unknown search bookmark"
-msgstr "No se ha encontrado: marcador de búsqueda"
+msgstr "Búsqueda favorita desconocida"
 
 msgctxt "xgettext:x:"
 msgid "Unknown shell action"
-msgstr "No se ha encontrado: acción de la interfaz"
+msgstr "Acción de la interfaz desconocida"
 
 msgctxt "xgettext:x:"
 msgid "Unknown sort field"
-msgstr "No se ha encontrado: campo de ordenación"
+msgstr "Campo de ordenación desconocido"
 
 #, python-format
 msgctxt "xgettext:x:"
 msgid "Unknown state component %s"
-msgstr "No se ha encontrado: componente de estado %s"
+msgstr "Componente de estado desconocido: %s"
 
 msgctxt "xgettext:x:"
 msgid "Unknown tab"
-msgstr "No se ha encontrado: pestaña"
+msgstr "Pestaña desconocida"
 
 #, python-format
 msgctxt "xgettext:x:"
 msgid "Unknown tab %s"
-msgstr "No se ha encontrado: pestaña %s"
+msgstr "Pestaña desconocida: %s"
 
 msgctxt "xgettext:x:"
 msgid "Unknown tree drop position"
-msgstr "No se ha encontrado: posición de destino del árbol"
+msgstr "Posición de destino del árbol desconocida"
 
 msgctxt "xgettext:x:"
 msgid "Unknown tree node"
-msgstr "No se ha encontrado: nodo del árbol"
+msgstr "Nodo del árbol desconocido"
 
 msgctxt "xgettext:x:"
 msgid "Unknown tree record"
-msgstr "No se ha encontrado: registro del árbol"
+msgstr "Registro del árbol desconocido"
 
 msgctxt "xgettext:x:"
 msgid "Unknown version change"
@@ -3366,11 +3374,11 @@ msgstr "Acción de cambio de versión desconocida"
 #, python-format
 msgctxt "xgettext:x:"
 msgid "Unknown wizard field %s"
-msgstr "No se ha encontrado: campo del asistente %s"
+msgstr "Campo del asistente desconocido: %s"
 
 msgctxt "xgettext:x:"
 msgid "Unknown x2many action"
-msgstr "No se ha encontrado: acción x2many"
+msgstr "Acción de relación múltiple desconocida"
 
 msgctxt "xgettext:x:"
 msgid "Unread updates"
@@ -3395,7 +3403,7 @@ msgstr "El tipo de pestaña no es compatible"
 
 msgctxt "xgettext:x:"
 msgid "Update"
-msgstr "Actualizar"
+msgstr "Actualización"
 
 msgctxt "xgettext:x:"
 msgid "Updates"
@@ -3432,7 +3440,7 @@ msgstr "La vista %s no forma parte de esta acción"
 
 msgctxt "xgettext:x:"
 msgid "View logs"
-msgstr "Ver los registros"
+msgstr "Ver el historial"
 
 msgctxt "xgettext:x:"
 msgid "Week"
@@ -3452,7 +3460,7 @@ msgstr "El asistente no tiene ninguna vista actual"
 
 msgctxt "xgettext:x:"
 msgid "Yes"
-msgstr "Si"
+msgstr "Sí"
 
 msgctxt "xgettext:x:"
 msgid "You"
@@ -3606,11 +3614,11 @@ msgstr "Mostrar/ocultar la leyenda"
 
 msgctxt "xgettext:x:"
 msgid "Enable notifications on this device"
-msgstr "Activa las notificaciones en este dispositivo"
+msgstr "Activar las notificaciones en este dispositivo"
 
 msgctxt "xgettext:x:"
 msgid "Disable notifications on this device"
-msgstr "Desactiva las notificaciones en este dispositivo"
+msgstr "Desactivar las notificaciones en este dispositivo"
 
 msgctxt "xgettext:x:"
 msgid "Notifications enabled on this device."
@@ -3679,3 +3687,159 @@ msgstr "m"
 msgctxt "xgettext:x:"
 msgid "s"
 msgstr "s"
+
+msgctxt "field:cassini.chat.request,conversation:"
+msgid "Conversation"
+msgstr "Conversación"
+
+msgctxt "field:cassini.chat.request,notify:"
+msgid "Notify"
+msgstr "Notificar"
+
+msgctxt "field:cassini.count.records,tab:"
+msgid "Tab"
+msgstr "Pestaña"
+
+msgctxt "field:cassini.download.binary,inline:"
+msgid "Inline"
+msgstr "En línea"
+
+msgctxt "field:cassini.download.x2many.binary,inline:"
+msgid "Inline"
+msgstr "En línea"
+
+msgctxt "field:cassini.help.resource,conversation:"
+msgid "Conversation"
+msgstr "Conversación"
+
+msgctxt "field:cassini.load.tree.records,clipboard:"
+msgid "Clipboard"
+msgstr "Portapapeles"
+
+msgctxt "field:cassini.menu.icon,icon_id:"
+msgid "Icon"
+msgstr "Icono"
+
+msgctxt "field:cassini.notebook.page,item:"
+msgid "Related Record"
+msgstr "Registro relacionado"
+
+msgctxt "field:cassini.notebook.page,notebook:"
+msgid "Notebook"
+msgstr "Cuaderno"
+
+msgctxt "field:cassini.notebook.page,page:"
+msgid "Page"
+msgstr "Página"
+
+msgctxt "field:cassini.notebook.page,record:"
+msgid "Record"
+msgstr "Registro"
+
+msgctxt "field:cassini.notebook.page,tab:"
+msgid "Tab"
+msgstr "Pestaña"
+
+msgctxt "field:cassini.record.chat,action:"
+msgid "Action"
+msgstr "Acción"
+
+msgctxt "field:cassini.record.chat,content:"
+msgid "Content"
+msgstr "Contenido"
+
+msgctxt "field:cassini.record.chat,record:"
+msgid "Record"
+msgstr "Registro"
+
+msgctxt "field:cassini.record.chat,tab:"
+msgid "Tab"
+msgstr "Pestaña"
+
+msgctxt "field:cassini.relation.search,operation:"
+msgid "Operation"
+msgstr "Operación"
+
+msgctxt "field:cassini.run.button,row:"
+msgid "Row"
+msgstr "Fila"
+
+msgctxt "field:cassini.search.draft,applied:"
+msgid "Applied Search"
+msgstr "Búsqueda aplicada"
+
+msgctxt "field:cassini.select.record,keep_unloaded:"
+msgid "Keep unloaded selection"
+msgstr "Mantener la selección de los registros no cargados"
+
+msgctxt "field:cassini.share.tab.link,tab:"
+msgid "Tab"
+msgstr "Pestaña"
+
+msgctxt "field:cassini.tree.relation.names,field:"
+msgid "Field"
+msgstr "Campo"
+
+msgctxt "field:cassini.tree.relation.names,model:"
+msgid "Model"
+msgstr "Modelo"
+
+msgctxt "field:cassini.tree.relation.names,record:"
+msgid "Record"
+msgstr "Registro"
+
+msgctxt "field:cassini.tree.relation.names,tab:"
+msgid "Tab"
+msgstr "Pestaña"
+
+msgctxt "field:cassini.x2many.action,visible:"
+msgid "Visible"
+msgstr "Visible"
+
+msgctxt "model:cassini.count.records,string:"
+msgid "Cassini Count Records"
+msgstr "Cassini – Recuento de registros"
+
+msgctxt "model:cassini.menu.icon,string:"
+msgid "Cassini Menu Icon"
+msgstr "Cassini – Icono del menú"
+
+msgctxt "model:cassini.notebook.page,string:"
+msgid "Cassini Notebook Page"
+msgstr "Cassini – Página del cuaderno"
+
+msgctxt "model:cassini.record.chat,string:"
+msgid "Cassini Record Chat"
+msgstr "Cassini – Conversación del registro"
+
+msgctxt "model:cassini.share.tab.link,string:"
+msgid "Cassini Share Tab Link"
+msgstr "Cassini – Enlace para compartir la pestaña"
+
+msgctxt "model:cassini.tree.relation.names,string:"
+msgid "Cassini Tree Relation Names"
+msgstr "Cassini – Nombres de los registros relacionados de la lista"
+
+msgctxt "xgettext:x:"
+msgid "Move event next"
+msgstr "Mover el evento al día siguiente"
+
+msgctxt "xgettext:x:"
+msgid "Move event previous"
+msgstr "Mover el evento al día anterior"
+
+msgctxt "xgettext:x:"
+msgid "Unsupported view: %s"
+msgstr "Vista no admitida: %s"
+
+msgctxt "xgettext:x:"
+msgid "WebAuthn QR code"
+msgstr "Código QR de WebAuthn"
+
+msgctxt "xgettext:x:"
+msgid "Week of %(date)s"
+msgstr "Semana del %(date)s"
+
+msgctxt "xgettext:x:"
+msgid "nantic_connection is not installed"
+msgstr "El módulo nantic_connection no está instalado"
