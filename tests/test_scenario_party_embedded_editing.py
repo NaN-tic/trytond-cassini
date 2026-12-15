@@ -279,3 +279,19 @@ class TestPartyEmbeddedEditing(WebTestCase):
         expect(contact_values.nth(0)).to_have_value('third@example.test')
         expect(contact_values.nth(1)).to_have_value('edited@example.test')
         expect(contact_values.nth(2)).to_have_value('second@example.test')
+
+        # Opening a contact should leave the party form mounted.
+        contact = contact_values.nth(1).element_handle()
+        contact_values.nth(1).dblclick()
+        dialog = page.locator('.vs-relation-record-dialog')
+        email = dialog.locator('[data-field="email"] input')
+        expect(email).to_be_editable()
+        expect(email).to_have_value('edited@example.test')
+        self.assertTrue(contact.evaluate('el => el.isConnected'))
+        expect(dialog.locator(
+            '.vs-relation-navigation-position')).to_have_text('2 / 3')
+        dialog.get_by_role('button', name='Next', exact=True).click()
+        expect(email).to_have_value('second@example.test')
+        dialog.get_by_role('button', name='Cancel', exact=True).click()
+        expect(dialog).to_have_count(0)
+        expect(contact_values).to_have_count(3)

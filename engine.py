@@ -246,16 +246,14 @@ class CassiniEngine:
 
     def open_relation_modal(
             self, parent_tab_id, model_name, record_id, title=None,
-            record_ids=None):
+            record_ids=None, origin=None):
         parent = self._tab(parent_tab_id)
         if parent.get('kind') not in {'window', 'wizard'}:
             raise ValueError(_('Unknown relation parent'))
-        Model = self.pool.get(model_name)
         record_id = int(record_id)
-        record = Model(record_id)
         action = {
             'id': None,
-            'name': title or record.rec_name,
+            'name': title,
             'type': 'ir.action.act_window',
             'res_model': model_name,
             'res_id': record_id,
@@ -272,18 +270,25 @@ class CassiniEngine:
                 'model': model_name,
                 'id': record_id,
                 'ids': [record_id],
-                }, None, reuse=False)
+                }, None, reuse=False, relation=True)
+        if not title:
+            values = tab['records'][str(record_id)]['values']
+            tab['title'] = values.get('rec_name') or model_name
+            tab['action']['name'] = tab['title']
         if record_ids:
             record_ids = list(dict.fromkeys(
                     int(id_) for id_ in record_ids if id_))
             if record_id not in record_ids:
                 record_ids.append(record_id)
-            self.load_tab(tab, ids=record_ids)
+            # Keep the group order. select_neighbor loads each form on demand.
+            tab['record_order'] = [str(id_) for id_ in record_ids]
             tab['current_record'] = str(record_id)
             tab['selected'] = [str(record_id)]
             tab['relation_navigation'] = True
-        tab['relation_modal'] = True
+        tab['count'] = len(tab['record_order'])
         tab['return_tab'] = parent['id']
+        if origin:
+            tab['relation_origin'] = origin
         self.save()
         return tab
 
@@ -824,7 +829,8 @@ class CassiniEngine:
         self.save()
         return tab
 
-    def _open_window(self, action, data, extra_context, reuse=True):
+    def _open_window(
+            self, action, data, extra_context, reuse=True, relation=False):
         base_context = self.context(extra_context, data)
         action_context = evaluate(
             action.get('pyson_context'), base_context, {}) or {}
@@ -922,7 +928,12 @@ class CassiniEngine:
 
         tab = self.interface.add_tab(window)
         res_id = window['res_id']
-        self.load_tab(tab, ids=[res_id] if res_id else None)
+        if relation:
+            # The dialog has its own actions and a known navigation group.
+            tab.update(relation_modal=True, toolbar_loaded=True,
+                count_exact=True, count_limited=False)
+        self.load_tab(tab, ids=[res_id] if res_id else None,
+            refresh_count=not relation)
         return tab
 
     def _context_form(self, tab, field_name=None, raw_value=None):

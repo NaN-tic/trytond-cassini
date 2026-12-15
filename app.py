@@ -4175,16 +4175,22 @@ class OpenRelationRecord(CassiniEndpoint):
             return login
         engine = self.engine
         record_ids = None
+        origin = None
         if self.source_record and self.field:
+            origin = {
+                'tab': self.tab,
+                'record': self.source_record,
+                'field': self.field,
+                }
             (
                 _tab, stored, _view, _renderer,
                 _Parent, field, _endpoint,
                 ) = x2many_source(
                     engine, self.tab, self.source_record, self.field)
             if field._type in {'one2many', 'many2many'}:
-                values = decode_value(stored.get('values', {}))
+                values = stored.get('values', {}).get(self.field)
                 record_ids = []
-                for item in values.get(self.field) or []:
+                for item in decode_value(values) or []:
                     if isinstance(item, dict):
                         record_id = item.get('id')
                     elif str(item).lstrip('-').isdigit():
@@ -4193,16 +4199,18 @@ class OpenRelationRecord(CassiniEndpoint):
                         record_id = None
                     if record_id:
                         record_ids.append(record_id)
+        parent = engine.interface.active_tab
         related = engine.open_relation_modal(
             self.tab, self.model, self.record,
-            record_ids=record_ids)
-        if self.source_record and self.field:
-            related['relation_origin'] = {
-                'tab': self.tab,
-                'record': self.source_record,
-                'field': self.field,
-                }
-            engine.save()
+            record_ids=record_ids, origin=origin)
+        if (parent and parent['id'] == self.tab
+                and parent['kind'] == 'window'
+                and not parent.get('relation_modal')
+                and is_htmx_request()
+                and current_request().headers.get('HX-Target') == 'workspace'):
+            return html_response(
+                WorkspaceRenderer(engine.interface).relation_dialog(related),
+                {'HX-Reswap': 'beforeend'})
         return workspace_response(engine)
 
 
