@@ -1662,9 +1662,11 @@
         if (watch !== chatWatch || chat?.dataset.conversation !== watch.id) return;
         if (watch.refreshing || chat.querySelector(".htmx-request")) {
             watch.pending = true;
-            scheduleChatPolling();
+            if (!watch.refreshing) syncChatWatch();
             return;
         }
+        window.clearTimeout(watch.timer);
+        watch.timer = null;
         watch.refreshing = true;
         watch.pending = false;
         try {
@@ -1679,7 +1681,7 @@
             watch.pending = true;
         } finally {
             watch.refreshing = false;
-            if (watch === chatWatch && watch.pending) scheduleChatPolling();
+            if (watch === chatWatch) syncChatWatch();
         }
     }
 
@@ -1713,22 +1715,36 @@
                         channels, last_message: lastMessage,
                     }),
                 });
-                if ([401, 403, 404, 501].includes(response.status)) return;
+                if (signal.aborted) return;
+                if ([401, 403, 404, 501].includes(response.status)) {
+                    watch.unavailable = true;
+                    syncChatWatch();
+                    return;
+                }
                 if (!response.ok) throw new Error();
                 const event = await response.json();
                 if (signal.aborted) return;
                 retry = 1000;
+                const recovered = watch.unavailable;
+                watch.unavailable = false;
+                if (recovered && channel && chatWatch) refreshChat(chatWatch);
                 if (!event.message) continue;
                 lastMessage = event.message.message_id;
                 if (event.channel === serverChannel && event.message.type === "started" &&
                         Number(event.message.started) > pageLoaded) {
                     probeVersion();
-                } else if (channel && event.channel === channel && chatWatch &&
-                        (event.message.type !== "activity" || event.message.finished)) {
-                    refreshChat(chatWatch);
+                } else if (!recovered && channel && event.channel === channel && chatWatch) {
+                    if (event.message.type === "activity" && !event.message.finished) {
+                        // Heartbeats confirm the worker is alive, not a new reply.
+                        if (!chatWatch.pending) syncChatWatch(true);
+                    } else {
+                        refreshChat(chatWatch);
+                    }
                 }
             } catch {
                 if (signal.aborted) return;
+                watch.unavailable = true;
+                syncChatWatch();
                 await new Promise(resolve => window.setTimeout(resolve, retry));
                 retry = Math.min(15000, retry * 2);
                 // The old connection may have died before the broadcast.
@@ -1737,7 +1753,7 @@
         }
     }
 
-    function scheduleChatPolling() {
+    function syncChatWatch(heartbeat = false) {
         const chat = document.querySelector("[data-chat-poll-url]");
         const id = !document.hidden && chat?.dataset.conversation;
         if (chatWatch && chatWatch.id !== id) {
@@ -1748,22 +1764,26 @@
         if (!id) return;
         if (!chatWatch) chatWatch = {id};
         const watch = chatWatch;
-        // Don't postpone this fallback on unrelated HTMX updates.
-        if (!chat.dataset.chatWorking && !watch.pending) {
+        // A healthy worker sends activity every five seconds. Only check
+        // for missed events after prolonged silence, or poll without a bus.
+        const subscribed = chat.dataset.chatChannel && !busWatch?.unavailable;
+        const delay = subscribed && !watch.pending ? 30000 : 2000;
+        if (heartbeat || watch.delay !== delay || watch.refreshing ||
+                (!chat.dataset.chatWorking && !watch.pending)) {
             window.clearTimeout(watch.timer);
             watch.timer = null;
-        } else if (!watch.timer) {
-            watch.timer = window.setTimeout(async () => {
+        }
+        if (!watch.timer && !watch.refreshing && (chat.dataset.chatWorking || watch.pending)) {
+            watch.delay = delay;
+            watch.timer = window.setTimeout(() => {
                 watch.timer = null;
-                if (watch !== chatWatch) return;
-                await refreshChat(watch);
-                scheduleChatPolling();
-            }, 2000);
+                refreshChat(watch);
+            }, delay);
         }
     }
 
     listen(document, "visibilitychange", () => {
-        scheduleChatPolling();
+        syncChatWatch();
         if (chatWatch) refreshChat(chatWatch);
     });
 
@@ -2680,17 +2700,17 @@
                 return values;
             });
             if (!tabulatorPromise) {
-                const base = "https://cdn.jsdelivr.net/npm/tabulator-tables@6.3.1/dist";
                 const link = document.createElement("link");
                 link.rel = "stylesheet";
-                link.href = base + "/css/tabulator.min.css";
+                link.href = "/cassini-static/tabulator.min.css?v=" + clientVersion;
                 const styles = new Promise((resolve, reject) => {
                     link.onload = resolve;
                     link.onerror = reject;
                     document.head.append(link);
                 });
                 tabulatorPromise = Promise.all([
-                    styles, loadExternalScript(base + "/js/tabulator.min.js"),
+                    styles, loadExternalScript(
+                        "/cassini-static/tabulator.min.js?v=" + clientVersion),
                 ]).catch(error => {
                     link.remove();
                     tabulatorPromise = null;
@@ -2723,23 +2743,24 @@
         }
     }
 
-    function renderChatMarkdown(panel) {
-        if (!window.showdown && panel.querySelector("[data-chat-markdown]")) {
-            loadExternalScript("https://cdnjs.cloudflare.com/ajax/libs/" +
-                "showdown/2.1.0/showdown.min.js").then(() => {
-                if (panel.isConnected && window.showdown) {
-                    renderChatMarkdown(panel);
-                }
-            }).catch(error => showClientNotice(error.message, true));
-            return;
+    let showdownPromise;
+    async function renderChatMarkdown(panel) {
+        const nodes = panel.querySelectorAll(
+            "[data-chat-markdown]:not([data-markdown-rendered])");
+        if (!nodes.length) return;
+        if (!window.showdown) {
+            // Keep the plain text readable on failure, without a new notice
+            // and script request on every incoming message.
+            showdownPromise ??= loadExternalScript(
+                "/cassini-static/showdown.min.js?v=" + clientVersion
+            ).catch(error => showClientNotice(error.message, true));
+            await showdownPromise;
+            if (!window.showdown) return;
         }
-        for (const node of panel.querySelectorAll(
-                "[data-chat-markdown]:not([data-markdown-rendered])")) {
+        for (const node of nodes) {
+            if (!node.isConnected || node.dataset.markdownRendered) continue;
             node.dataset.markdownRendered = "true";
-            if (!window.showdown ||
-                    typeof window.showdown.Converter !== "function") {
-                continue;
-            }
+            node.cassiniMarkdown = node.textContent;
             const converter = new window.showdown.Converter({
                 tables: true,
                 strikethrough: true,
@@ -2748,7 +2769,7 @@
                 openLinksInNewWindow: true,
             });
             const template = document.createElement("template");
-            template.innerHTML = converter.makeHtml(node.textContent || "");
+            template.innerHTML = converter.makeHtml(node.cassiniMarkdown);
             const allowed = "p,br,hr,blockquote,code,pre,em,strong,b,i,s,del," +
                 "ul,ol,li,h1,h2,h3,h4,h5,h6,table,thead,tbody,tr,th,td," +
                 "a,details,summary,span,div,sup,sub";
@@ -5166,6 +5187,14 @@
                 const replacement = template.content.querySelector("[data-chat-form]");
                 if (replacement) {
                     replacement.setAttribute("hx-preserve", "true");
+                    // Preserve live charts, table filters and selections only
+                    // while the same message still has the same source.
+                    for (const node of template.content.querySelectorAll("[data-chat-markdown][id]")) {
+                        const current = document.getElementById(node.id);
+                        if (current?.cassiniMarkdown === node.textContent) {
+                            node.setAttribute("hx-preserve", "true");
+                        }
+                    }
                     event.detail.serverResponse = template.innerHTML;
                 }
             }
@@ -5239,6 +5268,11 @@
 
     listen(document, "htmx:configRequest", event => {
         const log = event.detail.elt;
+        // The summary click precedes the native details toggle.
+        if (log.matches(".vs-nan-popup[open] > .vs-nan-toggle")) {
+            event.preventDefault();
+            return;
+        }
         if (log.matches(".vs-record-button")) {
             const row = log.closest('.vs-row[data-row-selection-kind="screen"]');
             if (row) {
@@ -5363,7 +5397,7 @@
         scheduleInitialFormFocus();
         syncShellState();
         scheduleWorkspaceStickyOffsets(event);
-        scheduleChatPolling();
+        syncChatWatch();
         initializeHelp(event.detail.requestConfig?.elt?.matches("[data-chat-form]"));
         initializeSeasonalLogo();
         initializeDynamicWidgets();
@@ -5907,7 +5941,7 @@
         syncShellState();
         syncWorkspaceStickyOffsets();
         window.requestAnimationFrame(syncWorkspaceStickyOffsets);
-        scheduleChatPolling();
+        syncChatWatch();
         initializeHelp();
         initializeSeasonalLogo();
         initializeSearchCompletions();
