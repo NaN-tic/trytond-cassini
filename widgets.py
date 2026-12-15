@@ -1772,7 +1772,8 @@ class WidgetRenderer:
                             record=record_key,
                             field=name,
                             action=action)
-                        if not disabled else None),
+                        if not disabled or action in {'previous', 'next'}
+                        else None),
                     hx_vals=json.dumps(values) if values else None,
                     hx_include=include,
                     hx_target=target, hx_swap='outerHTML'):

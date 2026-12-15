@@ -554,6 +554,47 @@
         return null;
     }
 
+    function editableControls(container) {
+        return Array.from(container?.querySelectorAll(
+            ".vs-field input, .vs-field select, .vs-field textarea") || [])
+            .filter(element => !element.disabled && !element.readOnly &&
+                element.type !== "hidden" && element.tabIndex !== -1 &&
+                isVisible(element));
+    }
+
+    function moveEditableRow(event) {
+        if (event.defaultPrevented || event.isComposing || event.shiftKey ||
+                event.ctrlKey || event.altKey || event.metaKey ||
+                !["ArrowUp", "ArrowDown"].includes(event.key)) return;
+        const input = event.target;
+        if (!input.matches?.("input, select:not([multiple])")) return;
+        const cell = input.closest("td");
+        const row = cell?.parentElement;
+        if (!row?.matches(".vs-row") ||
+                !row.closest(".vs-table-wrap")?.matches("[data-editable-tree='true']") ||
+                !cell.querySelector(".vs-field") ||
+                isVisible(input.closest("[data-relation-widget]")
+                    ?.querySelector(".vs-relation-completion"))) return;
+        event.preventDefault();
+        const step = event.key === "ArrowUp" ?
+            "previousElementSibling" : "nextElementSibling";
+        for (let next = row[step]; next; next = next[step]) {
+            if (!next.matches(".vs-row:not(.vs-x2many-row-deleted)") ||
+                    !isVisible(next)) continue;
+            const target = editableControls(next.cells[cell.cellIndex])[0] ||
+                editableControls(next)[0];
+            if (!target) continue;
+            if (!target.matches("[data-numeric-display]")) {
+                target.focus({preventScroll: true});
+            } else {
+                activateNumericEditor(target);
+            }
+            document.activeElement.scrollIntoView({block: "nearest", inline: "nearest"});
+            selectTreeRow(next, event, 100);
+            return;
+        }
+    }
+
     function focusNewX2ManyRow(selector) {
         if (!selector) {
             return;
@@ -562,12 +603,7 @@
             const relation = document.querySelector(selector);
             const row = relation?.querySelector(
                 ".vs-x2many-row-current");
-            const controls = Array.from(row?.querySelectorAll(
-                ".vs-field input, .vs-field select, " +
-                ".vs-field textarea") || []).filter(element =>
-                    isVisible(element) && !element.disabled &&
-                    !element.readOnly && element.type !== "hidden" &&
-                    element.tabIndex !== -1);
+            const controls = editableControls(row);
             const control = controls.find(
                 element => element.autofocus) || controls[0];
             control?.focus({preventScroll: true});
@@ -3667,6 +3703,37 @@
         if (copy) copy.disabled = !count;
     }
 
+    function selectTreeRow(row, event, delay) {
+        const selectionKind = row.dataset.rowSelectionKind;
+        const multipleSelection =
+            selectionKind === "screen" || selectionKind === "relation";
+        const selection = markTreeRowSelected(
+            row, event, multipleSelection);
+        window.clearTimeout(rowClickTimer);
+        rowClickTimer = window.setTimeout(function () {
+            if (row.dataset.rowSelectUrl) {
+                const values = {};
+                if (multipleSelection && selection) {
+                    values.selection = JSON.stringify(selection.records);
+                    values.current = selection.current;
+                    if (selectionKind === "relation") {
+                        values.item = row.dataset.record;
+                        values.mode = "row";
+                    } else if (!event.shiftKey && (event.ctrlKey || event.metaKey)) {
+                        values.keep_unloaded = true;
+                    }
+                }
+                window.htmx.ajax("POST", row.dataset.rowSelectUrl, {
+                    source: row,
+                    target: row.dataset.rowSelectTarget,
+                    swap: row.dataset.rowSelectSwap,
+                    values,
+                });
+            }
+            rowClickTimer = null;
+        }, delay);
+    }
+
     function markTreeRowSelected(row, event, multiple, checkbox=null) {
         const tree = row.closest(".vs-table-wrap");
         if (!tree) {
@@ -3712,11 +3779,27 @@
             const isSelected = selected.has(candidate);
             candidate.classList.toggle("vs-row-selected", isSelected);
             candidate.classList.toggle("vs-row-current", candidate === current);
+            if (candidate.classList.contains("vs-x2many-row")) {
+                candidate.classList.toggle("vs-x2many-row-current", candidate === current);
+            }
             const checkbox = candidate.querySelector(
                 "td.vs-select-column input[name='selected']");
             if (checkbox) {
                 checkbox.checked = isSelected;
             }
+        }
+        if (row.dataset.rowSelectionKind === "relation" && !checkbox) {
+            const toolbar = tree.closest(".vs-x2many-panel")?.querySelector(
+                ":scope > .vs-x2many-menu .vs-x2many-toolbar");
+            const badge = toolbar?.querySelector(".vs-x2many-badge");
+            const position = rows.indexOf(current) + 1;
+            if (badge) {
+                badge.textContent = badge.title = (position || "_") + " / " + rows.length;
+            }
+            const previous = toolbar?.querySelector("[data-x2many-action='previous']");
+            const next = toolbar?.querySelector("[data-x2many-action='next']");
+            if (previous) previous.disabled = position <= 1;
+            if (next) next.disabled = !position || position >= rows.length;
         }
         const copy = table.querySelector("[data-copy-selected-records]");
         if (copy) copy.disabled = !selected.size;
@@ -4668,35 +4751,7 @@
             }
         }
         const row = treeRowFromEvent(event, true);
-        if (row) {
-            const selectionKind = row.dataset.rowSelectionKind;
-            const multipleSelection =
-                selectionKind === "screen" || selectionKind === "relation";
-            const selection = markTreeRowSelected(
-                row, event, multipleSelection);
-            window.clearTimeout(rowClickTimer);
-            rowClickTimer = window.setTimeout(function () {
-                if (row.dataset.rowSelectUrl) {
-                    const values = {};
-                    if (multipleSelection && selection) {
-                        values.selection = JSON.stringify(selection.records);
-                        values.current = selection.current;
-                        if (selectionKind === "relation") {
-                            values.item = row.dataset.record;
-                        } else if (!event.shiftKey && (event.ctrlKey || event.metaKey)) {
-                            values.keep_unloaded = true;
-                        }
-                    }
-                    window.htmx.ajax("POST", row.dataset.rowSelectUrl, {
-                        source: row,
-                        target: row.dataset.rowSelectTarget,
-                        swap: row.dataset.rowSelectSwap,
-                        values,
-                    });
-                }
-                rowClickTimer = null;
-            }, 220);
-        }
+        if (row) selectTreeRow(row, event, 220);
     });
     listen(document, "dblclick", function (event) {
         const relationSearchRow = event.target.closest(
@@ -5043,9 +5098,10 @@
             }
         }
     });
+    listen(document, "keydown", moveEditableRow);
     listen(document, "keydown", function (event) {
         const input = event.target.closest("[data-relation-input]");
-        if (!input) {
+        if (!input || event.defaultPrevented) {
             return;
         }
         const widget = input.closest("[data-relation-widget]");

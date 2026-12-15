@@ -131,6 +131,13 @@ class TestEditableTree(WebTestCase):
         expect(alpha_name).to_have_css('border-bottom-color', 'rgb(215, 156, 54)')
         expect(beta.locator('.vs-field-modified')).to_have_count(0)
         beta_name = beta.locator('[data-field="name"] input')
+        alpha_name.press('ArrowDown')
+        expect(beta_name).to_be_focused()
+        expect(beta.locator('input[name="selected"]')).to_be_checked()
+        beta_name.press('ArrowUp')
+        expect(alpha_name).to_be_focused()
+        alpha_name.press('ArrowDown')
+        expect(beta_name).to_be_focused()
         beta_name.press('Control+A')
         with page.expect_response(
                 lambda response: '/field/name' in response.url):

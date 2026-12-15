@@ -176,6 +176,16 @@ class TestPartyEmbeddedEditing(WebTestCase):
         self.assertIn('second@example.test', copied[1])
         page.set_viewport_size(desktop)
 
+        types = contacts.locator('.vs-x2many-row [data-field="type"] select')
+        types.last.press('ArrowUp')
+        expect(types.first).to_be_focused()
+        expect(types.last).to_have_value('email')
+        types.first.press('ArrowUp')
+        expect(types.first).to_be_focused()
+        types.first.press('ArrowDown')
+        expect(types.last).to_be_focused()
+        expect(types.first).to_have_value('email')
+
         contacts = page.locator('[data-field="contact_mechanisms"]')
         inline_contact = contacts.locator('.vs-x2many-row').last
         with page.expect_response(
@@ -196,9 +206,16 @@ class TestPartyEmbeddedEditing(WebTestCase):
         page.wait_for_timeout(100)
         contacts = page.locator('[data-field="contact_mechanisms"]')
         new_contact = contacts.locator('.vs-x2many-row').last
-        new_contact.locator('[data-field="value"] input').fill(
-            'third@example.test')
-        page.wait_for_timeout(600)
+        third = new_contact.locator('[data-field="value"] input')
+        third.fill('third@example.test')
+        with page.expect_response(
+                lambda response: response.url.endswith('/x2many/select')):
+            third.press('ArrowUp')
+        expect(contacts.locator('.vs-x2many-badge')).to_have_text('2 / 3')
+        expect(contacts.locator(
+            '.vs-x2many-row-current [data-field="value"] input')).to_be_focused()
+        expect(contacts.locator(
+            '.vs-x2many-row [data-field="value"] input').nth(1)).to_be_focused()
 
         contacts = page.locator('[data-field="contact_mechanisms"]')
         contact_rows = contacts.locator('.vs-x2many-row')
