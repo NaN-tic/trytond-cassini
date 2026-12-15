@@ -1235,6 +1235,44 @@ class TestViewsWidgets(WebTestCase):
         expect(relation_record_dialog).not_to_be_visible()
         many2many = page.locator('[data-field="many2many_value"]')
         many2many_input = many2many.locator('[data-many2many-input]')
+        many2many_input.evaluate("el => el.scrollIntoView({block: 'center'})")
+        with page.expect_response(
+                lambda response: response.url.endswith('/autocomplete')):
+            many2many_input.fill('Widget Group')
+        completion = many2many.get_by_role('listbox')
+        last_choice = completion.locator('.vs-relation-completion-action').last
+        # A Playwright click may scroll even an overflow:hidden ancestor.
+        # Check the actual hit target before any automatic scrolling.
+        expect(last_choice).to_be_visible()
+        self.assertTrue(last_choice.evaluate('''async el => {
+            const list = el.closest('[role="listbox"]');
+            await Promise.all(list.getAnimations().map(a => a.finished));
+            const rect = el.getBoundingClientRect();
+            const popup = list.getBoundingClientRect();
+            const input = list.closest('[data-x2many-add-widget]')
+                .querySelector('[data-many2many-input]').getBoundingClientRect();
+            const panel = el.closest('.vs-x2many-panel').getBoundingClientRect();
+            const x = rect.left + rect.width / 2;
+            const y = rect.top + rect.height / 2;
+            const gap = Math.min(Math.abs(popup.top - input.bottom),
+                Math.abs(input.top - popup.bottom));
+            const hit = document.elementFromPoint(x, y);
+            if (!(gap < 6 && (y > panel.bottom || y < panel.top) &&
+                    el.contains(hit))) {
+                throw new Error(JSON.stringify({gap, input, popup, panel, y,
+                    hit: hit?.className, parent: list.parentElement.className,
+                    open: list.matches(':popover-open')}));
+            }
+            return true;
+        }'''))
+        many2many_input.press('ArrowDown')
+        expect(completion.get_by_role('option').first).to_be_focused()
+        page.keyboard.press('Escape')
+        expect(completion).to_be_hidden()
+        with page.expect_response(
+                lambda response: response.url.endswith('/autocomplete')):
+            many2many_input.fill('Widget Group T')
+        expect(completion).to_be_visible()
         with page.expect_response(
                 lambda response: response.url.endswith('/autocomplete')):
             many2many_input.fill('Widget Group Two')
