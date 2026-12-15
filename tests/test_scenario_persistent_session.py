@@ -38,15 +38,18 @@ class TestPersistentSession(WebTestCase):
     @browser()
     def test(self, page: Page):
         self.login(page)
+        expect(page.locator('#workspace')).to_be_attached()
 
         cookies = {
             cookie['name']: cookie
             for cookie in page.context.cookies()
             }
-        self.assertIn('tryton_session', cookies)
-        self.assertNotIn('session_id', cookies)
-        self.assertEqual(
-            cookies['tryton_session']['path'], '/' + self.database)
+        self.assertNotIn('session_id', cookies.keys())
+        session = cookies['tryton_session']
+        self.assertEqual(session['path'], '/' + self.database)
+        self.assertTrue(session['httpOnly'])
+        self.assertTrue(session['secure'])
+        self.assertEqual(session['sameSite'], 'Strict')
 
         page.locator('[data-panel-option="menu"]').click()
         page.get_by_role(
@@ -105,3 +108,13 @@ class TestPersistentSession(WebTestCase):
         self.assertNotIn(
             'session_id', {
                 cookie['name'] for cookie in page.context.cookies()})
+
+        page.get_by_role('button', name='User menu').click()
+        page.get_by_role('menuitem', name='Logout').click()
+        expect(page.get_by_role(
+            'heading', name='Sign in')).to_be_visible()
+        self.assertNotIn('tryton_session', {
+                cookie['name'] for cookie in page.context.cookies()})
+        with Transaction().start(self.database, 1):
+            Session = Pool().get('ir.session')
+            self.assertEqual(Session.search_count([('key', '=', sao_token)]), 0)
