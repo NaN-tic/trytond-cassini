@@ -85,6 +85,9 @@ class TestWebPush(WebTestCase):
         # request with the HTTPS origin required by the configured app.
         def forward(route):
             request = route.request
+            if request.method == 'GET':
+                route.continue_()
+                return
             response = page.request.post(endpoint, data=request.post_data_json,
                 headers={'Origin': origin,
                     'X-Cassini-Push': request.headers['x-cassini-push']})
@@ -102,7 +105,15 @@ class TestWebPush(WebTestCase):
                 return device;
             };
         }""", device)
-        toggle.click()
+        menu.click()
+        page.evaluate("window.dispatchEvent(new Event('appinstalled'))")
+        offer = page.locator('.vs-push-offer')
+        expect(offer).to_be_visible()
+        with page.expect_response(lambda r: r.url == endpoint and
+                r.request.method == 'POST'):
+            offer.get_by_text('Enable notifications on this device').click()
+        expect(offer).to_have_count(0)
+        menu.click()
         expect(toggle).to_have_text('Disable notifications on this device')
         self.assertEqual(page.evaluate(
                 'async () => (await navigator.serviceWorker.ready).scope'),

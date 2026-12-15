@@ -1,3 +1,4 @@
+import json
 import os
 from functools import lru_cache
 from time import perf_counter
@@ -89,7 +90,7 @@ def push_worker(request, database_name):
             headers={'Cache-Control': 'no-cache'})
 
 
-@app.route('/<database_name>/cassini/push/device', methods=['POST'])
+@app.route('/<database_name>/cassini/push/device', methods=['GET', 'POST'])
 @app.route('/<database_name>/cassini/notifications/<int:message>', methods=['GET'])
 @with_pool
 @with_transaction(readonly=False)
@@ -109,9 +110,12 @@ def web_push(request, pool, message=None):
         return Response(data, status=200 if data else 404,
             content_type='application/json', headers={'Cache-Control': 'no-store'})
     database = Transaction().database.name
-    return push.device_request(request, user,
-        cassini_session_id(database, request.session.token),
-        f'/{database}/cassini')
+    session_id = cassini_session_id(database, request.session.token)
+    prefix = f'/{database}/cassini'
+    if request.method == 'GET':
+        return Response(json.dumps(push.device_options(user, session_id, prefix)),
+            content_type='application/json', headers={'Cache-Control': 'no-store'})
+    return push.device_request(request, user, session_id, prefix)
 
 
 @app.route('/<database_name>/cassini/version', methods=['GET'])
