@@ -52,6 +52,7 @@ def register():
         app.OpenResource,
         app.OpenRelationRecord,
         app.OpenAction,
+        app.ShareTabLink,
         app.ShareTab,
         app.OpenRelated,
         app.AttachmentUpload,
