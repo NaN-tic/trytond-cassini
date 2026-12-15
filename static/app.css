@@ -2095,7 +2095,7 @@ img:is(.vs-icon, .vs-search-result-icon, .vs-global-search-assistant-tip-icon) {
 }
 
 .vs-form .vs-field:not([data-widget="image"]) {
-    min-inline-size: 12rem;
+    min-inline-size: min(12rem, 100%);
 }
 
 .vs-field-compact {
@@ -2129,6 +2129,10 @@ img:is(.vs-icon, .vs-search-result-icon, .vs-global-search-assistant-tip-icon) {
     margin-bottom: 0;
     text-align: right;
     white-space: nowrap;
+}
+
+.vs-standalone-label:empty {
+    min-height: 0;
 }
 
 .vs-standalone-label:not([for]) {
@@ -2278,11 +2282,11 @@ input.vs-input[type="checkbox"] {
 .vs-document-widget,
 .vs-document-content {
     width: 100%;
-    min-height: 50vh;
 }
 
 .vs-document-content {
     display: block;
+    height: 50vh;
     border: 0;
     object-fit: scale-down;
     object-position: center top;
@@ -2544,7 +2548,7 @@ textarea.vs-input {
 .vs-x2many-toolbar {
     display: flex;
     min-width: 0;
-    flex: 1;
+    flex: 1 1 auto;
     flex-wrap: wrap;
     gap: .25rem;
     align-items: center;
@@ -2555,8 +2559,35 @@ textarea.vs-input {
     display: contents;
 }
 
-/* On desktop Remove stays before New and Open, even inside the tools group. */
 @media (min-width: 992px) {
+    .vs-x2many-panel {
+        container-type: inline-size;
+    }
+
+    @container (max-width: 26rem) {
+        .vs-x2many-menu {
+            gap: .25rem;
+            padding: .35rem;
+        }
+
+        .vs-x2many-toolbar .vs-icon-button {
+            width: 1.8rem;
+            min-width: 1.8rem;
+            height: 1.8rem;
+            padding: .25rem;
+        }
+
+        .vs-x2many-toolbar .vs-x2many-badge {
+            min-width: 0;
+        }
+
+        .vs-x2many-toolbar .vs-many2many-entry {
+            min-width: min(7rem, 100%);
+            flex-basis: 7rem;
+        }
+    }
+
+    /* Keep Remove before New and Open, even inside the tools group. */
     .vs-x2many-toolbar :is([data-x2many-action="new"], [data-x2many-action="open"],
             [data-x2many-action="delete"], [data-x2many-action="undelete"]) {
         order: 1;
@@ -2700,6 +2731,7 @@ textarea.vs-input {
 
 .vs-group {
     display: grid;
+    align-content: start;
     grid-template-columns: repeat(12, minmax(0, 1fr));
     gap: .9rem 1rem;
 }
@@ -2708,6 +2740,19 @@ textarea.vs-input {
     padding: 0;
     border: 0;
     border-radius: 0;
+}
+
+/* Let visible actions share the row without reserving hidden columns. */
+.vs-group.vs-button-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .45rem;
+}
+
+.vs-button-group > .vs-record-button {
+    flex: 1 1 max-content;
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 .vs-group.vs-expandable {
@@ -4214,6 +4259,10 @@ textarea.vs-input {
 .vs-record-button .vs-icon {
     width: 1rem;
     height: 1rem;
+}
+
+.vs-group > .vs-record-button {
+    align-self: center;
 }
 
 .vs-form > .vs-record-button,

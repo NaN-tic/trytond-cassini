@@ -766,9 +766,13 @@ class WidgetRenderer:
                     style='height:%dpx' % height)
             return control
 
-        if widget in self.textarea_widgets:
+        if widget in self.textarea_widgets or widget == 'dict':
+            # Tryton expresses height in pixels, not in textarea rows.
+            height = attributes.get('height')
+            if str(height).isdigit():
+                common['style'] = 'height:%spx;min-height:0' % height
             return textarea(
-                stringify(value), rows=attributes.get('height', 5), **common)
+                stringify(value), rows=6 if widget == 'dict' else 5, **common)
 
         if widget == 'chart':
             try:
@@ -1267,10 +1271,6 @@ class WidgetRenderer:
                 progress(value=numeric, max=maximum)
                 span('%d%%' % (100 * numeric / maximum if maximum else 0))
             return control
-
-        if widget == 'dict':
-            return textarea(
-                stringify(value), rows=attributes.get('height', 6), **common)
 
         return input_(type='text', value=stringify(value), **common)
 

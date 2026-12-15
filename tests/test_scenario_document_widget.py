@@ -37,6 +37,17 @@ class TestDocumentWidget(WebTestCase):
                         'type': 'form',
                         'data': (
                             '<form>'
+                            '<field name="text_value" height="400" colspan="3"/>'
+                            '<group id="relations" col="1">'
+                            '<button name="mark" string="Refresh"/>'
+                            '<field name="many2many_value" height="200"/>'
+                            '<field name="one2many_value" height="200"/>'
+                            '</group>'
+                            '<group id="actions" col="-1" colspan="4">'
+                            '<button name="mark" string="Mark"/>'
+                            '<button name="change_character" type="instance" '
+                            'string="Change"/>'
+                            '</group>'
                             '<field name="document_value" '
                             'widget="document" '
                             'filename="document_filename" height="320"/>'
@@ -72,8 +83,27 @@ class TestDocumentWidget(WebTestCase):
             page.get_by_role(
                 'button', name='Cassini Document Widget', exact=True).click()
 
+        text = page.locator('[data-field="text_value"] textarea')
+        expect(text).to_have_css('height', '400px')
+        relations = page.locator('.vs-group', has_text='Refresh')
+        refresh = relations.get_by_role('button', name='Refresh', exact=True)
+        self.assertLess(refresh.bounding_box()['height'], 60)
+        self.assertLess(text.bounding_box()['x'], relations.bounding_box()['x'])
+        menus = relations.locator('.vs-x2many-menu')
+        expect(menus).to_have_count(2)
+        for menu in menus.all():
+            self.assertLess(menu.bounding_box()['height'], 125)
+        actions = page.locator('.vs-group', has_text='Change')
+        buttons = actions.locator('.vs-record-button')
+        expect(buttons).to_have_count(2)
+        first, last = (button.bounding_box() for button in buttons.all())
+        self.assertAlmostEqual(first['x'], actions.bounding_box()['x'], delta=1)
+        self.assertAlmostEqual(first['y'], last['y'], delta=1)
+        self.assertLess(first['x'] + first['width'], last['x'])
+
         html_document = page.locator('[data-field="document_value"]')
         html_frame = html_document.locator('iframe.vs-document-content')
+        expect(html_frame).to_have_css('height', '320px')
         expect(html_frame).to_have_attribute('sandbox', '')
         expect(html_frame).to_have_attribute('style', 'height:320px')
         expect(html_document.locator('.vs-binary-widget')).to_have_count(0)
