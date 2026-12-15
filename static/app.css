@@ -3499,8 +3499,9 @@ td > .vs-tree-content {
     border-radius: .35rem 0 0 .35rem;
 }
 
+/* Let the list use the whole heading, including the space past the arrow. */
 .vs-nan-popup {
-    position: relative;
+    position: static;
 }
 
 .vs-nan-toggle {
@@ -3518,8 +3519,15 @@ td > .vs-tree-content {
 }
 
 .vs-nan-popup-menu {
-    right: 0;
-    min-width: 11rem;
+    right: .45rem;
+    width: max-content;
+    min-width: min(20rem, 100% - .9rem);
+    max-width: calc(100% - .9rem);
+    overflow-wrap: anywhere;
+}
+
+.vs-nan-popup-menu .vs-popup-item {
+    padding-block: .25rem;
 }
 
 .vs-help-accordion-body {
@@ -5512,7 +5520,7 @@ td > .vs-tree-content {
 
 /* Typing, completion and row selection run in the background. */
 .htmx-request:not(input, textarea, select, [data-row-select-url],
-        .vs-menu-toggle, .vs-menu-group) {
+        .vs-menu-toggle, .vs-menu-group, [data-chat-poll-url]) {
     cursor: progress;
     opacity: .68;
 }
@@ -6142,7 +6150,8 @@ td > .vs-tree-content {
     }
 
     .vs-help-heading-actions .vs-nan-popup-menu {
-        inset: auto auto calc(100% + .65rem) -2.5rem;
+        inset: auto auto calc(100% + .65rem) 0;
+        min-width: min(20rem, 100vw - 2rem);
         max-height: min(24rem, 100dvh - 11rem);
         max-width: calc(100vw - 2rem);
     }

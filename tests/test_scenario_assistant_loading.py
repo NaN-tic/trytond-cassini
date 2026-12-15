@@ -237,6 +237,8 @@ class TestAssistantLoading(ChatTestCase):
         self.addCleanup(config.set, 'bus', 'allow_subscribe',
             config.get('bus', 'allow_subscribe'))
         config.set('bus', 'allow_subscribe', 'True')
+        page.route('**/showdown.min.js', lambda route: route.abort())
+        page.route('**/tabulator-tables@*/**', lambda route: route.abort())
         subscriptions = []
         page.route('**/bus', lambda route: subscriptions.append(route))
         global_message = 'Open the assistant from global search'
@@ -295,8 +297,27 @@ class TestAssistantLoading(ChatTestCase):
         upload.set_input_files({
                 'name': 'draft.txt', 'mimeType': 'text/plain',
                 'buffer': b'Pending attachment'})
+        content = chat.locator('[data-chat-markdown]').first
+        expect(content.locator('p')).to_be_visible()
+        original = content.element_handle()
+        self.assertTrue(chat.evaluate("""chat => {
+            chat.classList.add('htmx-request');
+            const opaque = getComputedStyle(chat).opacity === '1';
+            chat.classList.remove('htmx-request');
+            return opaque;
+        }"""))
+        channel = f'nantic.chat.conversation:{identifier}'
+        with page.expect_request('**/bus'):
+            subscriptions.pop().fulfill(json={
+                    'channel': channel,
+                    'message': {'type': 'activity', 'message_id': 'heartbeat'},
+                    })
         # A worker appends messages independently of conversation.write_date.
-        # Leave the bus request pending to exercise the polling fallback.
+        # No periodic refresh while the subscription is healthy.
+        refreshes = []
+        page.on('request', lambda request: (
+                refreshes.append(request) if '/help/chat/refresh' in request.url
+                else None))
         with Transaction().start(self.database, 1) as transaction:
             Conversation = Pool().get('nantic.chat.conversation')
             conversation, = Conversation.search([
@@ -304,13 +325,25 @@ class TestAssistantLoading(ChatTestCase):
             conversation.add_message(
                 {'content': 'Background answer'}, 'assistant')
             transaction.commit()
+        page.wait_for_timeout(2200)
+        self.assertFalse(refreshes)
+        # When the bus fails, polling still delivers the answer.
+        with page.expect_request('**/bus'):
+            subscriptions.pop().fulfill(status=503)
         expect(chat.get_by_text('Background answer')).to_be_visible(timeout=8000)
+        self.assertTrue(original.evaluate('node => node.isConnected'))
         expect(stop).to_be_visible()
         with Transaction().start(self.database, 1) as transaction:
             conversation, = Pool().get('nantic.chat.conversation').search([
                     ('identifier', '=', identifier)])
             conversation.set_execution_state(None)
             transaction.commit()
+        with page.expect_request('**/bus'):
+            subscriptions.pop().fulfill(json={
+                    'channel': channel,
+                    'message': {'type': 'activity', 'finished': True,
+                        'message_id': 'done'},
+                    })
         expect(stop).to_be_hidden(timeout=8000)
         expect(message).to_have_value('Unsent follow-up')
         self.assertTrue(subscriptions)
@@ -492,11 +525,14 @@ class TestAssistantLoading(ChatTestCase):
                 + new_conversation.bounding_box()['width']
                 - nan_toggle.bounding_box()['x']),
             1)
-        nan_toggle.click()
+        with page.expect_response(
+                lambda response: '/help/nans' in response.url):
+            nan_toggle.click()
         expect(page.get_by_role(
             'menuitem', name='Default')).to_be_visible()
         nan_toggle.click()
 
+        nan_name = 'Freshly saved NaN for customer support'
         with Transaction().start(self.database, 1) as transaction:
             pool = Pool()
             Agent = pool.get('nantic.agent')
@@ -517,7 +553,7 @@ class TestAssistantLoading(ChatTestCase):
                         'currency': currency.id,
                         }])
             Agent.create([{
-                        'name': 'Freshly saved NaN',
+                        'name': nan_name,
                         'mission': 'Test refreshing the available NaNs.',
                         'owner': 1,
                         'company': company.id,
@@ -527,9 +563,38 @@ class TestAssistantLoading(ChatTestCase):
         with page.expect_response(
                 lambda response: '/help/nans' in response.url):
             nan_toggle.click()
-        expect(page.get_by_role(
-            'menuitem', name='Freshly saved NaN')).to_be_visible()
+        nan_item = page.get_by_role('menuitem', name=nan_name)
+        expect(nan_item).to_be_visible()
+        geometry = nan_item.evaluate('''item => {
+            const range = document.createRange();
+            range.selectNodeContents(item);
+            return {
+                lines: range.getClientRects().length,
+                height: item.offsetHeight,
+                menu: item.parentElement.getBoundingClientRect().toJSON(),
+            };
+        }''')
+        self.assertEqual(geometry['lines'], 1, geometry)
+        self.assertLess(geometry['height'], 34)
+        menu = geometry['menu']
+        self.assertGreaterEqual(menu['x'], help_sidebar.bounding_box()['x'])
+        self.assertLessEqual(menu['x'] + menu['width'],
+            help_sidebar.bounding_box()['x'] + help_width)
         nan_toggle.click()
+
+        desktop = page.viewport_size
+        page.set_viewport_size({'width': 390, 'height': 844})
+        page.locator('.vs-help-current').click()
+        with page.expect_response(
+                lambda response: '/help/nans' in response.url):
+            nan_toggle.click()
+        expect(nan_item).to_be_visible()
+        menu = nan_item.locator('..').bounding_box()
+        self.assertGreaterEqual(menu['x'], 0)
+        self.assertLessEqual(menu['x'] + menu['width'], 390)
+        nan_toggle.click()
+        page.keyboard.press('Escape')
+        page.set_viewport_size(desktop)
 
         conversations = page.get_by_role(
             'button', name='Conversations', exact=True)

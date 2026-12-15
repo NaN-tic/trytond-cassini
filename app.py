@@ -1241,9 +1241,10 @@ class Asset(CassiniEndpoint):
     def render(self):
         if self.name == 'manifest.json':
             root = (self.web_prefix() or '').rstrip('/') + '/'
+            name = f'Cassini {Transaction().database.name}'
             return Response(json.dumps({
-                        'name': 'Cassini',
-                        'short_name': 'Cassini',
+                        'name': name,
+                        'short_name': name,
                         'id': root,
                         'start_url': root,
                         'scope': root,
@@ -2603,6 +2604,7 @@ class HelpPanel(CassiniEndpoint):
                                         _('You') if item['type'] == 'user'
                                         else _('Assistant'))):
                                 div(item['content'] or '',
+                                    id=f'chat-content-{message.id}-{index}',
                                     cls='vs-chat-content',
                                     data_chat_markdown='true')
                                 if item.get('attachments'):
