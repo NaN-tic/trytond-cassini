@@ -1047,3 +1047,15 @@ class TestShellDemo(WebTestCase):
         page.reload(wait_until='domcontentloaded')
         expect(page.get_by_role(
                 'button', name='Icon', exact=True)).to_be_visible()
+
+        page.clock.set_fixed_time('2026-01-12T12:00:00Z')
+        page.reload(wait_until='domcontentloaded')
+        logo.click()
+        greeting = page.locator('.vs-seasonal-toast')
+        expect(greeting).to_have_text(
+            'NaN-tic turns 16! 🎂 Thank you for your trust!')
+        expect(greeting).to_have_count(0)
+        page.clock.set_fixed_time('2026-07-14T12:00:00Z')
+        page.reload(wait_until='domcontentloaded')
+        expect(page.locator('.vs-logo-button')).to_be_disabled()
+        expect(logo).to_have_attribute('src', '/cassini-private-images/logo.png')
