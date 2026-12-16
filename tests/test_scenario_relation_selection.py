@@ -28,6 +28,7 @@ class TestRelationSelection(WebTestCase):
             Widget.create([{
                         'char_value': 'Selection',
                         'binary_value': b'',
+                        'many2one_value': groups[0].id,
                         'one2many_value': [('create', [
                                     {'name': 'First child'},
                                     {'name': 'Second child'}])],
@@ -39,6 +40,7 @@ class TestRelationSelection(WebTestCase):
                         'data': (
                             '<form col="1">'
                             '<field name="binary_value"/>'
+                            '<field name="many2one_value" readonly="1"/>'
                             '<field name="one2many_value"/>'
                             '<field name="many2many_value"/>'
                             '</form>'),
@@ -77,6 +79,19 @@ class TestRelationSelection(WebTestCase):
             binary.get_by_role('link', name='Save as').click()
         self.assertEqual(download.value.suggested_filename, 'Selection')
         self.assertEqual(download.value.path().read_bytes(), b'')
+
+        group = page.locator('[data-field="many2one_value"]')
+        entry = group.locator('.vs-relation-entry')
+        opener = group.locator('[data-relation-open]')
+        expect(entry).to_be_disabled()
+        expect(opener).to_be_enabled()
+        for theme in ('light', 'dark'):
+            page.evaluate('theme => document.documentElement.dataset.theme = theme',
+                theme)
+            expect(entry).to_have_css('border-bottom-style', 'dotted')
+            expect(opener).to_have_css('border-bottom', entry.evaluate(
+                'node => getComputedStyle(node).borderBottom'))
+        page.evaluate("document.documentElement.dataset.theme = 'light'")
 
         children = page.locator('[data-field="one2many_value"]')
         groups = page.locator('[data-field="many2many_value"]')

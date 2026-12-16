@@ -2564,6 +2564,10 @@ textarea.vs-input {
     cursor: pointer;
 }
 
+.vs-relation-icon:has(+ .vs-relation-entry:is(:disabled, [readonly])) {
+    border-bottom-style: dotted;
+}
+
 .vs-relation-icon:last-child {
     border-radius: 0;
 }
