@@ -252,6 +252,15 @@ class TestRelationDomainCreation(WebTestCase):
         expect(amount).to_have_value('125.00')
         pending = page.locator('[data-field="pending_amount"] [data-numeric-display]')
         expect(pending).to_have_value('0.00')
+        for field in ('account', 'party'):
+            cell = row.locator('[data-field="' + field + '"]')
+            cell.get_by_role('button', name='Search a record').click()
+            dialog = page.locator('.vs-relation-search-dialog')
+            expect(dialog).to_be_visible()
+            dialog.locator('[data-relation-search-row]').first.dblclick()
+            expect(dialog).to_be_hidden()
+            expect(cell.locator('[data-relation-input]')).not_to_have_value('')
+
         row.locator('[data-field="amount"] [data-numeric-display]').click()
         with page.expect_response(lambda r: r.url.endswith('/field/amount')):
             amount.fill('50')
@@ -261,3 +270,21 @@ class TestRelationDomainCreation(WebTestCase):
         expect(lines.locator('.vs-x2many-row')).to_have_count(2)
         expect(amount).to_have_value('75.00')
         expect(pending).to_have_value('0.00')
+
+        party = row.locator('[data-field="party"] [data-relation-input]')
+        party.fill('Cassini Relation')
+        with page.expect_response(lambda r: r.url.endswith('/field/party')):
+            page.locator('.vs-relation-option',
+                has_text='Cassini Relation Company').click()
+        expect(party).to_have_value('Cassini Relation Company')
+        party_cell = row.locator('[data-field="party"]')
+        party_cell.get_by_role('button', name='Clear the field').click()
+        party_cell.get_by_role('button', name='Search a record').click()
+        dialog.get_by_role('button', name='Create', exact=True).click()
+        create = page.locator('.vs-relation-record-dialog')
+        create.locator('[data-field="name"] input').first.fill('New statement party')
+        create.get_by_role('button', name='OK', exact=True).click()
+        expect(create).to_be_hidden()
+        expect(party).to_have_value('New statement party')
+        with Transaction().start(self.database, 1):
+            self.assertEqual(Pool().get('account.statement.line').search([]), [])

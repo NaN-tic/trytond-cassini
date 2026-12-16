@@ -877,6 +877,11 @@ class WidgetRenderer:
             return control
 
         if widget in self.relation_widgets:
+            source_key = self.record['key']
+            if self.endpoint == 'x2many':
+                origin = self.tab['relation_origin']
+                source_key = 'child~%s~%s~%s' % (
+                    origin['record'], origin['field'], source_key)
             relation_value = value
             if isinstance(relation_value, (list, tuple)):
                 relation_value = (
@@ -927,7 +932,7 @@ class WidgetRenderer:
                                     tab=self.tab['id'],
                                     model=definition.get('relation'),
                                     record=relation_value,
-                                    source_record=self.record['key'],
+                                    source_record=source_key,
                                     field=name),
                                 hx_target='#workspace',
                                 hx_swap='outerHTML',
@@ -951,7 +956,7 @@ class WidgetRenderer:
                         hx_post=(
                             RelationAutocomplete.url(
                                 tab=self.tab['id'],
-                                record=self.record['key'],
+                                record=source_key,
                                 field=name)
                             if str(attributes.get(
                                     'completion', '1')).lower()
@@ -989,7 +994,7 @@ class WidgetRenderer:
                                 tabindex='-1',
                                 hx_get=RelationSearch.url(
                                     tab=self.tab['id'],
-                                    record=self.record['key'],
+                                    record=source_key,
                                     field=name),
                                 hx_include='#' + field_id + '-input',
                                 hx_target=modal_target,
@@ -1004,12 +1009,12 @@ class WidgetRenderer:
                         suggestions_id, [],
                         search_url=RelationSearch.url(
                             tab=self.tab['id'],
-                            record=self.record['key'],
+                            record=source_key,
                             field=name),
                         new_url=(
                             OpenRelationNew.url(
                                 tab=self.tab['id'],
-                                record=self.record['key'],
+                                record=source_key,
                                 field=name)
                             if (
                                 not readonly
@@ -1500,6 +1505,8 @@ class WidgetRenderer:
                     entry['baseline'] = entry['values']
                     entry['dirty'] = list(draft)
                     entry['values'] = {**entry['values'], **draft}
+                    for name in draft:
+                        entry['values'].pop(name + '.', None)
             elif isinstance(item, dict):
                 entry['values'] = decode_value(
                     item.get('values', item))
