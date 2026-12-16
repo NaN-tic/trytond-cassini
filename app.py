@@ -1087,6 +1087,10 @@ def unsaved_changes_response(engine, tab, action, parameters=None):
             _('switch view'),
             _('Switch without saving'),
             _('Save and switch')),
+        'switch-company': (
+            _('switch company'),
+            _('Close without saving'),
+            _('Save and continue')),
         'open-preferences': (
             _('open preferences'),
             _('Close without saving'),
@@ -1159,7 +1163,7 @@ def unsaved_changes_response(engine, tab, action, parameters=None):
                             hx_swap='outerHTML'):
                         icon('save')
                         span(save_label)
-    if action in {'close-tab', 'open-preferences'}:
+    if action in {'close-tab', 'open-preferences', 'switch-company'}:
         target = 'workspace'
         content = WorkspaceRenderer(engine.interface).render(
             include_tabs=False)
@@ -1695,6 +1699,54 @@ class Shell(CassiniEndpoint):
                         bool(optional_model('nantic.chat.conversation')))))
         return FragmentResponse.response(fragments)
 
+    def company_menu(self):
+        User = Pool().get('res.user')
+        if 'companies' not in User._fields:
+            return
+        user = User(Transaction().user)
+        if len(user.companies) < 2:
+            return
+        SwitchCompany = Pool().get('cassini.switch.company')
+        active = user.company
+
+        def avatar(company):
+            with span(cls='vs-user-avatar', aria_hidden='true'):
+                # party_avatar can point company.avatar_url at the party.
+                image = company.avatars[0] if company and company.avatars else None
+                if image and image.url:
+                    url = urljoin('/', image.url) + '?s=64'
+                    if image.write_date:
+                        url += '&v=' + image.write_date.strftime('%Y%m%d%H%M%S%f')
+                    img(src=url, width=32, height=32, alt='')
+                else:
+                    name = company.rec_name if company else None
+                    span((name or '?')[:1].upper())
+
+        with button(
+                type='button', cls='vs-user-menu-trigger',
+                title=active.rec_name if active else _('Switch company'),
+                aria_label=_('Switch company'), aria_haspopup='menu',
+                popovertarget='company-menu'):
+            avatar(active)
+        with ul(id='company-menu', cls='vs-user-menu vs-company-menu',
+                popover='auto', role='menu', aria_label=_('Switch company')):
+            for company in sorted(
+                    user.companies, key=lambda c: c.rec_name.casefold()):
+                current = company == active
+                with li(role='none'):
+                    with button(
+                            type='button', role='menuitemradio',
+                            aria_checked=str(current).lower(),
+                            popovertarget='company-menu',
+                            popovertargetaction='hide',
+                            hx_post=(SwitchCompany.url(company=company.id)
+                                if not current else None),
+                            hx_target='#workspace', hx_swap='outerHTML'):
+                        avatar(company)
+                        span(company.rec_name)
+                        if current:
+                            icon('ok')
+
     def user_menu(self, shell_state, user_preferences=None, *, opening=False):
         Preferences = Pool().get('cassini.preferences')
         Logout = Pool().get('cassini.logout')
@@ -2013,6 +2065,7 @@ class Shell(CassiniEndpoint):
                     header_primary.add(GlobalSearch().tag())
                 WorkspaceRenderer(self.engine.interface).tabs()
                 with nav(cls='vs-user-nav', aria_label=_('User')):
+                    self.company_menu()
                     self.user_menu(shell_state, user_preferences)
             with div(cls='vs-shell-layout'):
                 with div(cls='vs-layout'):
@@ -4732,6 +4785,7 @@ class ResolveUnsavedChanges(CassiniEndpoint):
 
     tab = fields.Char('Tab')
     action = fields.Char('Action')
+    company = fields.Integer('Company')
     decision = fields.Char('Decision')
     view = fields.Char('View')
     direction = fields.Char('Direction')
@@ -4740,7 +4794,8 @@ class ResolveUnsavedChanges(CassiniEndpoint):
     def render(self):
         if self.action not in {
                 'close-tab', 'new-record', 'duplicate',
-                'select-neighbor', 'switch-view', 'open-preferences'}:
+                'select-neighbor', 'switch-view', 'open-preferences',
+                'switch-company'}:
             raise ValueError(_('Unknown leave action'))
         if self.decision not in {'discard', 'save'}:
             raise ValueError(_('Choose whether to save the changes'))
@@ -4748,20 +4803,24 @@ class ResolveUnsavedChanges(CassiniEndpoint):
         tab = engine.interface.get_tab(self.tab)
         if not tab:
             raise ValueError(_('Unknown tab'))
+        company = None
+        if self.action == 'switch-company':
+            company = checked_company(self.company)
         if self.decision == 'save':
             engine.save_records(self.tab)
-        elif self.action not in {'close-tab', 'open-preferences'}:
+        elif self.action not in {
+                'close-tab', 'open-preferences', 'switch-company'}:
             engine.revert_records(self.tab)
 
         headers = {}
         if self.action == 'close-tab':
             engine.close_tab(self.tab)
             headers['HX-Replace-Url'] = active_workspace_url(engine)
-        elif self.action == 'open-preferences':
-            engine.close_tab(self.tab)
+        elif self.action in {'open-preferences', 'switch-company'}:
+            engine.close_tab(self.tab, closing_all=True)
             Preferences = Pool().get('cassini.preferences')
             return Preferences(
-                render=False).continue_after_closing_tabs(engine)
+                render=False).continue_after_closing_tabs(engine, company)
         elif self.action == 'new-record':
             engine.new_record(self.tab)
         elif self.action == 'duplicate':
@@ -7429,6 +7488,42 @@ def preferences_renderer(engine, view, state):
         root=parse_architecture(view))
 
 
+def checked_company(company_id):
+    # Recheck access on each request, including after a save/discard prompt.
+    user = Pool().get('res.user')(Transaction().user)
+    for company in getattr(user, 'companies', ()):
+        if company.id == company_id:
+            return company
+    raise ValueError(_('Company not available'))
+
+
+class SwitchCompany(CassiniEndpoint):
+    'Switch Cassini Company'
+    __name__ = 'cassini.switch.company'
+    _url = '/company/<int:company>'
+    _method = 'POST'
+
+    company = fields.Integer('Company')
+
+    @handle_endpoint_errors
+    def render(self):
+        pool = Pool()
+        user = pool.get('res.user')(Transaction().user)
+        company = checked_company(self.company)
+        if user.company == company:
+            return Response('', status=204)
+        warning = 'cassini.switch_company'
+        if (len(self.engine.interface.tabs) > 1
+                and pool.get('res.user.warning').check(warning)):
+            raise UserWarning(warning,
+                _('Changing company will close all open tabs.'),
+                _('Any unsaved changes will be reviewed before '
+                    'each tab is closed.'))
+        Preferences = pool.get('cassini.preferences')
+        return Preferences(render=False).continue_after_closing_tabs(
+            self.engine, company)
+
+
 class Preferences(CassiniEndpoint):
     'Cassini Preferences'
     __name__ = 'cassini.preferences'
@@ -7518,15 +7613,39 @@ class Preferences(CassiniEndpoint):
                     cls='vs-nested-modal-host')
         return backdrop
 
-    def continue_after_closing_tabs(self, engine):
+    def apply_preferences(self, engine, values):
+        if values:
+            Pool().get('res.user').set_preferences(values)
+            from trytond.modules.voyager.voyager import CacheManager
+            CacheManager.clear()
+            if self.cache:
+                self.cache.clear()
+        engine.close_preferences()
+        url = '%s?_cassini_reload=%s' % (
+            Pool().get('cassini.shell').url(), uuid.uuid4().hex)
+        if is_htmx_request():
+            return Response('', headers={'HX-Redirect': url})
+        return redirect(url, code=303)
+
+    def continue_after_closing_tabs(self, engine, company=None):
         while engine.interface.tabs:
             tab = engine.interface.tabs[0]
             if has_unsaved_changes(tab):
                 engine.interface.activate(tab['id'])
                 engine.save()
+                if company:
+                    return unsaved_changes_response(
+                        engine, tab, 'switch-company', {'company': company.id})
                 return unsaved_changes_response(
                     engine, tab, 'open-preferences')
-            engine.close_tab(tab['id'])
+            engine.close_tab(tab['id'], closing_all=True)
+
+        if company:
+            user = Pool().get('res.user')(Transaction().user)
+            user.company = company
+            user.on_change_company()
+            # Extensions may also change the warehouse, shop or device.
+            return self.apply_preferences(engine, user._default_values)
 
         with div(id='modal', cls='vs-modal-host') as modal:
             modal.add(self.render_preferences(engine))
@@ -7628,17 +7747,8 @@ class SavePreferences(CassiniEndpoint):
                         field, raw_value, definition)
             else:
                 values[name] = raw_value
-        if values:
-            User.set_preferences(values)
-            from trytond.modules.voyager.voyager import CacheManager
-            CacheManager.clear()
-            if self.cache:
-                self.cache.clear()
-        engine.close_preferences()
-        return redirect(
-            '%s?_cassini_reload=%s' % (
-                Pool().get('cassini.shell').url(), uuid.uuid4().hex),
-            code=303)
+        Preferences = Pool().get('cassini.preferences')
+        return Preferences(render=False).apply_preferences(engine, values)
 
 
 class ClosePreferences(CassiniEndpoint):

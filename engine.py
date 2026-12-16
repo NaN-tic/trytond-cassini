@@ -1234,7 +1234,7 @@ class CassiniEngine:
         self.save()
         return tab
 
-    def close_tab(self, tab_id):
+    def close_tab(self, tab_id, *, closing_all=False):
         tab = self.interface.get_tab(tab_id)
         return_tab = (
             tab.get('return_tab')
@@ -1245,9 +1245,12 @@ class CassiniEngine:
         self.interface.close(tab_id)
         if return_tab and self.interface.get_tab(return_tab):
             self.interface.activate(return_tab)
-        if self.interface.active_tab:
-            self.revalidate_tab(self.interface.active_tab)
-        self.save()
+        # When closing all tabs, only persist the workspace at the next
+        # unsaved record or when the preference change completes.
+        if not closing_all:
+            if self.interface.active_tab:
+                self.revalidate_tab(self.interface.active_tab)
+            self.save()
         return self.interface.active_tab
 
     def _load_form_record(self, tab, key, *, refresh_count=False):
