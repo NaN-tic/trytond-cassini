@@ -42,7 +42,7 @@ class TestSearchSyntaxMenu(WebTestCase):
                         'res_model': 'res.group',
                         'domain': '[]',
                         'context': '{}',
-                        'search_value': '[]',
+                        'search_value': '[["name", "=", "stock"]]',
                         }])
             ActionWindowView.create([{
                         'sequence': 1,
@@ -91,6 +91,10 @@ class TestSearchSyntaxMenu(WebTestCase):
             'button', name='Cassini Search Syntax', exact=True).click()
 
         search = page.locator('.vs-active-panel .vs-search-input')
+        table = page.locator('.vs-table tbody')
+        expect(search).to_have_value('Name: =stock')
+        expect(table.get_by_text('stock', exact=True)).to_be_visible()
+        expect(table.get_by_text('sale', exact=True)).to_have_count(0)
         failed_searches = []
         page.on('response', lambda response: (
                 failed_searches.append((response.url, response.status))
@@ -142,7 +146,6 @@ class TestSearchSyntaxMenu(WebTestCase):
                 response.request.method == 'POST'
                 and response.url.endswith('/search'))):
             search.press('Enter')
-        table = page.locator('.vs-table tbody')
         expect(table.get_by_text('stock', exact=True)).to_be_visible()
         expect(table.get_by_text('stock lot', exact=True)).to_have_count(0)
         expect(table.get_by_text('sale', exact=True)).to_have_count(0)
@@ -155,6 +158,21 @@ class TestSearchSyntaxMenu(WebTestCase):
         expect(table.get_by_text('stock', exact=True)).to_be_visible()
         expect(table.get_by_text('stock lot', exact=True)).to_be_visible()
         expect(table.get_by_text('sale', exact=True)).to_have_count(0)
+
+        # Replace the action default with a condition and a grouped OR.
+        search.fill('ID: >0 (Name: =stock | Name: =sale)')
+        with page.expect_response(lambda r: r.url.endswith('/search')):
+            search.press('Enter')
+        expect(table.get_by_text('stock', exact=True)).to_be_visible()
+        expect(table.get_by_text('sale', exact=True)).to_be_visible()
+        expect(table.get_by_text('stock lot', exact=True)).to_have_count(0)
+        search.fill('')
+        with page.expect_response(lambda r: r.url.endswith('/search')):
+            search.press('Enter')
+        page.reload()
+        expect(search).to_have_value('')
+        expect(table.get_by_text('sale', exact=True)).to_be_visible()
+        expect(table.get_by_text('stock lot', exact=True)).to_be_visible()
 
         search.fill('Name: =stock | Name: =sale')
         with page.expect_response(lambda response: (
