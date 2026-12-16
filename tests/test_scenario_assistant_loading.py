@@ -742,9 +742,14 @@ class TestAssistantLoading(ChatTestCase):
                 }
             };
         }""")
-        transcriptions = []
-        page.route('**/help/chat/transcribe',
-            lambda route: transcriptions.append(route))
+        transcriptions = iter(['the loading', '  ', 'indicator'])
+        disabled_during_transcription = []
+
+        def transcribe(route):
+            disabled_during_transcription.append(send.is_disabled())
+            route.fulfill(json={'text': next(transcriptions)})
+
+        page.route('**/help/chat/transcribe', transcribe)
         voice = page.get_by_role('button', name='Speech to text', exact=True)
         end_voice = page.get_by_role('button', name='Stop recording')
         send_voice = page.get_by_role('button', name='Send transcription')
@@ -753,28 +758,23 @@ class TestAssistantLoading(ChatTestCase):
         expect(end_voice.locator('svg')).to_be_visible()
         expect(send_voice.locator('svg')).to_be_visible()
         expect(stop).to_be_hidden()
-        with page.expect_request('**/help/chat/transcribe'):
+        with page.expect_response('**/help/chat/transcribe'):
             end_voice.click()
-        expect(send).to_be_disabled()
-        transcriptions.pop().fulfill(json={'text': 'the loading'})
         expect(message).to_have_value('Show the loading')
         expect(message).to_be_focused()
         expect(voice).to_be_enabled()
         expect(send).to_have_accessible_name('Send')
 
         voice.click()
-        with page.expect_request('**/help/chat/transcribe'):
+        with page.expect_response('**/help/chat/transcribe'):
             send_voice.click()
-        expect(send).to_be_disabled()
-        transcriptions.pop().fulfill(json={'text': '  '})
         expect(voice).to_be_enabled()
         expect(message).to_have_value('Show the loading')
 
         voice.click()
-        with page.expect_request('**/help/chat/transcribe'):
-            send_voice.click()
         with page.expect_response('**/help/chat'):
-            transcriptions.pop().fulfill(json={'text': 'indicator'})
+            send_voice.click()
+        self.assertEqual(disabled_during_transcription, [True, True, True])
 
         indicator = page.get_by_role(
             'status', name='Assistant is working')
@@ -1129,7 +1129,8 @@ class TestAssistantLoading(ChatTestCase):
         expect(panel.locator('.vs-x2many-form')).to_be_visible()
         panel.get_by_role('tab', name='Modules', exact=True).click()
         expect(panel.locator('[data-field="modules"]')).to_be_visible()
-        switch.click()
+        with page.expect_response('**/x2many/switch'):
+            switch.click()
         expect(rows).to_have_count(175)
         panel.get_by_role('checkbox', name='Select all records').check()
         expect(panel.locator('.vs-row-selected')).to_have_count(175)
