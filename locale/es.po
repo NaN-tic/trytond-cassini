@@ -3875,3 +3875,7 @@ msgstr "No hay pestañas para recuperar en otras sesiones."
 msgctxt "xgettext:x:"
 msgid "Copy tabs from another session. Both sessions will keep their own changes."
 msgstr "Copia pestañas de otra sesión. Cada sesión conservará sus propios cambios."
+
+msgctxt "xgettext:x:"
+msgid "Error"
+msgstr "Error"

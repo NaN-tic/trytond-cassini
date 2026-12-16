@@ -4756,7 +4756,9 @@ class NotebookPage(CassiniEndpoint):
         else:
             tab = engine.switch_page(self.tab, self.notebook, self.page)
             page = renderer.notebook_page(tab, self.record, self.notebook, self.page)
-        return html_response(page)
+        # Remove the intersection trigger on success. Scrolling back to the
+        # page must not replace its live editors or interrupt a button click.
+        return html_response(page, {'HX-Reswap': 'outerHTML'})
 
 
 class Search(CassiniEndpoint):
