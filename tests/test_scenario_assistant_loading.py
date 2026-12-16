@@ -69,6 +69,15 @@ class TestAssistantLoading(ChatTestCase):
                 identifier='12345678-1234-1234-1234-123456789012',
                 title='Markdown conversation')
             conversation.save()
+            conversation.add_message({
+                    'content': 'First **literal** <test>', 'metadata': {},
+                    }, 'user')
+            Pool().get('nantic.chat.message').create([{
+                        'conversation': conversation.id,
+                        'type': 'assistant',
+                        'content': f'🤔 *Step {index}*',
+                        'execution_time': timedelta(seconds=1),
+                        } for index in range(51)])
             conversation.add_message(SimpleNamespace(
                     content=(
                         '<details><summary>References</summary>\n\n'
@@ -319,8 +328,8 @@ class TestAssistantLoading(ChatTestCase):
         upload.set_input_files({
                 'name': 'draft.txt', 'mimeType': 'text/plain',
                 'buffer': b'Pending attachment'})
-        content = chat.locator('[data-chat-markdown]').first
-        expect(content.locator('p')).to_be_visible()
+        content = chat.locator('.vs-chat-user .vs-chat-content').first
+        expect(content).to_have_text(global_message)
         original = content.element_handle()
         self.assertTrue(chat.evaluate("""chat => {
             chat.classList.add('htmx-request');
@@ -346,6 +355,17 @@ class TestAssistantLoading(ChatTestCase):
                     ('identifier', '=', identifier)])
             conversation.add_message(
                 {'content': 'Background answer'}, 'assistant')
+            conversation.add_message({
+                    'content': '🤔 *First step*', 'execution_time': 60.25,
+                    }, 'assistant')
+            conversation.add_message({
+                    'content': ('🤔 _Checking records_\n\n***\n'
+                        '<details class="chat-details">'
+                        '<summary>References</summary>\n'
+                        '- <a href="/#test/model/res.group/4">Example group</a>'
+                        '\n</details>'),
+                    'execution_time': 4.5,
+                    }, 'assistant')
             transaction.commit()
         page.wait_for_timeout(2200)
         self.assertFalse(refreshes)
@@ -353,6 +373,13 @@ class TestAssistantLoading(ChatTestCase):
         with page.expect_request('**/bus'):
             subscriptions.pop().fulfill(status=503)
         expect(chat.get_by_text('Background answer')).to_be_visible(timeout=8000)
+        group = chat.locator('.vs-chat-thinking > details')
+        expect(group.locator('summary em')).to_have_text('Checking records')
+        expect(group.locator('.chat-details-body')).to_be_hidden()
+        group.locator('summary').click()
+        steps = group.locator('.chat-details-body em')
+        expect(steps).to_have_text(['First step', 'Checking records'])
+        expect(group.locator('a')).to_have_count(0)
         self.assertTrue(original.evaluate('node => node.isConnected'))
         expect(stop).to_be_visible()
         with Transaction().start(self.database, 1) as transaction:
@@ -367,6 +394,8 @@ class TestAssistantLoading(ChatTestCase):
                         'message_id': 'done'},
                     })
         expect(stop).to_be_hidden(timeout=8000)
+        expect(group.locator('summary')).to_have_text('🤔 Thought for 1:05')
+        expect(steps.first).to_be_visible()
         expect(message).to_have_value('Unsent follow-up')
         self.assertTrue(subscriptions)
         subscription = subscriptions.pop()
@@ -378,8 +407,10 @@ class TestAssistantLoading(ChatTestCase):
         with Transaction().start(self.database, 1) as transaction:
             conversation, = Pool().get('nantic.chat.conversation').search([
                     ('identifier', '=', identifier)])
-            conversation.add_message({'content': '**Updated answer**'},
-                'assistant')
+            conversation.add_message({
+                    'content': '🤔 *Finishing*\n\n**Updated answer**',
+                    'execution_time': 3600,
+                    }, 'assistant')
             transaction.commit()
         with page.expect_response(
                 lambda r: '/help/chat/refresh' in r.url) as refresh:
@@ -389,6 +420,10 @@ class TestAssistantLoading(ChatTestCase):
                     })
         self.assertNotIn('id="help-panel"', refresh.value.text())
         expect(chat.locator('strong', has_text='Updated answer')).to_be_visible()
+        expect(group.locator('summary')).to_have_text('🤔 Thought for 1:01:05')
+        links = chat.locator('.vs-chat-assistant details')
+        links.locator('summary').click()
+        expect(links.locator('a')).to_have_text('Example group')
         expect(message).to_have_value('Unsent follow-up')
         self.assertEqual(upload.evaluate('input => input.files[0].name'),
             'draft.txt')
@@ -489,6 +524,11 @@ class TestAssistantLoading(ChatTestCase):
 
         assistant = page.locator(
             '.vs-chat-message.vs-chat-assistant')
+        expect(page.locator('.vs-chat-user .vs-chat-content')).to_have_text(
+            'First **literal** <test>')
+        history = page.locator('.vs-chat-thinking > details')
+        expect(history.locator('summary')).to_have_text('🤔 Thought for 0:51')
+        expect(history.locator('.chat-details-body em')).to_have_count(51)
         expect(assistant).to_be_visible()
         expect(page.locator('.vs-chat-author')).to_have_count(0)
         self.assertEqual(

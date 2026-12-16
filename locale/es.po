@@ -3879,3 +3879,7 @@ msgstr "Copia pestañas de otra sesión. Cada sesión conservará sus propios ca
 msgctxt "xgettext:x:"
 msgid "Error"
 msgstr "Error"
+
+msgctxt "xgettext:x:"
+msgid "Thought for"
+msgstr "Se ha pensado durante"
