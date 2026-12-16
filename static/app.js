@@ -5456,7 +5456,7 @@
                 const label = document.createElement("div");
                 label.className = "vs-tab-leaving";
                 label.inert = true;
-                label.dataset.title = tab.querySelector(".vs-tab-title").textContent;
+                label.dataset.title = tab.querySelector(".vs-tab-title").innerText;
                 Object.assign(label.style, {
                     left: box.left + "px", top: box.top + "px",
                     width: box.width + "px", height: box.height + "px",
