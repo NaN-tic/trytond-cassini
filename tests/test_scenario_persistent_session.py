@@ -18,6 +18,11 @@ class TestPersistentSession(WebTestCase):
             ActionWindow = pool.get('ir.action.act_window')
             Group = pool.get('res.group')
             Menu = pool.get('ir.ui.menu')
+            pool.get('res.user').create([{
+                        'name': 'Other Cassini User',
+                        'login': 'other-cassini-user',
+                        'password': cls.password,
+                        }])
 
             group, = Group.create([{
                         'name': 'Persistent Session Group',
@@ -45,6 +50,11 @@ class TestPersistentSession(WebTestCase):
             for cookie in page.context.cookies()
             }
         self.assertNotIn('session_id', cookies.keys())
+        marker = cookies['cassini_workspace']
+        self.assertEqual(marker['path'], f'/{self.database}/cassini')
+        self.assertTrue(marker['httpOnly'])
+        self.assertTrue(marker['secure'])
+        self.assertEqual(marker['sameSite'], 'Strict')
         session = cookies['tryton_session']
         self.assertEqual(session['path'], '/' + self.database)
         self.assertTrue(session['httpOnly'])
@@ -71,22 +81,61 @@ class TestPersistentSession(WebTestCase):
         expect(page.get_by_text(
                 'Persistent Session Group', exact=True)).to_be_visible()
 
+        page.get_by_text('Persistent Session Group', exact=True).dblclick()
+        name = page.locator('[data-field="name"] input')
+        with page.expect_response('**/field/name'):
+            name.fill('Unsaved group')
+            name.blur()
+
+        other = page.context.browser.new_context(locale='en-US')
+        try:
+            device = other.new_page()
+            self.login(device)
+            expect(device.locator('#workspace')).to_be_attached()
+            expect(device.locator('.vs-tab')).to_have_count(0)
+
+            # A different account cannot claim the original workspace,
+            # even if this browser still has the original signed marker.
+            other.clear_cookies()
+            other.add_cookies([marker])
+            device.goto(f'{self.base_url}/{self.database}/cassini/')
+            device.locator('#username').fill('other-cassini-user')
+            device.get_by_role('button', name='Sign in').click()
+            device.locator('#password').fill(self.password)
+            device.get_by_role('button', name='Sign in').click()
+            expect(device.locator('#workspace')).to_be_attached()
+            expect(device.locator('.vs-tab')).to_have_count(0)
+        finally:
+            other.close()
+
         cookie = next(
             cookie for cookie in page.context.cookies()
             if cookie['name'] == 'tryton_session')
         token = cookie['value'].rsplit(':', 2)[-1]
         with Transaction().start(self.database, 1) as transaction:
-            Pool().get('ir.session').remove(token)
+            Session = Pool().get('ir.session')
+            Session.write(Session.search([('key', '=', token)]), {
+                    'ip_address': '192.0.2.1',
+                    })
             transaction.commit()
 
         page.locator('[data-panel-option="menu"]').click()
-        page.wait_for_url('**/cassini/login')
+        expect(page).to_have_url(
+            f'{self.base_url}/{self.database}/cassini/login')
         expect(page.get_by_role(
                 'textbox', name='Username')).to_be_visible()
         expect(page.locator('.vs-app')).to_have_count(0)
         expect(page.locator('.vs-tab')).to_have_count(0)
 
+        self.login(page)
+        expect(page.locator('.vs-tab')).to_have_count(1)
+        expect(name).to_have_value('Unsaved group')
+        cookies = {c['name']: c for c in page.context.cookies()}
+        self.assertNotEqual(
+            cookies['cassini_workspace']['value'], marker['value'])
         with Transaction().start(self.database, 1) as transaction:
+            Pool().get('ir.session').remove(
+                cookies['tryton_session']['value'].rsplit(':', 2)[-1])
             sao_token = Pool().get('ir.session').new({
                     'ip_address': '127.0.0.1',
                     })
@@ -109,10 +158,13 @@ class TestPersistentSession(WebTestCase):
             'session_id', {
                 cookie['name'] for cookie in page.context.cookies()})
 
+        expect(name).to_have_value('Unsaved group')
         page.get_by_role('button', name='User menu').click()
         page.get_by_role('menuitem', name='Logout').click()
         expect(page.get_by_role(
             'textbox', name='Username')).to_be_visible()
+        self.assertNotIn('cassini_workspace', {
+                cookie['name'] for cookie in page.context.cookies()})
         self.assertNotIn('tryton_session', {
                 cookie['name'] for cookie in page.context.cookies()})
         with Transaction().start(self.database, 1):

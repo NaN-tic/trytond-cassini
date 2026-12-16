@@ -1,6 +1,7 @@
 from contextlib import nullcontext
 from datetime import datetime, timedelta
 from hashlib import sha256
+from hmac import compare_digest, digest
 
 from trytond.modules.voyager.voyager import (
     CACHE_ENABLED, CACHE_TIMEOUT, VoyagerCache)
@@ -10,6 +11,9 @@ from trytond.transaction import Transaction
 from werkzeug.utils import redirect
 from werkzeug.wrappers import Response
 
+from .engine import CassiniEngine
+
+WORKSPACE_COOKIE = 'cassini_workspace'
 _CACHE = (
     VoyagerCache('cassini.cache', duration=CACHE_TIMEOUT)
     if CACHE_ENABLED else None)
@@ -19,6 +23,52 @@ def cassini_session_id(database, token):
     """Return an opaque Voyager session key for a Tryton session token."""
     value = '%s\0%s' % (database, token)
     return 'cassini-' + sha256(value.encode()).hexdigest()
+
+
+def workspace_marker(session):
+    # Keep Voyager's session key out of the marker. Rotating that key
+    # after authentication also invalidates the previous marker.
+    data = f'cassini-workspace:{Transaction().database.name}:{session.id}'
+    signature = digest(session.session_id.encode(), data.encode(), 'sha256')
+    return f'{session.id}.{signature.hex()}'
+
+
+def remember_workspace(response, session):
+    response.set_cookie(WORKSPACE_COOKIE, workspace_marker(session),
+        path=f'/{Transaction().database.name}/cassini',
+        max_age=90 * 24 * 3600, secure=True, httponly=True, samesite='Strict')
+
+
+def bind_workspace(request, session, user_id, session_id):
+    """Bind a fresh, authenticated Tryton login to this browser's workspace."""
+    pool = Pool()
+    Workspace = pool.get('cassini.workspace')
+    marker = request.cookies.get(WORKSPACE_COOKIE, '')
+    key, _, signature = marker.partition('.')
+    if (key.isascii() and key.isdecimal() and len(key) <= 18
+            and len(signature) == 64 and signature.isascii()):
+        previous = Workspace.search([
+                ('session', '=', int(key)),
+                ('session.site', '=', session.site.id),
+                ('session.system_user', '=', user_id),
+                ('user', '=', user_id),
+                ], limit=1)
+        if previous and compare_digest(
+                workspace_marker(previous[0].session), marker):
+            workspace, = previous
+            session = workspace.session
+            # Rebuild views under the new login's permissions on first use.
+            engine = CassiniEngine(workspace)
+            for tab in engine.interface.tabs:
+                tab.pop('client_version', None)
+            engine.save()
+    session.session_id = session_id
+    session.system_user = user_id
+    session.expiration_date = datetime.now() + timedelta(
+        seconds=session.site.session_lifetime)
+    session.save()
+    Workspace.get(session, pool.get('res.user')(user_id))
+    return session
 
 
 def cassini_user_id(request):
@@ -164,21 +214,15 @@ class Site(metaclass=PoolMeta):
                     if not session:
                         session = Session()
                         session.site = site
-                        session.session_id = session_id
-                        session.expiration_date = (
-                            datetime.now() + timedelta(
-                                seconds=site.session_lifetime))
-                    session.system_user = authenticated_user
-                    session.save()
-                    Pool().get('cassini.workspace').get(
-                        session,
-                        Pool().get('res.user')(authenticated_user))
+                    session = bind_workspace(
+                        request, session, authenticated_user, session_id)
                     shell_url = prefix + '/app'
                     if request.headers.get('HX-Request'):
                         response = Response(
                             '', headers={'HX-Redirect': shell_url})
                     else:
                         response = redirect(shell_url)
+                    remember_workspace(response, session)
                     response.delete_cookie('session_id', path='/')
                     return response
                 request.environ['cassini.www_session'] = session
@@ -201,6 +245,9 @@ class Site(metaclass=PoolMeta):
             response = super().dispatch(
                 site_type, site_id, request, user_id, web_prefix)
         if site_type == 'cassini' and response:
+            if authenticated_user and request.path == prefix + '/app':
+                # Also enrol browsers that were already signed in at upgrade.
+                remember_workspace(response, session)
             # History must not revive obsolete workspace or login markup.
             # Static assets and icons retain their own caching policy.
             if response.mimetype == 'text/html':
