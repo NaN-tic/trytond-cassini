@@ -176,7 +176,7 @@ class TestURLActionsShare(WebTestCase):
             'button', name='Cassini URL Actions', exact=True).click()
         expect(page.locator('#workspace-tabs .vs-tab')).to_have_count(2)
 
-        search = page.get_by_placeholder('Search', exact=True)
+        search = page.locator('.vs-active-panel .vs-search-input')
         search.fill('Name: =CassiniShareTarget')
         with page.expect_response(lambda response: (
                 response.request.method == 'POST'

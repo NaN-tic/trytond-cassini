@@ -823,6 +823,34 @@ button.vs-menu-group:focus-visible {
     flex: 1;
 }
 
+.vs-search-hint {
+    position: absolute;
+    inset-inline: .5rem;
+    top: 50%;
+    transform: translateY(-50%);
+    pointer-events: none;
+    white-space: nowrap;
+    overflow: hidden;
+    color: var(--vs-muted);
+}
+
+.vs-search-hint:has(+ input:not(:placeholder-shown)) {
+    display: none;
+}
+
+.vs-search-magnifier {
+    display: inline-block;
+    width: 1em;
+    height: 1em;
+    vertical-align: -.12em;
+    background: currentColor;
+    mask: url("/cassini-icons/tryton-search.svg") center / contain no-repeat;
+}
+
+.vs-search-hint + input::placeholder {
+    color: transparent;
+}
+
 .vs-global-search-entry > .vs-global-search-input {
     min-width: 0;
     border-radius: 0;
@@ -1114,6 +1142,7 @@ button.vs-menu-group:focus-visible {
 }
 
 .vs-welcome-search-box {
+    position: relative;
     display: flex;
     width: min(38rem, 100%);
     align-items: center;
@@ -1141,8 +1170,9 @@ button.vs-menu-group:focus-visible {
     font-size: 1.15rem;
 }
 
-.vs-welcome-search::placeholder {
-    color: var(--vs-muted);
+.vs-welcome-search-box > .vs-search-hint {
+    inset-inline: 1.2rem;
+    font-size: 1.15rem;
 }
 
 .vs-welcome-favorites {

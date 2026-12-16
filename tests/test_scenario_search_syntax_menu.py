@@ -90,7 +90,7 @@ class TestSearchSyntaxMenu(WebTestCase):
         page.get_by_role(
             'button', name='Cassini Search Syntax', exact=True).click()
 
-        search = page.get_by_placeholder('Search', exact=True)
+        search = page.locator('.vs-active-panel .vs-search-input')
         failed_searches = []
         page.on('response', lambda response: (
                 failed_searches.append((response.url, response.status))

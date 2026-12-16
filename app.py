@@ -44,7 +44,7 @@ from .state import (
     normalize_htmx_markup, render_state_component)
 from .views import (
     ViewRenderer, WorkspaceRenderer, help_updates,
-    parse_architecture)
+    parse_architecture, search_placeholder)
 from .website import cassini_session_id
 from .widgets import HierarchyWidget, WidgetRenderer, binary_filename, dom_id
 
@@ -3994,11 +3994,7 @@ class GlobalSearch(CassiniEndpoint):
 
     def render(self):
         Favorite = Pool().get('ir.ui.menu.favorite')
-        if optional_model('nantic.chat.conversation'):
-            placeholder = _(
-                'Search 🔍︎ or chat with the assistant✦')
-        else:
-            placeholder = _('Search 🔍︎')
+        assistant = optional_model('nantic.chat.conversation')
         GlobalSearchResults = Pool().get(
             'cassini.global.search.results')
         with div(
@@ -4025,6 +4021,7 @@ class GlobalSearch(CassiniEndpoint):
                             _('No favorites yet'),
                             cls='vs-popup-empty')
             with div(cls='vs-global-search-entry') as entry:
+                placeholder = search_placeholder(assistant)
                 input_(
                     type='search', name='query',
                     id='global-search-input',
@@ -4042,10 +4039,10 @@ class GlobalSearch(CassiniEndpoint):
                     data_global_search_input='true',
                     data_global_search_assistant=(
                         Pool().get('cassini.chat.request').url()
-                        if optional_model('nantic.chat.conversation')
+                        if assistant
                         else None),
                     hx_include='this')
-                if optional_model('nantic.chat.conversation'):
+                if assistant:
                     with button(
                             type='button',
                             cls='vs-global-search-assistant-tip',
