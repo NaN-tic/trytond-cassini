@@ -4203,6 +4203,33 @@ td > .vs-tree-content {
     white-space: pre-wrap;
 }
 
+.vs-chat-message .chat-details {
+    margin-top: 8px;
+}
+
+.vs-chat-message .chat-details > summary {
+    display: list-item;
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.vs-chat-message .chat-details > summary > p:only-child {
+    display: inline;
+}
+
+.vs-chat-message .chat-details[open] > summary {
+    margin-bottom: 6px;
+}
+
+.vs-chat-message .chat-details-body {
+    margin-left: 18px;
+}
+
+.vs-chat-message .chat-details-body > * + * {
+    margin-top: 8px;
+}
+
+.vs-chat-thinking .vs-chat-content,
 .vs-chat-assistant .vs-chat-content,
 .vs-chat-developer .vs-chat-content {
     white-space: normal;

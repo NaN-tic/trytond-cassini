@@ -20,6 +20,7 @@ from dominate.tags import (
     header, img, input_, kbd, label, li, link, main, meta, nav, option, p,
     script, section, select, span, strong, summary, td, textarea, tr, ul)
 from dominate.util import raw
+from lxml import html
 from sql.conditionals import Coalesce, NullIf
 from trytond.exceptions import (
     LoginException, RateLimitException, TrytonException, UserWarning)
@@ -2352,6 +2353,32 @@ def nan_popup_menu():
     return menu
 
 
+def extract_chat_references(text):
+    """Separate the record references appended by nantic_connection."""
+    start = text.rfind('<details class="chat-details">')
+    if start < 0 or not text.rstrip().endswith('</details>'):
+        return
+    block = html.fragment_fromstring(text[start:], create_parent=True)
+    records = set()
+    for element in block.iter('a'):
+        href = element.get('href', '')
+        if not href.startswith(('https://', 'http://', '/', '#')):
+            continue
+        route = href.partition('#')[2] or href
+        match = re.search(r'(?:^|/)model/([^/;?]+)', route)
+        title = element.text_content().strip()
+        if match and title:
+            records.add((unquote(match[1]), href, title))
+    if not records:
+        return
+    prefix = text[:start].rstrip()
+    if prefix.endswith('***'):
+        prefix = prefix[:-3].rstrip()
+    if prefix.endswith('</style>'):
+        prefix = prefix.split('<style>.chat-details > summary')[0].rstrip()
+    return prefix, block.findtext('details/summary') or '', records
+
+
 class HelpPanel(CassiniEndpoint):
     'Cassini Help and Assistant Panel'
     __name__ = 'cassini.help.panel'
@@ -2713,6 +2740,99 @@ class HelpPanel(CassiniEndpoint):
                         model=source['model'], record=source['id']),
                     hx_target='#workspace', hx_swap='outerHTML')
 
+    @staticmethod
+    def chat_thoughts(group, pending):
+        first = group[0][0]
+        with article(data_chat_item=first, cls='vs-chat-message vs-chat-thinking',
+                aria_label=_('Assistant')):
+            with details(id='thoughts-' + first, cls='chat-details'):
+                if pending:
+                    # Only the last progress message belongs in the live label.
+                    text = re.sub(r'<details\b.*?</details>', '', group[-1][1],
+                        flags=re.I | re.S)
+                    text = re.sub(r'(^|\n)\s*(?:-{3,}|\*{3,}|_{3,})\s*$', '', text)
+                    summary(text.strip(), data_chat_markdown='true')
+                else:
+                    seconds = int(sum(duration for _, _, duration in group) + .5)
+                    hours, remainder = divmod(seconds, 3600)
+                    minutes, seconds = divmod(remainder, 60)
+                    duration = (f'{hours}:{minutes:02}:{seconds:02}' if hours
+                        else f'{minutes}:{seconds:02}')
+                    summary('🤔 ' + _('Thought for') + ' ' + duration)
+                with div(cls='chat-details-body'):
+                    for key, text, _duration in group:
+                        div(text, id='thought-' + key, cls='vs-chat-content',
+                            data_chat_markdown='true')
+
+    def chat_messages(self, conversation, working):
+        # Use the same complete, filtered message stream as Sao, including
+        # the ordering of tool confirmations and hidden internal messages.
+        thoughts = []
+        references = set()
+        reference_label = ''
+        for index, item in enumerate(conversation.get_open_action()['messages']):
+            kind = item['type']
+            key = f'{conversation.id}-{index}'
+            text = item.get('content') or ''
+            if kind == 'user' and not text and not item.get('attachments'):
+                continue
+            if kind == 'assistant':
+                thinking = re.match(r'^\s*🤔\s*[*_]', text)
+                if thinking or references:
+                    links = extract_chat_references(text)
+                    if links:
+                        text, label_, records = links
+                        references.update(records)
+                        if not thinking or not reference_label:
+                            reference_label = label_ or reference_label
+                if thinking:
+                    # The last progress update and answer may share a message.
+                    match = re.match(
+                        r'^(\s*🤔\s*([*_]).*?\2)(?=\s|$|<)(.*)$', text, re.S)
+                    rest = match[3].strip() if match else ''
+                    if re.fullmatch(r'(?:-{3,}|\*{3,}|_{3,})', rest):
+                        rest = ''
+                    thought = match[1].strip() if rest else text
+                    thoughts.append((key, thought, max(0, item.get(
+                                    'execution_time') or 0)))
+                    if not rest:
+                        continue
+                    text = rest
+                    key += '-answer'
+            if thoughts:
+                self.chat_thoughts(thoughts, False)
+                thoughts.clear()
+            with article(data_chat_item=key, cls='vs-chat-message vs-chat-' + kind,
+                    aria_label=_('You') if kind == 'user' else _('Assistant')):
+                div(text, id='chat-content-' + key, cls='vs-chat-content',
+                    data_chat_markdown='true' if kind == 'assistant' else None,
+                    data_chat_plain='true' if kind != 'assistant' else None)
+                if item.get('attachments'):
+                    with ul(cls='vs-chat-attachments'):
+                        for file in item['attachments']:
+                            with li():
+                                a(file['name'], href=file['url'],
+                                    download=file['name'])
+                if kind == 'assistant' and references:
+                    Model = Pool().get('ir.model')
+                    groups = {}
+                    for model, href, title in references:
+                        groups.setdefault(model, []).append((title, href))
+                    with details(cls='chat-details'):
+                        summary(reference_label)
+                        with div(cls='chat-details-body'):
+                            for model in sorted(groups, key=Model.get_name):
+                                with div(cls='chat-details-link-group'):
+                                    strong(Model.get_name(model))
+                                    with ul():
+                                        for title, href in sorted(groups[model]):
+                                            with li():
+                                                a(title, href=href, target='_self')
+                    references.clear()
+                    reference_label = ''
+        if thoughts:
+            self.chat_thoughts(thoughts, working)
+
     def chat(self, conversation, state, enabled):
         ChatRequest = Pool().get('cassini.chat.request')
         ChatRefresh = Pool().get('cassini.chat.refresh')
@@ -2743,29 +2863,7 @@ class HelpPanel(CassiniEndpoint):
                 if enabled:
                     self.chat_heading(conversation, state)
                 if conversation:
-                    Message = Pool().get('nantic.chat.message')
-                    context = Message.get_format_context(
-                        conversation.messages[-50:])
-                    for message in context['messages']:
-                        for index, item in enumerate(message._format(context)):
-                            with article(
-                                    data_chat_item=f'{message.id}-{index}',
-                                    cls='vs-chat-message vs-chat-'
-                                    + item['type'],
-                                    aria_label=(
-                                        _('You') if item['type'] == 'user'
-                                        else _('Assistant'))):
-                                div(item['content'] or '',
-                                    id=f'chat-content-{message.id}-{index}',
-                                    cls='vs-chat-content',
-                                    data_chat_markdown='true')
-                                if item.get('attachments'):
-                                    with ul(cls='vs-chat-attachments'):
-                                        for file in item['attachments']:
-                                            with li():
-                                                a(file['name'],
-                                                    href=file['url'],
-                                                    download=file['name'])
+                    self.chat_messages(conversation, working)
                 else:
                     p(
                         _('Start a conversation. The active model, record, '
