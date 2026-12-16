@@ -3199,7 +3199,17 @@ textarea.vs-input {
     overflow: visible;
 }
 
-.vs-measure-column > :is(.vs-sort-button, .vs-column-label, .vs-tree-content, .vs-tree-cell) {
+.vs-table td > .vs-record-button {
+    max-width: 100%;
+}
+
+.vs-table td > .vs-record-button > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.vs-measure-column > :is(.vs-sort-button, .vs-column-label, .vs-tree-content, .vs-tree-cell),
+.vs-table td.vs-measure-column > .vs-record-button {
     width: max-content;
     max-width: none;
 }
