@@ -1894,29 +1894,33 @@ class ViewRenderer:
                     col(cls='vs-drag-column')
                     col(cls=select_column_class)
                     for node in columns:
+                        name = node.attrib['name']
+                        default = node.get('width')
+                        width = button_key = occurrence = None
                         if node.tag == 'field':
-                            name = node.attrib['name']
                             occurrence = column_occurrences[node][1]
                             field_widths = stored_widths.get(name, [])
-                            width = (field_widths[occurrence - 1]
-                                if occurrence <= len(field_widths) else None)
-                            if not width:
-                                fixed_widths = False
-                                width = node.attrib.get('width')
-                            col(
-                                style=(
-                                    'width:%spx' % width
-                                    if str(width).isdigit() else None),
-                                data_column_field=name,
-                                data_column_default_width=(
-                                    node.attrib.get('width')
-                                    if str(node.attrib.get(
-                                            'width', '')).isdigit()
-                                    else None),
-                                data_column_occurrence=occurrence)
+                            if occurrence <= len(field_widths):
+                                width = field_widths[occurrence - 1]
                         else:
+                            # Buttons are not ir.model.field records. Identify
+                            # them independently of optional/hidden columns.
+                            transaction = Transaction()
+                            button_key = json.dumps([
+                                transaction.database.name, transaction.user,
+                                tab['model'], view.get('view_id'), name,
+                                root.findall('button').index(node)])
+                        if not width:
                             fixed_widths = False
-                            col()
+                            width = default
+                        col(
+                            style=(f'width:{width}px'
+                                if str(width).isdigit() else None),
+                            data_column_field=name if node.tag == 'field' else None,
+                            data_column_button=button_key,
+                            data_column_default_width=(
+                                default if str(default).isdigit() else None),
+                            data_column_occurrence=occurrence)
                 if fixed_widths:
                     # In fixed layout the sum of column widths is the minimum
                     # table width. Do not spread leftover space on reload.
@@ -2048,75 +2052,67 @@ class ViewRenderer:
                                         else None),
                                     aria_label=_('Select all records'), **attrs)
                         for node in columns:
-                            if node.tag == 'field':
-                                name = node.attrib['name']
-                                definition = view.get('fields', {}).get(
-                                    name, {})
-                                column_label = (
-                                    node.attrib.get('string')
-                                    or definition.get('string')
-                                    or name)
-                                column_sort = (
-                                    sort_direction
-                                    if name == sort_field else None)
-                                sortable = bool(
-                                    not relation_search_origin
-                                    and not sequence_field
-                                    and not view.get('field_childs')
-                                    and definition.get(
-                                        'sortable', True) is not False)
+                            name = node.attrib['name']
+                            is_field = node.tag == 'field'
+                            definition = (view.get('fields', {}).get(name, {})
+                                if is_field else {})
+                            column_label = (
+                                node.get('string') or definition.get('string')
+                                or (name if is_field else _('Action')))
+                            sortable = (
+                                is_field and not relation_search_origin
+                                and not sequence_field
+                                and not view.get('field_childs')
+                                and definition.get('sortable', True) is not False)
+                            column_sort = (sort_direction
+                                if sortable and name == sort_field else None)
+                            column_aria_sort = {
+                                'ASC': 'ascending',
+                                'DESC': 'descending',
+                                }.get(column_sort)
+                            with th(aria_sort=column_aria_sort):
                                 if not sortable:
-                                    column_sort = None
-                                column_aria_sort = {
-                                    'ASC': 'ascending',
-                                    'DESC': 'descending',
-                                    }.get(column_sort)
-                                with th(aria_sort=column_aria_sort):
-                                    if not sortable:
-                                        with span(cls='vs-column-label'):
-                                            span(
-                                                column_label,
-                                                cls='vs-sort-label')
-                                    else:
-                                        with button(
-                                                type='button',
-                                                cls='vs-sort-button',
-                                                hx_post=(
-                                                    X2ManyAction.url(
-                                                        tab=tab['id'],
-                                                        record=relation_origin['record'],
-                                                        field=relation_origin['field'],
-                                                        action='sort')
-                                                    if relation_origin else
-                                                    SortRecords.url(
-                                                        tab=tab['id'],
-                                                        field=name)),
-                                                hx_vals=(
-                                                    json.dumps({'item': name})
-                                                    if relation_origin else None),
-                                                hx_target=tree_target,
-                                                hx_swap='outerHTML'):
-                                            span(
-                                                column_label,
-                                                cls='vs-sort-label')
-                                            if column_sort:
-                                                icon(
-                                                    'arrow-down'
-                                                    if column_sort == 'ASC'
-                                                    else 'arrow-up',
-                                                    cls='vs-sort-indicator')
-                                    span(
-                                        '', cls='vs-column-resizer',
-                                        role='separator',
-                                        tabindex='0',
-                                        aria_label=_(
-                                            'Resize %(column)s column') % {
-                                            'column': column_label},
-                                        aria_orientation='vertical',
-                                        data_column_resizer='true')
-                            else:
-                                th(node.attrib.get(
-                                    'string', _('Action')))
+                                    with span(cls='vs-column-label'):
+                                        span(
+                                            column_label,
+                                            cls='vs-sort-label')
+                                else:
+                                    with button(
+                                            type='button',
+                                            cls='vs-sort-button',
+                                            hx_post=(
+                                                X2ManyAction.url(
+                                                    tab=tab['id'],
+                                                    record=relation_origin['record'],
+                                                    field=relation_origin['field'],
+                                                    action='sort')
+                                                if relation_origin else
+                                                SortRecords.url(
+                                                    tab=tab['id'],
+                                                    field=name)),
+                                            hx_vals=(
+                                                json.dumps({'item': name})
+                                                if relation_origin else None),
+                                            hx_target=tree_target,
+                                            hx_swap='outerHTML'):
+                                        span(
+                                            column_label,
+                                            cls='vs-sort-label')
+                                        if column_sort:
+                                            icon(
+                                                'arrow-down'
+                                                if column_sort == 'ASC'
+                                                else 'arrow-up',
+                                                cls='vs-sort-indicator')
+                                span(
+                                    '', cls='vs-column-resizer',
+                                    role='separator',
+                                    tabindex='0',
+                                    aria_label=_(
+                                        'Resize %(column)s column') % {
+                                        'column': column_label},
+                                    aria_orientation='vertical',
+                                    data_column_resizer='true')
             return tree_table
 
         with div(
