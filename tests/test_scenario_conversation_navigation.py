@@ -141,6 +141,14 @@ class TestConversationNavigation(ChatTestCase):
         current = accordion.locator('.vs-help-current[aria-current=true]')
         expect(current).to_have_accessible_name('Assistant')
         actions = accordion.locator('.vs-help-heading-actions')
+        # The popover changes visibility before its arrow finishes rotating.
+        arrow_settled = """opened => {
+            const button = document.querySelector(
+                '#help-accordion .vs-help-current[aria-current=true]');
+            const transform = getComputedStyle(button, '::after').transform;
+            if (transform === 'none') return !opened;
+            return opened && new DOMMatrix(transform).a === -1;
+        }"""
         for index, title in enumerate((
                     'Documentation', 'Updates', 'Tickets and assistance',
                     'Assistant')):
@@ -159,6 +167,9 @@ class TestConversationNavigation(ChatTestCase):
                 accordion.bounding_box()['y'] + accordion.bounding_box()['height'],
                 delta=1)
             body = accordion.locator('.vs-help-accordion-body')
+            body.evaluate("""node => Promise.all(node.getAnimations()
+                .filter(animation => animation.id === 'cassini-accordion')
+                .map(animation => animation.finished))""")
             self.assertAlmostEqual(body.bounding_box()['y'],
                 accordion.bounding_box()['y'], delta=1)
             expect(actions).to_be_hidden()
@@ -167,16 +178,14 @@ class TestConversationNavigation(ChatTestCase):
             self.assertEqual(arrow, 'solid')
             current.click()
             expect(actions).to_be_visible()
-            self.assertNotEqual(current.evaluate(
-                'button => getComputedStyle(button, "::after").transform'), 'none')
+            page.wait_for_function(arrow_settled, arg=True, timeout=5000)
             popup = actions.bounding_box()
             self.assertLessEqual(popup['y'] + popup['height'], boxes[0]['y'])
             self.assertGreaterEqual(popup['x'], 0)
             self.assertLessEqual(popup['x'] + popup['width'], 390)
             page.keyboard.press('Escape')
             expect(actions).to_be_hidden()
-            self.assertEqual(current.evaluate(
-                'button => getComputedStyle(button, "::after").transform'), 'none')
+            page.wait_for_function(arrow_settled, arg=False, timeout=5000)
             toggle = accordion.get_by_role('button', name=title, exact=True)
             toggle.click()
             expect(current).to_have_accessible_name(title)
