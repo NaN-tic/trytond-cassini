@@ -728,7 +728,7 @@ class DomainParser:
             if name not in self.fields:
                 if is_full_text(value):
                     value = value[1:-1]
-                return quote(value)
+                return quote(str(value)) if value is not None else ''
             field = self.fields[name]
             target = clause[3] if len(clause) > 3 else None
             if 'ilike' in operator:
