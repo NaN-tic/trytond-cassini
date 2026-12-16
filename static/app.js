@@ -1509,18 +1509,34 @@
         }
     }
 
+    let compactView;
     function syncShellState() {
         const app = document.getElementById("cassini");
         if (!app) {
             return;
         }
         if (compactLayout.matches) {
-            const screen = app.querySelector('.vs-active-panel > .vs-screen[data-view="form"]');
-            const form = screen?.querySelector(mainForm);
-            if (form) bindRecordSwipe(screen, form);
+            const screen = app.querySelector(".vs-active-panel > .vs-screen");
+            const view = screen?.dataset.view;
+            if (view === "form") {
+                // The list and form share a scroller across HTMX swaps.
+                // Keep the position when refreshing the form itself.
+                if (compactView && compactView !== view) {
+                    const main = screen.closest(".vs-main");
+                    if (main) {
+                        scrollStarts.delete(main);
+                        main.scrollTop = 0;
+                    }
+                }
+                const form = screen.querySelector(mainForm);
+                if (form) bindRecordSwipe(screen, form);
+            }
+            compactView = view;
             for (const child of app.querySelectorAll(".vs-x2many-form")) {
                 bindRecordSwipe(child.closest(".vs-x2many-panel"), child);
             }
+        } else {
+            compactView = undefined;
         }
         syncAttachmentPreview(app);
         // The same actions are inline on desktop and a native popover on mobile.
