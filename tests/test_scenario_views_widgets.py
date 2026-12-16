@@ -1,7 +1,9 @@
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
+from unittest.mock import patch
 
 from playwright.sync_api import Page, expect
+from trytond.exceptions import UserWarning
 from trytond.pool import Pool
 from trytond.transaction import Transaction
 
@@ -624,8 +626,49 @@ class TestViewsWidgets(WebTestCase):
                 'img[src$="tryton-ok.svg"]')).to_be_visible()
         page.get_by_role('checkbox', name='Select all records').check()
         expect(page.locator('.vs-row-selected')).to_have_count(3)
-        beta_row.get_by_role('button', name='Mark', exact=True).click()
-        expect(beta_row.get_by_text('Marked', exact=True)).to_be_visible()
+        pool = Pool(self.database)
+        Widget = pool.get('cassini.test.widget')
+        Warning = pool.get('res.user.warning')
+        mark = Widget.mark
+
+        def mark_with_warning(records):
+            mark(records)
+            for name in ('Mark, β', 'Second warning'):
+                if Warning.check(name):
+                    raise UserWarning(name, name, 'Check the selected row.')
+
+        button = beta_row.get_by_role('button', name='Mark', exact=True)
+        dialog = page.get_by_role('alertdialog')
+        with patch.object(Widget, 'mark', side_effect=mark_with_warning):
+            button.click()
+            expect(dialog).to_contain_text('Check the selected row.')
+            expect(beta_row).to_be_visible()
+            cancel = dialog.get_by_role('button', name='Cancel')
+            proceed = dialog.get_by_role('button', name='Continue')
+            always = dialog.get_by_role('checkbox', name="Don't show again")
+            expect(always).not_to_be_checked()
+            always.check()
+            box = cancel.bounding_box()
+            self.assertGreater(proceed.bounding_box()['x'], box['x'] + box['width'])
+            cancel.click()
+            expect(dialog).to_have_count(0)
+            with Transaction().start(self.database, 1, readonly=True):
+                beta = Widget(int(beta_row.get_attribute('data-record')))
+                self.assertEqual(beta.selection_value, 'draft')
+            button.click()
+            expect(dialog).to_contain_text('Mark, β')
+            expect(always).not_to_be_checked()
+            always.check()
+            proceed.click()
+            expect(dialog).to_contain_text('Second warning')
+            expect(always).not_to_be_checked()
+            proceed.click()
+            expect(beta_row.get_by_text('Marked', exact=True)).to_be_visible()
+            expect(dialog).to_have_count(0)
+            button.click()
+            expect(dialog).to_contain_text('Second warning')
+            cancel.click()
+            expect(dialog).to_have_count(0)
         expect(page.locator('.vs-row-selected')).to_have_count(1)
         expect(beta_row.get_by_role('checkbox', name='Select record')).to_be_checked()
         expect(alpha_row.get_by_text('Draft', exact=True)).to_be_visible()

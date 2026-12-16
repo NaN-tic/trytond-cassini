@@ -504,6 +504,7 @@ class TestRecordActions(WebTestCase):
             'alertdialog', name='Confirm action')
         expect(confirmation).to_contain_text(
             'Delete this record?')
+        expect(confirmation.get_by_role('checkbox')).to_have_count(0)
         confirmation.get_by_role(
             'button', name='Continue', exact=True).click()
         expect(rows).to_have_count(initial_rows)

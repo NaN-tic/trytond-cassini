@@ -5509,9 +5509,18 @@ td > .vs-tree-content {
     font-weight: 800;
 }
 
+.vs-warning-always {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    cursor: pointer;
+}
+
 .vs-confirm-dialog > p {
     margin: 1rem 0 1.25rem;
     color: var(--vs-muted);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
 }
 
 .vs-wizard > .vs-wizard-header,
