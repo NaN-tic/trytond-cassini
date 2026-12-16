@@ -27,6 +27,7 @@ class TestDocumentWidget(WebTestCase):
                         'binary_value': b'%PDF-1.4\n%%EOF',
                         'binary_filename': 'preview.pdf',
                         'char_value': 'Document Widget',
+                        'boolean_value': True,
                         'document_value': (
                             b'<html><body>Cassini document preview</body>'
                             b'</html>'),
@@ -45,8 +46,10 @@ class TestDocumentWidget(WebTestCase):
                             '</group>'
                             '<group id="actions" col="-1" colspan="4">'
                             '<button name="mark" string="Mark"/>'
+                            '<button name="open_dashboard" string="Dashboard"/>'
                             '<button name="change_character" type="instance" '
-                            'string="Change"/>'
+                            'string="Change the character value"/>'
+                            '<field name="boolean_value" invisible="1"/>'
                             '</group>'
                             '<field name="document_value" '
                             'widget="document" '
@@ -100,6 +103,10 @@ class TestDocumentWidget(WebTestCase):
         self.assertAlmostEqual(first['x'], actions.bounding_box()['x'], delta=1)
         self.assertAlmostEqual(first['y'], last['y'], delta=1)
         self.assertLess(first['x'] + first['width'], last['x'])
+        self.assertAlmostEqual(first['width'], last['width'], delta=1)
+        self.assertAlmostEqual(last['x'] + last['width'],
+            actions.bounding_box()['x'] + actions.bounding_box()['width'],
+            delta=1)
 
         html_document = page.locator('[data-field="document_value"]')
         html_frame = html_document.locator('iframe.vs-document-content')
