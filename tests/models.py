@@ -96,7 +96,7 @@ class Widget(ModelSQL, ModelView):
         cls._buttons.update({
                 'mark': {'icon': 'tryton-ok'},
                 'change_character': {},
-                'open_dashboard': {},
+                'open_dashboard': {'invisible': Bool(Eval('boolean_value'))},
                 })
 
     @staticmethod
