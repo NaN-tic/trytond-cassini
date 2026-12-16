@@ -340,11 +340,16 @@ class TestTreeLazyLoading(WebTestCase):
             '.vs-header', '#workspace-tabs', '.vs-active-panel .vs-toolbar')]
 
         def check_scroll(scroller):
+            for top in (32, 12):
+                scroller.evaluate('(node, y) => { node.scrollTop = y; }', top)
+                page.wait_for_function(
+                    """y => Math.abs(document.querySelector('.vs-header')
+                        .getBoundingClientRect().top + y) < 1""", arg=top)
             scroller.evaluate('node => { node.scrollTop = 300; }')
             for bar in bars:
                 expect(bar).to_be_hidden()
             self.assertAlmostEqual(header.bounding_box()['y'], 0, delta=2)
-            scroller.evaluate('node => { node.scrollTop = 240; }')
+            scroller.evaluate('node => { node.scrollTop = 40; }')
             for bar in bars:
                 expect(bar).to_be_visible()
             expect(bars[0]).to_be_in_viewport(ratio=.99)

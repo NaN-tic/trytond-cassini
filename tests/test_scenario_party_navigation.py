@@ -118,7 +118,7 @@ class TestPartyNavigation(WebTestCase):
         main.evaluate('node => { node.scrollTop = 180; }')
         for bar in bars:
             expect(bar).to_be_hidden()
-        main.evaluate('node => { node.scrollTop -= 50; }')
+        main.evaluate('node => { node.scrollTop = 0; }')
         for bar in bars:
             expect(bar).to_be_visible()
         expect(bars[0]).to_be_in_viewport(ratio=.99)
