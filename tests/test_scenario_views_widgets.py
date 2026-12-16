@@ -134,6 +134,11 @@ class TestViewsWidgets(WebTestCase):
                         'noupdate': True,
                         }])
 
+            View.create([{
+                        'model': 'cassini.test.widget.child',
+                        'type': 'tree',
+                        'data': '<tree><field name="widget"/><field name="name"/></tree>',
+                        }])
             (
                 tree_view, form_view, list_form_view, calendar_view,
                 scan_view,
@@ -1109,6 +1114,7 @@ class TestViewsWidgets(WebTestCase):
 
         one2many = page.locator('[data-field="one2many_value"]')
         expect(one2many.locator('.vs-x2many-panel')).to_be_visible()
+        expect(one2many.locator('col[data-column-field="widget"]')).to_have_count(0)
         expect(one2many.locator(
             '.vs-x2many-string')).to_have_text('One to Many')
         relation_actions = one2many.get_by_role(
@@ -1151,6 +1157,7 @@ class TestViewsWidgets(WebTestCase):
         relation_actions.get_by_role(
             'button', name='Switch', exact=True).click()
         expect(one2many.locator('.vs-x2many-form')).to_be_visible()
+        expect(one2many.locator('[data-field="widget"]')).to_have_count(0)
         child_input = one2many.locator('[data-field="name"] input')
         expect(child_input).to_have_value('Beta Child One')
         with page.expect_response(
@@ -1175,6 +1182,7 @@ class TestViewsWidgets(WebTestCase):
         child_dialog = page.locator('.vs-relation-record-dialog')
         expect(child_dialog).to_be_visible()
         expect(child_dialog.locator('.vs-toolbar')).to_have_count(0)
+        expect(child_dialog.locator('[data-field="widget"]')).to_have_count(0)
         expect(child_dialog.get_by_role(
             'button', name='Save', exact=True)).to_have_count(0)
         expect(page.locator('#workspace-tabs .vs-tab')).to_have_count(2)

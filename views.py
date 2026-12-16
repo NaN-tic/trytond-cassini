@@ -1676,7 +1676,7 @@ class ViewRenderer:
             and node not in multiple_buttons
             and not (
                 node.tag == 'field'
-                and node.attrib.get('name') == tab.get('exclude_field'))
+                and node.get('name') in tab.get('exclude_fields', ()))
             and visible_in_tree(node)
             ]
         visibility = tab.get('column_visibility', {})
@@ -2921,10 +2921,8 @@ class ViewRenderer:
                     children = [
                         child for child in node
                         if child.tag == 'page'
-                        and (
-                            not render_tab.get('exclude_field')
-                            or child.attrib.get('name')
-                            != render_tab['exclude_field'])
+                        and child.get('name') not in render_tab.get(
+                            'exclude_fields', ())
                         and not renderer.states(
                             {}, dict(child.attrib))[2]
                         ]
@@ -2941,9 +2939,7 @@ class ViewRenderer:
         pages = [
             page for page in node
             if page.tag == 'page'
-            and (
-                not render_tab.get('exclude_field')
-                or page.attrib.get('name') != render_tab['exclude_field'])
+            and page.get('name') not in render_tab.get('exclude_fields', ())
             and not renderer.states({}, dict(page.attrib))[2]
             ]
         if page_index < 0 or page_index >= len(pages):
@@ -3012,8 +3008,7 @@ class ViewRenderer:
                 node, renderer.view, columns, row_start):
             child_path = path + (index,)
             if (
-                    tab.get('exclude_field')
-                    and attributes.get('name') == tab['exclude_field']
+                    attributes.get('name') in tab.get('exclude_fields', ())
                     and child.tag in {
                         'field', 'label', 'separator', 'page', 'group'}):
                 continue
@@ -3154,9 +3149,7 @@ class ViewRenderer:
                 pages = [
                     page for page in child
                     if page.tag == 'page'
-                    and (
-                        not tab.get('exclude_field')
-                        or page.attrib.get('name') != tab['exclude_field'])
+                    and page.get('name') not in tab.get('exclude_fields', ())
                     and not renderer.states({}, dict(page.attrib))[2]
                     ]
                 active = int(tab.get('pages', {}).get(notebook_id, 0))

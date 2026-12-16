@@ -292,7 +292,7 @@ class CassiniEngine:
             if 'parent_field' in origin:
                 tab['relation_draft'] = True
                 tab['relation_parent_field'] = origin['parent_field']
-                tab['exclude_field'] = origin['parent_field']
+                tab['exclude_fields'] = origin['exclude_fields']
                 if origin.get('readonly'):
                     tab['access'] = dict(tab['access'], write=False)
                 else:
@@ -1724,7 +1724,7 @@ class CassiniEngine:
                     if ids else int(tab.get('count') or 0))
             pending = []
             if (tab['view_type'] == 'form' and len(ids) == 1
-                    and not tab.get('pages') and not tab.get('exclude_field')
+                    and not tab.get('pages') and not tab.get('exclude_fields')
                     and not tab.get('relation_modal')):
                 deferred = self._deferred_fields(Model, root, view, tab)
                 pending = [name for name in read_fields
