@@ -10,7 +10,7 @@ from datetime import date, datetime, time
 from functools import wraps
 from time import time_ns
 from types import SimpleNamespace
-from urllib.parse import quote, urljoin, urlsplit
+from urllib.parse import quote, unquote, urljoin, urlsplit
 from xml.etree import ElementTree
 
 import dominate
@@ -1173,54 +1173,29 @@ def unsaved_changes_response(engine, tab, action, parameters=None):
     return FragmentResponse.response(fragments)
 
 
-def warning_response(exception):
-    request = current_request()
-    target = request.headers.get('HX-Target') if request else None
-    with div(
-            id='modal', cls='vs-modal-host',
-            hx_swap_oob='outerHTML:#modal') as host:
-        with div(cls='vs-modal-backdrop'):
-            with section(
-                    role='alertdialog', aria_modal='true',
-                    aria_labelledby='warning-title',
-                    cls='vs-modal'):
-                h2(exception.message, id='warning-title')
-                if exception.description:
-                    p(exception.description)
-                with form(
-                        hx_post=request.path,
-                        hx_target=('#' + target) if target else '#workspace',
-                        hx_swap='outerHTML'):
-                    for name in request.form:
-                        if name != '_warning':
-                            for value in request.form.getlist(name):
-                                input_(
-                                    type='hidden', name=name, value=value)
-                    input_(
-                        type='hidden', name='_warning',
-                        value=exception.name)
-                    button(
-                        _('Cancel'), type='button', cls='vs-button',
-                        data_close_modal='true')
-                    button(
-                        _('Continue'), type='submit',
-                        cls='vs-button vs-button-primary')
-    return html_response(host)
-
-
 def handle_endpoint_errors(method):
     """Turn expected Tryton errors into HTMX notices and confirmations."""
     @wraps(method)
     def guarded(self, *args, **kwargs):
         request = current_request()
-        warning = request.form.get('_warning') if request else None
-        if warning:
-            Warning = Pool().get('res.user.warning')
-            Warning.skip(warning, always=False)
         try:
+            accepted = request and request.headers.get('X-Cassini-Warnings')
+            if accepted:
+                Warning = Pool().get('res.user.warning')
+                for entry in accepted.split(','):
+                    # The name is URL-encoded, including any literal colon.
+                    Warning.skip(unquote(entry.removeprefix('always:')),
+                        always=entry.startswith('always:'))
             return method(self, *args, **kwargs)
         except UserWarning as exception:
-            return warning_response(exception)
+            # Retry from the original state, including any earlier warnings.
+            Transaction().rollback()
+            return Response(json.dumps({
+                        'name': exception.name,
+                        'message': exception.message,
+                        'description': exception.description,
+                        }), content_type='application/json',
+                headers={'X-Cassini-Warning': '1', 'HX-Reswap': 'none'})
         except TrytonException as exception:
             Transaction().rollback()
             return message_response(

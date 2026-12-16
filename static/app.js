@@ -2262,7 +2262,7 @@
         }
     }
 
-    function requestConfirmation(message, discardChanges) {
+    function requestConfirmation(message, {discardChanges, warning} = {}) {
         return new Promise(function (resolve) {
             const host = document.createElement("div");
             host.className = "vs-confirm-host";
@@ -2299,7 +2299,17 @@
             accept.className = "vs-button vs-button-primary";
             accept.textContent = tr(discardChanges ? "Discard" : "Continue");
             actions.append(cancel, accept);
-            dialog.append(heading, description, actions);
+            dialog.append(heading, description);
+            let always;
+            if (warning) {
+                const label = document.createElement("label");
+                label.className = "vs-warning-always";
+                always = document.createElement("input");
+                always.type = "checkbox";
+                label.append(always, tr("Don't show again"));
+                dialog.append(label);
+            }
+            dialog.append(actions);
             backdrop.append(dialog);
             host.append(backdrop);
             document.body.append(host);
@@ -2314,7 +2324,7 @@
                 resolve(accepted);
             };
             cancel.addEventListener("click", () => finish(false));
-            accept.addEventListener("click", () => finish(true));
+            accept.addEventListener("click", () => finish(always?.checked ? "always" : "once"));
             backdrop.addEventListener("click", function (event) {
                 if (event.target === backdrop) {
                     finish(false);
@@ -2323,6 +2333,7 @@
             dialog.addEventListener("keydown", function (event) {
                 if (event.key === "Escape") {
                     event.preventDefault();
+                    event.stopPropagation();
                     finish(false);
                 }
             });
@@ -5517,11 +5528,33 @@
             return;
         }
         event.preventDefault();
+        if (event.detail.etc?.headers?.["X-Cassini-Warnings"]) {
+            // The original button confirmation has already been accepted.
+            event.detail.issueRequest(true);
+            return;
+        }
         const discardChanges = event.detail.elt.dataset.shortcutAction === "reload";
-        requestConfirmation(message, discardChanges).then(function (accepted) {
+        requestConfirmation(message, {discardChanges}).then(function (accepted) {
             if (accepted) {
                 event.detail.issueRequest(true);
             }
+        });
+    });
+    listen(document, "htmx:beforeOnLoad", async event => {
+        const {xhr, requestConfig: request, target} = event.detail;
+        if (!xhr.getResponseHeader("X-Cassini-Warning")) return;
+        event.preventDefault();
+        const warning = JSON.parse(xhr.responseText);
+        const message = [warning.message, warning.description].filter(Boolean).join("\n\n");
+        const choice = await requestConfirmation(message, {warning: true});
+        if (!choice || !target.isConnected) return;
+        // Replay the original URL (including the record and button kind),
+        // form data and swap target without replacing the underlying dialog.
+        const prefix = choice === "always" ? "always:" : "";
+        const accepted = [request.headers["X-Cassini-Warnings"], prefix + encodeURIComponent(warning.name)];
+        window.htmx.ajax(request.verb, request.path, {
+            source: request.elt, target, values: request.formData,
+            headers: {...request.headers, "X-Cassini-Warnings": accepted.filter(Boolean).join(",")},
         });
     });
     listen(document, "htmx:beforeSwap", prepareFocusedPreservation);
