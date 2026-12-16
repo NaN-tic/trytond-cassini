@@ -3130,8 +3130,15 @@ class ViewRenderer:
                                 self.form_grid_style(
                                     child, group_columns))))
                     group_class = 'vs-group'
-                    if group_columns == '-1' and all(
-                            item.tag == 'button' for item in child):
+                    # A hidden dependency field must not reserve a place
+                    # in a single row of actions (e.g. activity mail).
+                    actions = [item for item in child
+                        if item.tag != 'field' or item.get('invisible') != '1']
+                    if (actions and all(item.tag == 'button'
+                                and item.get('colspan', '1') == '1'
+                                for item in actions)
+                            and len(actions) <= self.form_columns(
+                                child, group_columns)):
                         group_class += ' vs-button-group'
                     with fieldset(
                             cls=group_class, style=group_style) as group:
