@@ -1,21 +1,26 @@
+from datetime import date
 from decimal import Decimal
 
 from playwright.sync_api import Page, expect
 from trytond.pool import Pool
 from trytond.transaction import Transaction
 
+from trytond.modules.account.tests.test_module import create_chart
 from trytond.modules.cassini.tests.tools import WebTestCase
+from trytond.modules.cassini.views import ViewRenderer, parse_architecture
+from trytond.modules.cassini.widgets import WidgetRenderer
 from trytond.modules.voyager.tests.tools import browser
 
 
 class TestRelationDomainCreation(WebTestCase):
-    modules = ['cassini', 'account_invoice']
+    modules = ['cassini', 'account_statement_enable_banking']
     timeout = 20000
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        with Transaction().start(cls.database, 1) as transaction:
+        with Transaction().start(cls.database, 1,
+                _lock_tables=['account_configuration']) as transaction:
             pool = Pool()
             ActionWindow = pool.get('ir.action.act_window')
             Company = pool.get('company.company')
@@ -40,6 +45,7 @@ class TestRelationDomainCreation(WebTestCase):
                         'party': company_party.id,
                         'currency': currency.id,
                         }])
+            cls.company_id = company.id
             PartyCategory.create([{
                         'name': 'Cassini Party Category',
                         }])
@@ -59,7 +65,61 @@ class TestRelationDomainCreation(WebTestCase):
                         'name': 'Cassini Party Relations',
                         'action': str(party_action),
                         }])
+            with transaction.set_context(company=company.id):
+                create_chart(company)
+                Account = pool.get('account.account')
+                account, = Account.search([
+                        ('type', '!=', None), ('party_required', '=', False),
+                        ('closed', '=', False)], limit=1)
+                journal, = pool.get('account.journal').search([
+                        ('type', '=', 'statement')], limit=1)
+                sequence, = pool.get('ir.sequence').create([{
+                            'name': 'Origin',
+                            'sequence_type': ModelData.get_id(
+                                'account_statement_common',
+                                'sequence_type_account_statement_origin'),
+                            }])
+                bank, = pool.get('account.statement.journal').create([{
+                            'name': 'Test bank', 'journal': journal.id,
+                            'currency': currency.id, 'company': company.id,
+                            'validation': 'amount', 'account': account.id,
+                            'account_statement_origin_sequence': sequence.id,
+                            }])
+                statement, = pool.get('account.statement').create([{
+                            'name': 'Test statement', 'journal': bank.id,
+                            'company': company.id, 'date': date.today(),
+                            'total_amount': Decimal('125.00'),
+                            }])
+                pool.get('account.statement.origin').create([{
+                            'statement': statement.id, 'number': 'Test origin',
+                            'date': date.today(), 'amount': Decimal('125.00'),
+                            }])
+                action = ActionWindow(ModelData.get_id(
+                        'account_statement_common', 'act_statement_origin_form'))
+                Menu.create([{'name': 'Cassini Statement Origin',
+                            'action': str(action)}])
             transaction.commit()
+
+    def test_statement_lines(self):
+        with Transaction().start(self.database, 1):
+            Origin = Pool().get('account.statement.origin')
+            Line = Pool().get('account.statement.line')
+            view = Origin.fields_view_get(view_type='form')
+            renderer = WidgetRenderer(
+                {'model': Origin.__name__},
+                {'values': {'statement': [42, 'Statement 42']}}, view)
+            excluded = renderer.relation_excluded_fields(
+                view['fields']['lines'], Origin._fields['lines'])
+            self.assertCountEqual(excluded, ['origin', 'statement'])
+            tree = Line.fields_view_get(view_type='tree')
+            root = parse_architecture(tree)
+            self.assertIsNotNone(root.find("field[@name='statement']"))
+            _, columns, _ = ViewRenderer(None).tree_columns(
+                {'exclude_fields': excluded}, root)
+            names = [node.get('name') for node in columns]
+            self.assertNotIn('statement', names)
+            self.assertIn('party', names)
+            self.assertIn('date', names)
 
     @browser()
     def test(self, page: Page):
@@ -116,10 +176,15 @@ class TestRelationDomainCreation(WebTestCase):
         expect(invoice_sequence.locator('.vs-tree')).to_have_count(0)
         expect(invoice_sequence.locator(
             '[data-field="fiscalyear"]')).to_have_count(0)
-        expect(invoice_sequence.locator(
-            '[data-field="company"] '
-            '[data-relation-input]')).to_have_value(
-                'Cassini Relation Company')
+        expect(invoice_sequence.locator('[data-field="company"]')).to_have_count(0)
+        expect(invoice_sequence.get_by_text('Company', exact=True)).to_have_count(0)
+        # Hiding a fixed relation must not drop its value from the draft.
+        with Transaction().start(self.database, 1):
+            Workspace = Pool().get('cassini.workspace')
+            workspace, = Workspace.search([('user', '=', 1)])
+            tab = workspace.interface().active_tab
+            values = tab['records'][tab['current_record']]['values']
+            self.assertEqual(values['company'], self.company_id)
         invoice_sequence.get_by_role(
             'button', name='Cancel', exact=True).click()
         page.get_by_role(

@@ -15,6 +15,7 @@ from trytond.modules.xgettext import _
 from trytond.pool import Pool
 from trytond.pyson import PYSONDecoder
 from trytond.tools import timezone
+from trytond.tools.domain_inversion import parse as parse_domain, unique_value
 from trytond.transaction import Transaction, check_access, inactive_records
 
 from .icons import icon, list_layout_icon, toolbox_icon
@@ -1975,10 +1976,8 @@ class WidgetRenderer:
                     relation_tab = {
                         'id': self.tab['id'],
                         'model': definition['relation'],
-                        'exclude_field': (
-                            definition.get('relation_field')
-                            or getattr(
-                                self.Model._fields.get(name), 'field', None)),
+                        'exclude_fields': self.relation_excluded_fields(
+                            definition, self.Model._fields.get(name)),
                         'records': records,
                         'record_order': row_keys,
                         'order': state.get('order'),
@@ -2054,16 +2053,14 @@ class WidgetRenderer:
 
         values = current_row['values'] if current_row else {}
         record_id = current_row['id'] if current_row else None
-        relation_field = (
-            definition.get('relation_field')
-            or getattr(self.Model._fields.get(name), 'field', None))
         item = current_row['key'] if current_row else 'empty'
         parent_key = self.record.get('relation_key', self.record['key'])
         dom_key = self.record.get('dom_key', self.record['key'])
         relation_tab = dict(self.tab)
         relation_tab.update({
                 'model': definition['relation'],
-                'exclude_field': relation_field,
+                'exclude_fields': self.relation_excluded_fields(
+                    definition, self.Model._fields.get(name)),
                 'relation_origin': {
                     'record': parent_key,
                     'field': name,
@@ -2123,7 +2120,28 @@ class WidgetRenderer:
             selection = method() if method else []
         return selection
 
-    def relation_domain(self, definition):
+    def relation_excluded_fields(self, definition, field):
+        """Hide the inverse link and other many2ones fixed by the parent."""
+        inverse = definition.get('relation_field') or getattr(field, 'field', None)
+        excluded = [inverse] if inverse else []
+        if (definition.get('type') != 'one2many'
+                or definition.get('domain') in (None, '', '[]', [])):
+            return excluded
+        # add_remove only restricts the picker, not existing rows.
+        domain = self.relation_domain(definition, include_add_remove=False)
+        if domain:
+            Relation = self.pool.get(definition['relation'])
+            expression = parse_domain(domain)
+            for name in sorted(expression.variables):
+                target = Relation._fields.get(name)
+                if not target or target._type != 'many2one' or name == inverse:
+                    continue
+                single, key, value = unique_value(expression.inverse(name, {}))
+                if single and key == name and type(value) is int:
+                    excluded.append(name)
+        return excluded
+
+    def relation_domain(self, definition, *, include_add_remove=True):
         relation = definition.get('relation')
         if not relation:
             return []
@@ -2133,7 +2151,7 @@ class WidgetRenderer:
                 and self.view['fields'][node.attrib['name']] is definition), {})
         domain = definition.get('domain', attributes.get('domain')) or []
         add_remove = definition.get(
-            'add_remove', attributes.get('add_remove'))
+            'add_remove', attributes.get('add_remove')) if include_add_remove else None
         if isinstance(domain, str) or isinstance(add_remove, str):
             try:
                 context = {}
