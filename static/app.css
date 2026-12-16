@@ -4207,7 +4207,7 @@ td > .vs-tree-content {
     margin-top: 8px;
 }
 
-.vs-chat-message .chat-details > summary {
+.vs-chat-message details > summary {
     display: list-item;
     cursor: pointer;
     font-weight: 600;
