@@ -127,8 +127,22 @@ class TestMobileToolbar(WebTestCase):
         page.get_by_role('button', name='Other Groups', exact=True).click()
         expect(layout).to_have_value('name')
         layout.select_option('table')
+        # Keep both views taller than the viewport so the browser cannot
+        # reset the list offset simply by clamping it to a short form.
+        spacing = page.add_style_tag(content="""
+            #active-panel > .vs-screen { min-height: 200vh; }
+            #active-panel > .vs-screen > .vs-table-wrap { margin-top: 80vh; }
+        """)
+        main = page.locator('.vs-main')
+        main.evaluate('node => node.scrollTop = 400')
+        expect(main).to_have_js_property('scrollTop', 400)
+        expect(row).to_be_in_viewport()
         row.dblclick()
         expect(screen).to_have_attribute('data-view', 'form')
+        expect(main).to_have_js_property('scrollTop', 0)
+        expect(actions).to_be_in_viewport()
+        expect(screen.locator('[data-field=name] input')).to_be_in_viewport()
+        spacing.evaluate('node => node.remove()')
         page.locator('[data-panel-option="menu"]').click()
         page.get_by_role('button', name='Mobile Toolbar', exact=True).click()
         expect(page.locator('#workspace-tabs .vs-tab')).to_have_count(2)
