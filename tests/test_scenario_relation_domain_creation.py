@@ -237,3 +237,27 @@ class TestRelationDomainCreation(WebTestCase):
         expect(page.locator(
             '[data-field="categories"]')).to_contain_text(
                 'Cassini Party Category')
+
+    @browser()
+    def test_origin_line(self, page: Page):
+        self.login(page)
+        page.locator('[data-panel-option="menu"]').click()
+        page.get_by_role('button', name='Cassini Statement Origin', exact=True).click()
+        page.get_by_text('Test origin', exact=True).dblclick()
+        lines = page.locator('[data-field="lines"]')
+        new = lines.get_by_role('button', name='New', exact=True)
+        new.click()
+        row = lines.locator('.vs-x2many-row').last
+        amount = row.locator('[data-field="amount"] [data-numeric-editor]')
+        expect(amount).to_have_value('125.00')
+        pending = page.locator('[data-field="pending_amount"] [data-numeric-display]')
+        expect(pending).to_have_value('0.00')
+        row.locator('[data-field="amount"] [data-numeric-display]').click()
+        with page.expect_response(lambda r: r.url.endswith('/field/amount')):
+            amount.fill('50')
+            amount.blur()
+        expect(pending).to_have_value('75.00')
+        new.click()
+        expect(lines.locator('.vs-x2many-row')).to_have_count(2)
+        expect(amount).to_have_value('75.00')
+        expect(pending).to_have_value('0.00')
