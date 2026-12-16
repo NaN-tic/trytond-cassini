@@ -1208,7 +1208,6 @@ button.vs-menu-group:focus-visible {
 .vs-welcome-favorite .vs-icon {
     width: 1rem;
     height: 1rem;
-    color: var(--vs-warning);
 }
 
 .vs-welcome-hints {

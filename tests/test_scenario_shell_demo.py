@@ -408,6 +408,15 @@ class TestShellDemo(WebTestCase):
             'menuitem',
             name='Shell Tests / Shell Groups',
             exact=True)).to_be_visible()
+        for name in ('Shell Groups', 'Dynamic Selections'):
+            source = page.locator('#main-menu').get_by_role(
+                'button', name=name, exact=True).locator(
+                    '.vs-menu-item-icon').get_attribute('src')
+            item = page.get_by_role(
+                'menuitem', name='Shell Tests / ' + name, exact=True)
+            expect(item.locator('.vs-icon')).to_have_attribute('src', source)
+            welcome = page.locator('.vs-welcome-favorite', has_text=name)
+            expect(welcome.locator('.vs-icon')).to_have_attribute('src', source)
         global_favorites.click()
         expect(page.locator(
             '.vs-welcome-favorite',

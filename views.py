@@ -4008,7 +4008,8 @@ class WorkspaceRenderer:
         pool = Pool()
         Menu = pool.get('ir.ui.menu')
         OpenMenu = pool.get('cassini.open.menu')
-        for menu_id, name, _icon_name in favorites:
+        icon_ids = {name: id_ for id_, name in pool.get('ir.ui.icon').list_icons()}
+        for menu_id, name, icon_name in favorites:
             action_url = menu_action_url(Menu(menu_id))
             if action_url:
                 favorite = a(
@@ -4024,7 +4025,8 @@ class WorkspaceRenderer:
             else:
                 favorite['class'] = 'vs-welcome-favorite'
             with favorite:
-                icon('star')
+                if icon_name:
+                    icon(icon_name.removeprefix('tryton-'), icon_ids=icon_ids)
                 span(name)
 
     def welcome(self):
