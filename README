@@ -8,6 +8,13 @@ The browser is intentionally thin. Each workspace, open tab, search, selected
 record, view and unsaved field value is persisted in ``cassini.workspace``.
 Reloading a browser therefore reconstructs the complete interface.
 
+If Tryton requires authentication again (for example after an IP change),
+signing in with the same account in the same browser restores the workspace.
+A signed, database-scoped cookie identifies the last workspace for 90 days
+from the last app load. It contains neither credentials nor form data.
+Only edits already received by the server can be restored. Separate browsers
+keep independent workspaces. Explicit logout clears the workspace and cookie.
+
 Client capabilities
 -------------------
 

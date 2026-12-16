@@ -46,7 +46,8 @@ from .state import (
 from .views import (
     ViewRenderer, WorkspaceRenderer, help_updates,
     parse_architecture, search_placeholder)
-from .website import cassini_session_id
+from .website import (
+    WORKSPACE_COOKIE, bind_workspace, cassini_session_id, remember_workspace)
 from .widgets import HierarchyWidget, WidgetRenderer, binary_filename, dom_id
 
 APP_TYPE = 'cassini'
@@ -1556,16 +1557,13 @@ class Login(CassiniEndpoint):
                 error=_('The user or password is incorrect.'), next=next_url)
         with Transaction().set_user(user_id):
             token = Session.new()
-        self.session.session_id = cassini_session_id(
-            Transaction().database.name, token)
-        self.session.save()
-        self.session.set_system_user(user_id)
-        Workspace = Pool().get('cassini.workspace')
-        Workspace.get(self.session, User(user_id))
+        session = bind_workspace(request, self.session, user_id,
+            cassini_session_id(Transaction().database.name, token))
         if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
             response = Response(status=204, headers={'X-Cassini-Location': target})
         else:
             response = redirect(target, code=303)
+        remember_workspace(response, session)
         add_auth_cookies(
             response, Transaction().database.name,
             self.username or '', str(user_id), token)
@@ -1594,6 +1592,9 @@ class Logout(CassiniEndpoint):
             Pool().get('ir.session').remove(authentication.token)
         response = redirect(Pool().get('cassini.login.page').url())
         remove_auth_cookies(response, Transaction().database.name)
+        response.delete_cookie(WORKSPACE_COOKIE,
+            path=f'/{Transaction().database.name}/cassini', secure=True,
+            httponly=True, samesite='Strict')
         if request and request.cookies.get(TRYTON_SESSION_COOKIE):
             response.delete_cookie('session_id', path='/')
         return response
