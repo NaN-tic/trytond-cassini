@@ -1546,6 +1546,19 @@
         // The same actions are inline on desktop and a native popover on mobile.
         document.getElementById("help-section-actions")?.toggleAttribute(
             "popover", compactLayout.matches);
+        for (const column of document.querySelectorAll(
+                "col[data-column-button]:not([data-initialized])")) {
+            column.dataset.initialized = "true";
+            let width;
+            try { width = Number(localStorage.getItem(buttonWidthKey(column))); } catch {}
+            if (width < 24 || width > 4000 || !Number.isInteger(width)) continue;
+            column.style.width = width + "px";
+            const group = column.parentElement;
+            if (Array.from(group.children).every(col =>
+                    !(col.dataset.columnField || col.dataset.columnButton) || col.style.width)) {
+                group.parentElement.style.width = "0px";
+            }
+        }
         syncListLayout(app);
         for (const list of app.querySelectorAll(".vs-table-wrap")) {
             list.addEventListener("wheel", listWheel, {passive: false});
@@ -4197,11 +4210,21 @@
         return columns;
     }
 
+    function buttonWidthKey(column) {
+        return "cassini.buttonWidth." + column.dataset.columnButton + "." +
+            Math.round(window.screen.width || window.innerWidth);
+    }
+
     function persistTableColumnWidths(table) {
         const url = table.dataset.columnResizeUrl;
         const model = table.dataset.columnModel;
         if (!url || !model) {
             return;
+        }
+        // Tryton only stores widths for model fields, never for actions.
+        for (const column of table.querySelectorAll(":scope > colgroup > col[data-column-button]")) {
+            const width = Math.round(column.getBoundingClientRect().width);
+            try { localStorage.setItem(buttonWidthKey(column), width); } catch {}
         }
         const widths = {};
         for (const column of table.querySelectorAll(
@@ -4377,7 +4400,10 @@
                 throw new Error(tr("Could not save the column widths."));
             }
             for (const column of table.querySelectorAll(
-                    ":scope > colgroup > col[data-column-field]")) {
+                    ":scope > colgroup > col:is([data-column-field], [data-column-button])")) {
+                if (column.dataset.columnButton) {
+                    try { localStorage.removeItem(buttonWidthKey(column)); } catch {}
+                }
                 const width = column.dataset.columnDefaultWidth;
                 column.style.width = width ? width + "px" : "";
             }

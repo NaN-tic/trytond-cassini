@@ -158,6 +158,8 @@ class TestViewsWidgets(WebTestCase):
                             '<field name="integer_value" optional="1">'
                             '<suffix name="integer_value" string=" units"/>'
                             '</field>'
+                            '<field name="boolean_value" tree_invisible="1"/>'
+                            '<button name="open_dashboard" string="Dashboard"/>'
                             '<button name="mark" string="Mark"/>'
                             '<button name="mark" string="Hidden Mark" '
                             'tree_invisible="1"/>'
@@ -706,6 +708,45 @@ class TestViewsWidgets(WebTestCase):
         page.reload(wait_until='domcontentloaded')
         expect(page.get_by_role(
                 'button', name='Integer', exact=True)).to_be_visible()
+
+        # Hiding a button on one row must not shift the next action.
+        expect(alpha_row.get_by_role('button', name='Dashboard')).to_have_count(0)
+        expect(beta_row.get_by_role('button', name='Dashboard')).to_be_visible()
+        # The last column contains a record action, not a model field.
+        action_header = page.locator('.vs-table thead th:last-child')
+        handle = action_header.get_by_role('separator', name='Resize Mark column')
+        original_width = action_header.bounding_box()['width']
+        with page.expect_response('**/tree/columns/width'):
+            handle.press('ArrowRight')
+        self.assertAlmostEqual(action_header.bounding_box()['width'],
+            original_width + 16, delta=1)
+        page.reload()
+        self.assertAlmostEqual(action_header.bounding_box()['width'],
+            original_width + 16, delta=1)
+        handle.hover()
+        box = handle.bounding_box()
+        page.mouse.down()
+        page.mouse.move(box['x'] + box['width'] / 2 - 16,
+            box['y'] + box['height'] / 2, steps=4)
+        with page.expect_response('**/tree/columns/width'):
+            page.mouse.up()
+        self.assertAlmostEqual(action_header.bounding_box()['width'],
+            original_width, delta=1)
+        with page.expect_response('**/tree/columns/width'):
+            handle.dblclick()
+        action = beta_row.get_by_role('button', name='Mark', exact=True)
+        self.assertGreater(action_header.bounding_box()['width'],
+            action.bounding_box()['width'])
+        self.assertTrue(action.locator('span').last.evaluate(
+            'label => label.scrollWidth <= label.clientWidth'))
+        self.assertAlmostEqual(action.bounding_box()['x'],
+            alpha_row.get_by_role('button', name='Mark', exact=True)
+            .bounding_box()['x'], delta=1)
+        page.locator('[aria-label="Columns"]').click()
+        with page.expect_response('**/tree/columns/width'):
+            page.get_by_role('menuitem', name='Reset Column Widths').click()
+        self.assertAlmostEqual(action_header.bounding_box()['width'],
+            original_width, delta=1)
 
         beta_row.get_by_text('Widget Beta', exact=True).click()
         expect(beta_row.get_by_role(
