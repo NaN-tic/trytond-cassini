@@ -5792,6 +5792,10 @@ td > .vs-tree-content {
     gap: .65rem;
 }
 
+.vs-webauthn-prompt {
+    text-align: center;
+}
+
 .vs-login-form > img {
     justify-self: center;
     max-width: 100%;
