@@ -1303,7 +1303,8 @@ class Asset(CassiniEndpoint):
                         'theme_color': '#245580',
                         'background_color': '#ffffff',
                         'icons': [{
-                                'src': f'{STATIC}/tryton-icon-{size}.png',
+                                'src': f'{STATIC}/cassini-orbit-{size}.png',
+                                'purpose': 'any maskable',
                                 'sizes': f'{size}x{size}',
                                 'type': 'image/png',
                                 } for size in (192, 512)],
@@ -1338,7 +1339,7 @@ class PageLayout(CassiniComponent):
                 content='width=device-width, initial-scale=1, interactive-widget=resizes-content')
             meta(name='color-scheme', content='light dark')
             meta(name='theme-color', content='#245580')
-            link(rel='apple-touch-icon', href=STATIC + '/tryton-icon-192.png')
+            link(rel='apple-touch-icon', href=STATIC + '/cassini-orbit-192.png')
             if not login:
                 meta(
                     name='cassini-translations',

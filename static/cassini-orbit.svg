@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<defs>
+<linearGradient id="orbit">
+<stop stop-color="#A7BC85"/>
+<stop offset="1" stop-color="#10BAE5"/>
+</linearGradient>
+</defs>
+<rect width="512" height="512" fill="#102942"/>
+<path fill="white" transform="translate(256 256) scale(3.05) translate(-79.75 -283)" d="M50,240.5c-4.8,0.5-7.4,3.8-7.4,8.5c0,0.1,0,0.1,0,0.2v68.6c0,4.8,3.1,7.7,7.2,7.7 c4.1,0,7.2-2.9,7.2-7.7v-51.8l0.3,0l37.4,48.1l0.1,0l3.6,4.6c3.4,4.6,6.7,7.2,11.1,6.7c4.2-0.5,6.8-3.1,7.3-7v0 c0.1-0.5,0.1-0.9,0.1-1.4c0-0.1,0-0.2,0-0.3v-68.6c0-4.8-3.1-7.7-7.2-7.7c-4.1,0-7.2,2.9-7.2,7.7V300l-0.3,0l-37.4-48.2l-0.1,0 l-3.6-4.6c-3.2-4.3-6.1-6.8-10.1-6.8C50.7,240.5,50.3,240.5,50,240.5"/>
+<g stroke-linecap="round" fill="none">
+<path d="M292 104 C169 58 74 105 85 194 C99 308 282 469 401 392" stroke="#102942" stroke-width="36"/>
+<path d="M292 104 C169 58 74 105 85 194 C99 308 282 469 401 392" stroke="url(#orbit)" stroke-width="21"/>
+</g><circle cx="348" cy="99" r="20" fill="#A7CB85"/></svg>
