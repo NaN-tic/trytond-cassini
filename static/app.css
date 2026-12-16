@@ -489,6 +489,7 @@ a {
 
 .vs-user-menu-actions {
     display: flex;
+    flex-wrap: wrap;
     justify-content: flex-end;
     gap: .25rem;
     margin-top: .35rem;
@@ -5076,6 +5077,31 @@ td > .vs-tree-content {
     border-radius: .85rem;
     background: var(--vs-panel);
     box-shadow: 0 25px 80px rgb(0 0 0 / 25%);
+}
+
+.vs-modal.vs-sessions-dialog {
+    display: grid;
+    gap: .85rem;
+    width: min(36rem, 100%);
+}
+
+.vs-sessions-dialog form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .65rem;
+    border-top: 1px solid var(--vs-line);
+    padding-top: .85rem;
+}
+
+.vs-sessions-dialog form > div {
+    flex: 1 1 14rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.vs-sessions-dialog form > button {
+    margin-left: auto;
 }
 
 .vs-modal.vs-csv-dialog {

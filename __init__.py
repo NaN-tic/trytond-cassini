@@ -28,6 +28,7 @@ def register():
         app.Shell,
         app.VersionChanges,
         app.ShellControl,
+        app.Sessions,
         app.OpenNotification,
         app.OpenNotifications,
         app.HelpPanel,
