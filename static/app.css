@@ -120,18 +120,6 @@ a {
     background: var(--vs-panel-soft);
 }
 
-.vs-login-mark {
-    display: grid;
-    width: 2.6rem;
-    height: 2.6rem;
-    place-items: center;
-    border-radius: .8rem;
-    background: var(--vs-primary);
-    color: white;
-    font-weight: 800;
-    letter-spacing: -.04em;
-}
-
 .vs-user-nav,
 .vs-shell-controls,
 .vs-toolbar,
@@ -5791,15 +5779,17 @@ td > .vs-tree-content {
     box-shadow: var(--vs-shadow);
 }
 
-.vs-login-card h1 {
-    margin-bottom: .3rem;
+.vs-login-logo {
+    display: block;
+    width: min(12rem, 100%);
+    height: auto;
+    margin: 0 auto 1.4rem;
 }
 
 .vs-login-form {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: .65rem;
-    margin-top: 1.4rem;
 }
 
 .vs-login-form > img {

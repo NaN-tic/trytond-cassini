@@ -57,6 +57,19 @@ class TestPreferencesNavigation(WebTestCase):
                     None,
                     SimpleNamespace(args={'_cassini_reload': '1'})))
 
+        for languages, code, label, action in (
+                ('ca-ES,en;q=0.8', 'ca', "Nom d'usuari", 'Inicia la sessió'),
+                ('fr,es-MX;q=0.9,en;q=0.5', 'es', 'Nombre de usuario',
+                    'Iniciar sesión')):
+            page.set_extra_http_headers({'Accept-Language': languages})
+            page.goto(f'{self.base_url}/{self.database}/cassini/')
+            expect(page.locator('html')).to_have_attribute('lang', code)
+            expect(page.get_by_label(label)).to_be_visible()
+            page.locator('#username').fill(self.user)
+            page.get_by_role('button', name=action).click()
+            expect(page.locator('#password')).to_be_visible()
+            expect(page.get_by_role('button', name=action)).to_be_visible()
+        page.set_extra_http_headers({})
         self.login(page)
         page.locator('[data-panel-option="menu"]').click()
         page.get_by_role(
