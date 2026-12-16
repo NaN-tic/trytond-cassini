@@ -44,8 +44,8 @@ class TestLoginChallenge(WebTestCase):
                     }), type='webauthn_registration')
         with patch.object(User, 'get_login', side_effect=challenge):
             page.get_by_role('button', name='Sign in').click()
-            expect(page.get_by_text(
-                'Register your authenticator')).to_be_visible()
+            prompt = page.get_by_text('Register your authenticator')
+            expect(prompt).to_be_visible()
             expect(page.get_by_role('alert')).to_be_visible()
             expect(page.locator('[name="password"]')).to_have_count(0)
             expect(page.get_by_role(
@@ -55,6 +55,7 @@ class TestLoginChallenge(WebTestCase):
             viewport = page.viewport_size
             for width in (1280, 360):
                 page.set_viewport_size({'width': width, 'height': 800})
+                expect(prompt).to_have_css('text-align', 'center')
                 box = qr.bounding_box()
                 self.assertAlmostEqual(
                     box['x'] + box['width'] / 2, width / 2, delta=1)

@@ -1432,7 +1432,8 @@ class LoginForm(CassiniComponent):
                         if self.challenge_type in {
                                 'webauthn', 'webauthn_registration'}:
                             challenge = json.loads(self.challenge_message)
-                            p(challenge.get('prompt') or 'WebAuthn')
+                            p(challenge.get('prompt') or 'WebAuthn',
+                                cls='vs-webauthn-prompt')
                             img(src=challenge['qr_url'],
                                 alt=_('WebAuthn QR code'),
                                 width=260)
