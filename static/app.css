@@ -5737,6 +5737,7 @@ td > .vs-tree-content {
 
 .vs-login-page {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     min-height: 100vh;
     padding: 2rem;
     place-items: center;
@@ -5757,8 +5758,14 @@ td > .vs-tree-content {
 
 .vs-login-form {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: .65rem;
     margin-top: 1.4rem;
+}
+
+.vs-login-form > img {
+    justify-self: center;
+    max-width: 100%;
 }
 
 /* Typing, completion and row selection run in the background. */
