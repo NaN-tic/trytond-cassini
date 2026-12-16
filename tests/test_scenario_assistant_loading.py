@@ -294,21 +294,27 @@ class TestAssistantLoading(ChatTestCase):
         self.assertAlmostEqual(stop.bounding_box()['y'],
             send.bounding_box()['y'], delta=1)
         message = page.get_by_label('Message', exact=True)
-        expect(message).to_have_js_property('rows', 1)
         single_height = message.bounding_box()['height']
+        message.fill('A long question without explicit line breaks. ' * 20)
+        wrapped_height = message.bounding_box()['height']
+        self.assertGreater(wrapped_height, single_height)
         message.fill('First line')
-        for rows in range(2, 5):
+        previous = single_height
+        for _ in range(3):
             message.press('Shift+Enter')
-            expect(message).to_have_js_property('rows', rows)
+            height = message.bounding_box()['height']
+            self.assertGreater(height, previous)
+            previous = height
         full_height = message.bounding_box()['height']
-        self.assertGreater(full_height, single_height)
+        self.assertAlmostEqual(full_height, wrapped_height, delta=1)
         message.press('Shift+Enter')
         expect(message).to_have_value('First line' + '\n' * 4)
         self.assertEqual(message.bounding_box()['height'], full_height)
         self.assertTrue(message.evaluate(
             'input => input.scrollHeight > input.clientHeight'))
-        message.fill('Unsent follow-up')
+        message.fill('Short')
         self.assertEqual(message.bounding_box()['height'], single_height)
+        message.fill('Unsent follow-up')
         upload = page.locator('[data-chat-files]')
         upload.set_input_files({
                 'name': 'draft.txt', 'mimeType': 'text/plain',
@@ -613,6 +619,11 @@ class TestAssistantLoading(ChatTestCase):
         desktop = page.viewport_size
         page.set_viewport_size({'width': 390, 'height': 844})
         expect(message).to_be_in_viewport()
+        mobile_height = message.bounding_box()['height']
+        message.fill('A question that wraps on a phone without pressing Enter.')
+        self.assertGreater(message.bounding_box()['height'], mobile_height)
+        message.fill('Unsent follow-up')
+        self.assertEqual(message.bounding_box()['height'], mobile_height)
         tools = chat.locator('.vs-chat-tools > summary')
         self.assertAlmostEqual(tools.bounding_box()['y'],
             send.bounding_box()['y'], delta=2)
