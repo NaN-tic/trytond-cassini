@@ -3883,3 +3883,19 @@ msgstr "Error"
 msgctxt "xgettext:x:"
 msgid "Thought for"
 msgstr "Se ha pensado durante"
+
+msgctxt "xgettext:x:"
+msgid "Switch company"
+msgstr "Cambiar de empresa"
+
+msgctxt "xgettext:x:"
+msgid "switch company"
+msgstr "cambiar de empresa"
+
+msgctxt "xgettext:x:"
+msgid "Company not available"
+msgstr "La empresa no está disponible"
+
+msgctxt "xgettext:x:"
+msgid "Changing company will close all open tabs."
+msgstr "Al cambiar de empresa se cerrarán todas las pestañas abiertas."

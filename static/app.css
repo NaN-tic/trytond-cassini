@@ -322,6 +322,36 @@ a {
     white-space: nowrap;
 }
 
+.vs-company-menu:popover-open {
+    position: fixed;
+    inset: 3.2rem .5rem auto auto;
+    color: var(--vs-ink);
+}
+
+.vs-company-menu button {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: .6rem;
+    width: 100%;
+    padding: .4rem;
+    border: 0;
+    border-radius: .45rem;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+
+.vs-company-menu button:is(:hover, :focus-visible, [aria-checked="true"]) {
+    background: var(--vs-panel-soft);
+}
+
+.vs-company-menu button[aria-checked="true"] {
+    font-weight: 600;
+}
+
 .vs-user-menu-host {
     position: relative;
 }
@@ -403,6 +433,7 @@ a {
         animation: vs-user-name-in 190ms cubic-bezier(.2, .8, .25, 1);
     }
 
+    .vs-company-menu:popover-open,
     .vs-user-menu-host[data-opening] .vs-user-menu {
         transform-origin: calc(100% - 1.25rem) top;
         animation: vs-user-menu-in 180ms cubic-bezier(.2, .8, .25, 1) 30ms backwards;
