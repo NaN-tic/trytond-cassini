@@ -39,6 +39,7 @@ from .engine import (
     CassiniEngine, decode_shared_tab, encode_shared_tab, menu_action_url)
 from .icons import fullscreen_icon, icon, theme_icon
 from .i18n import javascript_translations
+from .search import date_format, to_local_datetime
 from .state import (
     CLIENT_VERSION, SERVER_CHANNEL, Fragment, FragmentResponse, current_request,
     decode_value, encode_value,
@@ -1819,6 +1820,13 @@ class Shell(CassiniEndpoint):
                                 role='menuitem'):
                             icon('public')
                         with button(
+                                type='button', role='menuitem',
+                                title=_('Sessions'), aria_label=_('Sessions'),
+                                data_dismiss_popup_client='true',
+                                hx_get=Pool().get('cassini.sessions').url(),
+                                hx_target='#modal', hx_swap='innerHTML'):
+                            icon('history')
+                        with button(
                                 type='button',
                                 title=_('Preferences'),
                                 aria_label=_('Preferences'),
@@ -1901,6 +1909,20 @@ class Shell(CassiniEndpoint):
                 migrated_shell_state = True
             else:
                 shell_state[name] = round(width)
+        # Keep a recognisable label, never the full user agent.
+        agent = current_request().headers.get('User-Agent', '')
+        browser = next((name for token, name in (
+                    ('Edg', 'Edge'), ('Firefox/', 'Firefox'),
+                    ('FxiOS/', 'Firefox'), ('Chrome/', 'Chrome'),
+                    ('CriOS/', 'Chrome'), ('Safari/', 'Safari'))
+                if token in agent), '')
+        platform = next((name for name in (
+                    'Android', 'iPhone', 'iPad', 'Windows', 'Macintosh', 'Linux')
+                if name in agent), '')
+        device = ' · '.join(filter(None, (browser, platform)))
+        if shell_state.get('device', '') != device:
+            shell_state['device'] = device
+            migrated_shell_state = True
         panel_state = shell_state['panel']
         if new_shell_state or migrated_shell_state:
             self.engine.save()
@@ -2115,6 +2137,105 @@ class ShellControl(CassiniEndpoint):
         if self.action in {'panel', 'menu', 'help', 'none', 'fullscreen'}:
             return Shell(render=False).sidebar_response(state)
         return Shell(render=False).user_menu(state, opening=self.action == 'user')
+
+
+class Sessions(CassiniEndpoint):
+    'Cassini Sessions'
+    __name__ = 'cassini.sessions'
+    _url = '/sessions'
+
+    @handle_endpoint_errors
+    def render(self):
+        engine = self.engine
+        interface = engine.interface
+        shell = interface.component('shell')
+        if shell.get('user_menu'):
+            shell['user_menu'] = False
+            engine.save()
+        Workspace = Pool().get('cassini.workspace')
+        user = self.session.system_user.id
+        domain = [
+            ('user', '=', user),
+            ('session.system_user', '=', user),
+            ('session.site', '=', self.session.site.id),
+            ('session', '!=', self.session.id),
+            ]
+        request = current_request()
+        if request.method == 'POST':
+            source = request.form.get('source', type=int)
+            domain.append(('id', '=', source))
+        others = Workspace.search(domain,
+            order=[('write_date', 'DESC'), ('id', 'DESC')])
+        opened = {tab['id'] for tab in interface.tabs}
+        sessions = []
+        for workspace in others:
+            # Wizard sessions and modal editors belong to the source browser.
+            tabs = [tab for tab in workspace.state.get('tabs', ())
+                if tab.get('kind') in {'window', 'dashboard', 'url'}
+                and not tab.get('relation_modal')
+                and not tab.get('resource_relation')
+                and tab['id'] not in opened]
+            if tabs:
+                sessions.append((workspace, tabs))
+
+        if request.method == 'POST':
+            if not sessions:
+                raise ValueError(_('This session is no longer available.'))
+            (workspace, tabs), = sessions
+            original = workspace.interface()
+            missing = {tab['id'] for tab in tabs}
+            if not interface.tabs:
+                components = original.data.get('components', {})
+                for key in ('menu', 'assistant'):
+                    if key in components:
+                        interface.data['components'][key] = components[key]
+                source_shell = components.get('shell', {})
+                for key in ('theme', 'menu_width', 'help_width'):
+                    if key in source_shell:
+                        shell[key] = source_shell[key]
+            shell['panel'] = 'none'
+            active = original.data.get('active_tab')
+            if active not in missing:
+                active = tabs[-1]['id']
+            for tab in original.tabs:
+                if tab['id'] in missing:
+                    tab.pop('client_version', None)
+                    interface.tabs.append(tab)
+            engine.activate_tab(active)
+            return html_response(
+                Pool().get('cassini.shell')(render=False).render_app(),
+                {'HX-Push-Url': active_workspace_url(engine)})
+
+        context = Transaction().context
+        with div(cls='vs-modal-backdrop') as backdrop:
+            with section(role='dialog', aria_modal='true',
+                    aria_labelledby='sessions-title',
+                    cls='vs-modal vs-sessions-dialog'):
+                h2(_('Sessions'), id='sessions-title')
+                if sessions:
+                    p(_('Copy tabs from another session. Both sessions '
+                            'will keep their own changes.'), cls='vs-muted')
+                else:
+                    p(_('No other sessions have tabs to restore.'))
+                for workspace, tabs in sessions:
+                    date_ = to_local_datetime(
+                        workspace.write_date or workspace.create_date, context)
+                    device = workspace.state.get('components', {}).get(
+                        'shell', {}).get('device')
+                    with form(hx_post=type(self).url(),
+                            hx_target='#cassini', hx_swap='outerHTML',
+                            hx_disabled_elt='find button'):
+                        input_(type='hidden', name='source', value=workspace.id)
+                        with div():
+                            stamp = date_.strftime(date_format(context) + ' %H:%M')
+                            strong(f'{device} · {stamp}' if device else stamp)
+                            p(', '.join(tab['title'] for tab in tabs))
+                        button(_('Restore tabs'), type='submit',
+                            cls='vs-button vs-button-primary')
+                with div(cls='vs-dialog-actions'):
+                    button(_('Close'), type='button', cls='vs-button',
+                        data_close_modal='true')
+        return backdrop
 
 
 class OpenNotification(CassiniEndpoint):
