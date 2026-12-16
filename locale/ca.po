@@ -3844,3 +3844,27 @@ msgstr "Setmana del %(date)s"
 msgctxt "xgettext:x:"
 msgid "nantic_connection is not installed"
 msgstr "El mòdul nantic_connection no està instal·lat"
+
+msgctxt "model:cassini.sessions,string:"
+msgid "Cassini Sessions"
+msgstr "Sessions de Cassini"
+
+msgctxt "xgettext:x:"
+msgid "Sessions"
+msgstr "Sessions"
+
+msgctxt "xgettext:x:"
+msgid "Restore tabs"
+msgstr "Recupera les pestanyes"
+
+msgctxt "xgettext:x:"
+msgid "This session is no longer available."
+msgstr "Aquesta sessió ja no està disponible."
+
+msgctxt "xgettext:x:"
+msgid "No other sessions have tabs to restore."
+msgstr "No hi ha pestanyes per recuperar en altres sessions."
+
+msgctxt "xgettext:x:"
+msgid "Copy tabs from another session. Both sessions will keep their own changes."
+msgstr "Copia pestanyes d’una altra sessió. Cada sessió conservarà els seus propis canvis."

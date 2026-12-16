@@ -15,6 +15,12 @@ from the last app load. It contains neither credentials nor form data.
 Only edits already received by the server can be restored. Separate browsers
 keep independent workspaces. Explicit logout clears the workspace and cookie.
 
+From the avatar menu, Sessions lists other workspaces of the same account
+and site. Restore tabs copies missing tabs, including drafts already received
+by the server, without synchronizing later edits. Wizards and modal editors
+stay in the original browser. An empty destination also inherits the menu,
+assistant selection, theme and panel widths.
+
 Client capabilities
 -------------------
 

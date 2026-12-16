@@ -94,6 +94,36 @@ class TestPersistentSession(WebTestCase):
             expect(device.locator('#workspace')).to_be_attached()
             expect(device.locator('.vs-tab')).to_have_count(0)
 
+            device.set_viewport_size({'width': 360, 'height': 780})
+            device.get_by_role('button', name='User menu').click()
+            device.get_by_role('menuitem', name='Sessions').click()
+            dialog = device.get_by_role('dialog', name='Sessions')
+            expect(dialog).to_contain_text('Persistent Session')
+            expect(dialog).to_contain_text('Firefox')
+            dialog.get_by_role('button', name='Restore tabs').click()
+            copy = device.locator('[data-field="name"] input')
+            expect(copy).to_have_value('Unsaved group')
+            with device.expect_response('**/field/name'):
+                copy.fill('Independent copy')
+                copy.blur()
+            device.reload()
+            expect(copy).to_have_value('Independent copy')
+
+            # A second restore adds only new tabs and keeps local edits.
+            page.get_by_role('button', name='User menu').click()
+            page.get_by_role('menuitem', name='All notifications').click()
+            expect(page.locator('.vs-tab')).to_have_count(2)
+            device.get_by_role('button', name='User menu').click()
+            device.get_by_role('menuitem', name='Sessions').click()
+            expect(dialog).to_contain_text('Notifications')
+            expect(dialog).not_to_contain_text('Persistent Session')
+            dialog.get_by_role('button', name='Restore tabs').click()
+            expect(device.locator('.vs-tab')).to_have_count(2)
+            device.locator('.vs-tab-active .vs-tab-close').click()
+            expect(copy).to_have_value('Independent copy')
+            page.locator('.vs-tab-active .vs-tab-close').click()
+            expect(name).to_have_value('Unsaved group')
+
             # A different account cannot claim the original workspace,
             # even if this browser still has the original signed marker.
             other.clear_cookies()
@@ -105,6 +135,12 @@ class TestPersistentSession(WebTestCase):
             device.get_by_role('button', name='Sign in').click()
             expect(device.locator('#workspace')).to_be_attached()
             expect(device.locator('.vs-tab')).to_have_count(0)
+            device.get_by_role('button', name='User menu').click()
+            device.get_by_role('menuitem', name='Sessions').click()
+            expect(dialog).to_contain_text(
+                'No other sessions have tabs to restore.')
+            expect(dialog.get_by_role(
+                'button', name='Restore tabs')).to_have_count(0)
         finally:
             other.close()
 
