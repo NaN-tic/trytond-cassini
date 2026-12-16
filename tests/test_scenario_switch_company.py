@@ -125,3 +125,18 @@ class TestSwitchCompany(WebTestCase):
         expect(target).to_be_in_viewport()
         target.click()
         expect(trigger).to_have_attribute('title', 'Second Company')
+        # A warm menu must reflect a changed logo and revoked access.
+        old_image = trigger.locator('img').get_attribute('src')
+        with Transaction().start(self.database, 1) as transaction:
+            Company = Pool().get('company.company')
+            Company.write([Company(second.id)], {'logo': generate(100, 'New')})
+            transaction.commit()
+        page.reload()
+        expect(trigger.locator('img')).not_to_have_attribute('src', old_image)
+        with Transaction().start(self.database, 1) as transaction:
+            User = Pool().get('res.user')
+            User.write([User(1)], {'companies': [('remove', [first.id])]})
+            transaction.commit()
+        page.reload()
+        expect(page.locator('#user-menu-host')).to_be_visible()
+        expect(trigger).to_have_count(0)

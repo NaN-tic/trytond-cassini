@@ -1703,47 +1703,46 @@ class Shell(CassiniEndpoint):
         User = Pool().get('res.user')
         if 'companies' not in User._fields:
             return
-        user = User(Transaction().user)
-        if len(user.companies) < 2:
+        transaction = Transaction()
+        companies = User(transaction.user).companies
+        if len(companies) < 2:
             return
-        SwitchCompany = Pool().get('cassini.switch.company')
-        active = user.company
+        pool = Pool()
+        SwitchCompany = pool.get('cassini.switch.company')
+        entries = pool.get('company.company')._menu_entries(companies)
+        active = transaction.context.get('company')
+        title, url = next(((name, src) for id_, name, src in entries
+                if id_ == active), (None, None))
 
-        def avatar(company):
+        def avatar(name, src, *, lazy=False):
             with span(cls='vs-user-avatar', aria_hidden='true'):
-                # party_avatar can point company.avatar_url at the party.
-                image = company.avatars[0] if company and company.avatars else None
-                if image and image.url:
-                    url = urljoin('/', image.url) + '?s=64'
-                    if image.write_date:
-                        url += '&v=' + image.write_date.strftime('%Y%m%d%H%M%S%f')
-                    img(src=url, width=32, height=32, alt='')
+                if src:
+                    img(src=src, width=32, height=32, alt='',
+                        loading='lazy' if lazy else None)
                 else:
-                    name = company.rec_name if company else None
                     span((name or '?')[:1].upper())
 
         with button(
                 type='button', cls='vs-user-menu-trigger',
-                title=active.rec_name if active else _('Switch company'),
+                title=title or _('Switch company'),
                 aria_label=_('Switch company'), aria_haspopup='menu',
                 popovertarget='company-menu'):
-            avatar(active)
+            avatar(title, url)
         with ul(id='company-menu', cls='vs-user-menu vs-company-menu',
                 popover='auto', role='menu', aria_label=_('Switch company')):
-            for company in sorted(
-                    user.companies, key=lambda c: c.rec_name.casefold()):
-                current = company == active
+            for id_, name, src in entries:
+                current = id_ == active
                 with li(role='none'):
                     with button(
                             type='button', role='menuitemradio',
                             aria_checked=str(current).lower(),
                             popovertarget='company-menu',
                             popovertargetaction='hide',
-                            hx_post=(SwitchCompany.url(company=company.id)
+                            hx_post=(SwitchCompany.url(company=id_)
                                 if not current else None),
                             hx_target='#workspace', hx_swap='outerHTML'):
-                        avatar(company)
-                        span(company.rec_name)
+                        avatar(name, src, lazy=True)
+                        span(name)
                         if current:
                             icon('ok')
 
@@ -7508,9 +7507,8 @@ class SwitchCompany(CassiniEndpoint):
     @handle_endpoint_errors
     def render(self):
         pool = Pool()
-        user = pool.get('res.user')(Transaction().user)
         company = checked_company(self.company)
-        if user.company == company:
+        if Transaction().context.get('company') == company.id:
             return Response('', status=204)
         warning = 'cassini.switch_company'
         if (len(self.engine.interface.tabs) > 1

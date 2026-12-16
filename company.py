@@ -1,10 +1,17 @@
+from urllib.parse import urljoin
+
+from trytond.cache import Cache
 from trytond.ir.avatar import AvatarValidationError
 from trytond.model import avatar_mixin
 from trytond.pool import PoolMeta
+from trytond.transaction import Transaction
 
 
 class Company(avatar_mixin(100), metaclass=PoolMeta):
     __name__ = 'company.company'
+
+    _menu_cache = Cache('cassini.company.menu', duration=60,
+        context_ignored_keys={'voyager_context', 'path'})
 
     @classmethod
     def __register__(cls, module_name):
@@ -14,6 +21,7 @@ class Company(avatar_mixin(100), metaclass=PoolMeta):
     @classmethod
     def on_modification(cls, mode, records, field_names=None):
         super().on_modification(mode, records, field_names=field_names)
+        cls._menu_cache.clear()
         if mode == 'create' or (mode == 'write' and 'logo' in (field_names or ())):
             cls.generate_avatar(records, refresh=mode == 'write')
 
@@ -34,3 +42,24 @@ class Company(avatar_mixin(100), metaclass=PoolMeta):
                 cls._set_avatar([record], 'avatar', None)
             fallback.append(record)
         super().generate_avatar(fallback, field=field)
+
+    @classmethod
+    def _menu_entries(cls, companies):
+        # Only cache presentation data. The caller reads the user's allowed
+        # companies on every request. Related party names can change separately.
+        key = (Transaction().user, tuple(c.id for c in companies))
+        entries = cls._menu_cache.get(key)
+        if entries is not None:
+            return entries
+        entries = []
+        for company in companies:
+            # party_avatar can point company.avatar_url at the party.
+            image = company.avatars[0] if company.avatars else None
+            url = image.url if image else None
+            if url:
+                url = urljoin('/', url) + '?s=64'
+                if image.write_date:
+                    url += '&v=' + image.write_date.strftime('%Y%m%d%H%M%S%f')
+            entries.append((company.id, company.rec_name, url))
+        entries.sort(key=lambda row: row[1].casefold())
+        return cls._menu_cache.set(key, tuple(entries))
