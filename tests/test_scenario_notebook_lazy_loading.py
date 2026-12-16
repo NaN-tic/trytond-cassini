@@ -115,6 +115,19 @@ class TestNotebookLazyLoading(WebTestCase):
         expect(first_tab).to_have_attribute('aria-selected', 'true')
         expect(more_page).to_be_hidden()
 
+        # Reopening an already loaded page only changes the active tab.
+        with page.expect_response(
+                lambda response: response.url.endswith('/page/1')) as reopened:
+            more_tab.click()
+        self.assertEqual(reopened.value.request.method, 'POST')
+        expect(more_page.get_by_text(
+            'Lazy Page Content', exact=True)).to_be_visible()
+        with page.expect_response(
+                lambda response: response.url.endswith('/page/0')):
+            first_tab.click()
+        self.assertEqual(sum(request.method == 'GET'
+            for request in notebook_requests), 1)
+
         page.reload()
         page.route('**/notebook/*/page/1/content', lambda route: route.fulfill(
                 status=200, headers={'HX-Reswap': 'none'}, body=''), times=1)
