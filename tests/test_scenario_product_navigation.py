@@ -65,13 +65,16 @@ class TestProductNavigation(WebTestCase):
         expect(rows.nth(2)).to_contain_text('Colour range')
         expect(rows.nth(0).locator('.vs-numeric-value')).to_have_text('')
         expect(rows.nth(1)).to_contain_text('12.50')
-        expect(rows.nth(2)).not_to_contain_text('(3)')
+        variants = page.locator('.vs-screen col[data-column-field="products"]')
+        expect(variants).to_have_count(0)
         page.get_by_label('Columns', exact=True).click()
         page.locator('.vs-column-option', has_text='Variants').get_by_role(
             'checkbox').check()
-        expect(rows.nth(0)).to_contain_text('(48)')
-        expect(rows.nth(1)).to_contain_text('(1)')
-        expect(rows.nth(2)).to_contain_text('(3)')
+        expect(variants).to_have_count(1)
+        values = rows.locator('td:last-child')
+        expected = ['(48)', 'Basic item',
+            'Colour range, Colour range, Colour range']
+        expect(values).to_have_text(expected)
         page.reload()
-        expect(rows.nth(0)).to_contain_text('(48)')
+        expect(values).to_have_text(expected)
         expect(rows.nth(1)).to_contain_text('12.50')
