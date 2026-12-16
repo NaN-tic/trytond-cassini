@@ -2782,12 +2782,12 @@ msgid "Search words"
 msgstr "Buscar palabras"
 
 msgctxt "xgettext:x:"
-msgid "Search 🔍︎"
-msgstr "Busca 🔍︎"
+msgid "Search %(icon)s"
+msgstr "Busca %(icon)s"
 
 msgctxt "xgettext:x:"
-msgid "Search 🔍︎ or chat with the assistant✦"
-msgstr "Busca 🔍︎ o conversa con el asistente✦"
+msgid "Search %(icon)s or chat with the assistant ✦"
+msgstr "Busca %(icon)s o conversa con el asistente ✦"
 
 msgctxt "xgettext:x:"
 msgid "Search…"
