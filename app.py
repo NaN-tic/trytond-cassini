@@ -1422,7 +1422,7 @@ class LoginForm(CassiniComponent):
                             p(challenge.get('prompt') or 'WebAuthn')
                             img(src=challenge['qr_url'],
                                 alt=_('WebAuthn QR code'),
-                                width=260, style='max-width:100%')
+                                width=260)
                             input_(type='hidden', name=self.challenge,
                                 id='webauthn',
                                 data_token=challenge['desktop_token'],
