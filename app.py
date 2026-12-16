@@ -50,7 +50,7 @@ from .views import (
     parse_architecture, search_placeholder)
 from .website import (
     WORKSPACE_COOKIE, bind_workspace, cassini_session_id, remember_workspace)
-from .widgets import HierarchyWidget, WidgetRenderer, binary_filename, dom_id
+from .widgets import HierarchyWidget, WidgetRenderer, binary_filename, dict_keys, dom_id
 
 APP_TYPE = 'cassini'
 STATIC = '/cassini-static'
@@ -200,7 +200,7 @@ def form_field_fragments(renderer, tab_id, record_key, names, state_fields):
     return fragments
 
 
-def relation_source(engine, tab_id, record_key, field_name):
+def relation_source(engine, tab_id, record_key, field_name, *, dictionary=False):
     if tab_id == 'preferences':
         if not engine.interface.data.get('preferences_open'):
             raise ValueError(_('Preferences are not open'))
@@ -278,7 +278,10 @@ def relation_source(engine, tab_id, record_key, field_name):
     definition = view.get('fields', {}).get(field_name)
     Parent = Pool().get(tab['model'])
     field = Parent._fields.get(field_name)
-    if (
+    if dictionary:
+        if not definition or not field or field._type != 'dict':
+            raise ValueError(_('Unknown field %s') % field_name)
+    elif (
             not definition
             or not definition.get('relation')
             or not field
@@ -316,16 +319,19 @@ def embedded_form_renderer(
         name, definition, child_view, row, readonly, access)
 
 
-def relation_input_source(engine, tab_id, record_key, field_name):
+def relation_input_source(
+        engine, tab_id, record_key, field_name, *, dictionary=False):
     if not record_key.startswith('child~'):
-        return relation_source(engine, tab_id, record_key, field_name)
+        return relation_source(engine, tab_id, record_key, field_name,
+            dictionary=dictionary)
     if record_key.count('~') != 3:
         raise ValueError(_('Unknown related record'))
     _prefix, parent_key, name, item = record_key.split('~')
     renderer = embedded_form_renderer(
         engine, tab_id, parent_key, name, item, current=True)
     field = renderer.Model._fields.get(field_name)
-    if (not field or field._type not in renderer.relation_widgets
+    kinds = {'dict'} if dictionary else renderer.relation_widgets
+    if (not field or field._type not in kinds
             or field_name not in renderer.view['fields']):
         raise ValueError(_('Unknown relation field'))
     return (renderer.tab, renderer.record, renderer.view, renderer,
@@ -5571,6 +5577,69 @@ class SelectNeighbor(CassiniEndpoint):
         return screen_response(self.engine, tab)
 
 
+class DictKeys(CassiniEndpoint):
+    "Choose keys from the dictionary schema"
+    __name__ = 'cassini.dict.keys'
+    _url = (
+        '/tab/<string:tab>/record/<string:record>/'
+        'field/<string:field>/keys')
+
+    tab = fields.Char('Tab')
+    record = fields.Char('Record')
+    field = fields.Char('Field')
+    query = fields.Char('Query')
+    picker = fields.Boolean('Picker')
+
+    @handle_endpoint_errors
+    def render(self):
+        (_tab, stored, view, renderer, _model, field,
+            _endpoint) = relation_input_source(
+                self.engine, self.tab, self.record, self.field, dictionary=True)
+        definition = view['fields'][self.field]
+        attributes = field_attributes(view, self.field)
+        if (not field.schema_model or not renderer.editable
+                or renderer.states(definition, attributes)[0]
+                or str(attributes.get('create')) == '0'):
+            raise ValueError(_('Unknown field %s') % self.field)
+        field_id = dom_id('field', self.tab,
+            stored.get('dom_key', stored['key']), self.field)
+        query = (self.query or '').strip()
+        keys = []
+        if self.picker or query:
+            keys = dict_keys(definition, renderer.state_context,
+                renderer.values.get(self.field) or {}, query,
+                limit=None if self.picker else 20)
+        if not self.picker:
+            with div(id=field_id + '-suggestions', role='listbox',
+                    cls='vs-relation-completion',
+                    data_open=str(bool(keys)).lower()) as result:
+                for key in keys:
+                    button(key['string'], type='button', role='option',
+                        cls='vs-relation-option', title=key.get('help'),
+                        data_dict_add=key['name'])
+            return result
+        title = _('Search %(model)s') % {'model': definition['string']}
+        with div(cls='vs-modal-backdrop') as result:
+            with section(cls='vs-modal vs-dict-picker', role='dialog',
+                    aria_modal='true', aria_label=title, data_dict_target=field_id):
+                h2(title)
+                input_(type='search', cls='vs-input', aria_label=_('Search'),
+                    data_dict_filter='true', autofocus=True)
+                with div(cls='vs-dict-options'):
+                    if not keys:
+                        p(_('No matching records'))
+                    for key in keys:
+                        with label(title=key.get('help')):
+                            input_(type='checkbox', value=key['name'])
+                            span(key['string'])
+                with div(cls='vs-dialog-actions'):
+                    button(_('Cancel'), type='button', cls='vs-button',
+                        data_close_modal='true')
+                    button(_('OK'), type='button', cls='vs-button vs-primary',
+                        data_dict_confirm='true')
+        return result
+
+
 class RelationAutocomplete(CassiniEndpoint):
     'Autocomplete a Cassini Relation'
     __name__ = 'cassini.relation.autocomplete'
@@ -6750,7 +6819,8 @@ class UpdateX2ManyField(CassiniEndpoint):
                 'many2many', 'one2many', 'multiselection'}
             else self.value)
         parsed = self.engine.parse_value(
-            child_field, raw_value, child_definition, tab=tab)
+            child_field, raw_value, child_definition, tab=tab,
+            values=row['values'])
         record_values = self.engine._record_values(
             Relation, row['values'])
         relation_instance = Relation(row.get('id'), **record_values)
@@ -7788,7 +7858,7 @@ class SavePreferences(CassiniEndpoint):
                     values[name] = value
                 else:
                     values[name] = self.engine.parse_value(
-                        field, raw_value, definition)
+                        field, raw_value, definition, values=draft)
             else:
                 values[name] = raw_value
         Preferences = Pool().get('cassini.preferences')
@@ -7962,7 +8032,8 @@ class WizardStep(CassiniEndpoint):
                         'many2many', 'one2many', 'multiselection'}
                     else raw_values[-1])
                 values[name] = (
-                    self.engine.parse_value(field, raw_value, definition, tab=tab)
+                    self.engine.parse_value(field, raw_value, definition,
+                        tab=tab, values=current_values)
                     if field else raw_value)
             elif definition.get('type') == 'boolean':
                 values[name] = False

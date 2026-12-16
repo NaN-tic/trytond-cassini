@@ -2340,22 +2340,22 @@ input.vs-input[type="checkbox"] {
     accent-color: var(--vs-primary);
 }
 
-.vs-field[data-widget="multiselection"] select.vs-input {
+:is(.vs-field, .vs-dict-value)[data-widget="multiselection"] select.vs-input {
     min-height: 9.375rem;
     max-height: min(25rem, calc(100vh - 13rem));
     padding: .1rem 0;
     overflow-y: auto;
 }
 
-.vs-field[data-widget="multiselection"] select.vs-input option {
+:is(.vs-field, .vs-dict-value)[data-widget="multiselection"] select.vs-input option {
     padding: .16rem .35rem;
 }
 
-.vs-field[data-widget="multiselection"] select.vs-input option::before {
+:is(.vs-field, .vs-dict-value)[data-widget="multiselection"] select.vs-input option::before {
     content: "☐\a0";
 }
 
-.vs-field[data-widget="multiselection"] select.vs-input option:checked::before {
+:is(.vs-field, .vs-dict-value)[data-widget="multiselection"] select.vs-input option:checked::before {
     content: "☑\a0";
 }
 
@@ -2734,6 +2734,59 @@ textarea.vs-input {
     color: var(--vs-muted);
     font-size: .8rem;
     font-weight: 400;
+}
+
+.vs-dict {
+    width: 100%;
+    min-width: 0;
+    border: 1px solid var(--vs-line);
+    border-radius: .5rem;
+}
+
+.vs-dict-toolbar {
+    padding: .3rem .5rem;
+    background: var(--vs-panel-soft);
+    border-radius: inherit;
+}
+
+.vs-dict-toolbar > span {
+    margin-inline-end: auto;
+}
+
+.vs-dict-toolbar .vs-relation {
+    flex: 1 1 7rem;
+    max-width: 20rem;
+}
+
+.vs-dict-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+    align-items: center;
+    gap: .4rem;
+    padding: .2rem .5rem;
+    overflow-wrap: anywhere;
+}
+
+.vs-dict-row[aria-invalid="true"] {
+    box-shadow: inset 3px 0 var(--vs-danger);
+    background: var(--vs-danger-bg);
+}
+
+.vs-dict-value, .vs-dict-options label:not([hidden]) {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    min-width: 0;
+}
+
+.vs-dict-options {
+    overflow: auto;
+    max-height: 55dvh;
+}
+
+.vs-dict-options label:not([hidden]) {
+    padding: .4rem;
+    cursor: pointer;
 }
 
 .vs-x2many-toolbar {

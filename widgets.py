@@ -10,12 +10,13 @@ from dominate.tags import (
     a, button, div, iframe, img, input_, label, object_, option,
     select, span, textarea, ul)
 from trytond import __series__
-from trytond.model import fields
+from trytond.model import DictSchemaMixin, fields
 from trytond.modules.xgettext import _
 from trytond.pool import Pool
 from trytond.pyson import PYSONDecoder
 from trytond.tools import timezone
-from trytond.tools.domain_inversion import parse as parse_domain, unique_value
+from trytond.tools.domain_inversion import (
+    eval_domain, parse as parse_domain, unique_value)
 from trytond.transaction import Transaction, check_access, inactive_records
 
 from .icons import icon, list_layout_icon, toolbox_icon
@@ -24,6 +25,41 @@ from .state import decode_value
 
 
 TRYTON_SERIES = tuple(map(int, __series__.split('.')))
+
+
+def dict_keys(definition, context, names, query=None, limit=None):
+    """Fetch existing entries (including inactive ones) or available keys."""
+    if query is None and not names:
+        return []
+    Schema = Pool().get(definition['schema_model'])
+    decoder = PYSONDecoder(context)
+    domain = definition.get('domain') or []
+    extra = definition.get('context') or {}
+    if isinstance(domain, str):
+        domain = decoder.decode(domain)
+    if isinstance(extra, str):
+        extra = decoder.decode(extra)
+    with Transaction().set_context(extra), check_access():
+        if query is None:
+            keys = Schema.search_get_keys([
+                    ('name', 'in', list(names)), domain])
+            return [key for key in keys if key['name'] in names]
+        if not issubclass(Schema, DictSchemaMixin):
+            # Virtual schemas such as BABI expose keys without a search API.
+            return [key for key in Schema.search_get_keys(domain)
+                if key['name'] not in names
+                and query.casefold() in key['string'].casefold()][:limit]
+        domain = [domain, ('name', 'not in', list(names))]
+        if query:
+            domain.append(('rec_name', 'ilike', '%' + query + '%'))
+        # Choices need no selection translations, digits or validation rules.
+        return Schema.search_read(domain, limit=limit,
+            fields_names=['name', 'string', 'help'])
+
+
+def invalid_dict_key(key, values):
+    return key.get('domain') and not eval_domain(
+        PYSONDecoder().decode(key['domain']), values)
 
 
 def binary_filename(definition, filename, fallback=None):
@@ -686,11 +722,84 @@ class WidgetRenderer:
                 icon(icon_name)
         return control
 
+    def dict_control(
+            self, name, values, definition, attributes, field_id, common,
+            readonly):
+        keys = dict_keys(definition, self.state_context, values)
+        common.pop('hx_preserve', None)
+        common.pop('required', None)
+        with div(cls='vs-dict') as control:
+            input_(type='hidden', data_dict_update='true', **common)
+            with div(cls='vs-x2many-toolbar vs-dict-toolbar'):
+                span(attributes.get('string') or definition['string'])
+                if not readonly and str(attributes.get('create', 1)) != '0':
+                    source = self.record['key']
+                    if self.endpoint == 'x2many':
+                        origin = self.tab['relation_origin']
+                        source = 'child~%s~%s~%s' % (
+                            origin['record'], origin['field'], source)
+                    url = self.pool.get('cassini.dict.keys').url(
+                        tab=self.tab['id'], record=source, field=name)
+                    suggestions = field_id + '-suggestions'
+                    completion = str(attributes.get('completion', 1)) != '0'
+                    with div(cls='vs-relation', data_x2many_add_widget='true'):
+                        input_(
+                            type='text', cls='vs-input', name='query',
+                            id=field_id + '-query', autocomplete='off',
+                            placeholder=_('Search'), aria_label=_('Search'),
+                            data_x2many_add_input='true',
+                            hx_get=url if completion else None,
+                            hx_trigger='input changed delay:200ms',
+                            hx_target='#' + suggestions, hx_swap='outerHTML',
+                            hx_sync='this:replace')
+                        div(id=suggestions, cls='vs-relation-completion',
+                            role='listbox', data_open='false')
+                    modal = ('#relation-modal'
+                        if self.endpoint == 'preferences' else '#modal')
+                    with button(
+                            type='button', cls='vs-icon-button',
+                            title=_('Add'), aria_label=_('Add'),
+                            data_x2many_add='true', hx_get=url,
+                            hx_vals='{"picker":true}',
+                            hx_include='#' + field_id + '-query',
+                            hx_target=modal,
+                            hx_swap='innerHTML'):
+                        icon('add')
+            for key in sorted(keys, key=lambda k: (
+                    isinstance(k.get('sequence'), str), k.get('sequence') or 0)):
+                entry = key['name']
+                entry_id = field_id + '-key-' + entry.encode().hex()
+                kind = key['type']
+                with div(cls='vs-dict-row', data_dict_key=entry,
+                        aria_invalid='true' if invalid_dict_key(
+                            key, values) else None):
+                    label(key['string'] + ':', _for=entry_id + '-input',
+                        title=key.get('help'))
+                    with div(cls='vs-dict-value', data_widget=kind):
+                        if kind == 'color':
+                            input_(type='color', value=values[entry],
+                                data_dict_entry='true', disabled=readonly or None,
+                                aria_label=key['string'])
+                            kind = 'char'
+                        self.control(name, kind, values[entry], key,
+                            {'widget': kind, 'digits': key.get('digits')},
+                            entry_id, readonly, False, dict_entry=True)
+                    if not readonly and str(attributes.get('delete', 1)) != '0':
+                        with button(type='button', cls='vs-icon-button',
+                                data_dict_remove='true', title=_('Remove'),
+                                aria_label=_('Remove')):
+                            icon('remove')
+        return control
+
     def control(
             self, name, widget, value, definition, attributes,
-            field_id, readonly, required, invisible=False):
-        common = self.common_attributes(
-            name, field_id, widget, readonly, required)
+            field_id, readonly, required, invisible=False, *, dict_entry=False):
+        if dict_entry:
+            common = {'id': field_id + '-input', 'cls': 'vs-input',
+                'disabled': readonly or None, 'data_dict_entry': 'true'}
+        else:
+            common = self.common_attributes(
+                name, field_id, widget, readonly, required)
         common['placeholder'] = attributes.get('help')
         common['accesskey'] = attributes.get('_accesskey')
         common['autofocus'] = (
@@ -750,6 +859,10 @@ class WidgetRenderer:
                     data_code_editor='true',
                     style='height:%dpx' % height)
             return control
+
+        if widget == 'dict' and definition.get('schema_model'):
+            return self.dict_control(name, value or {}, definition, attributes,
+                field_id, common, readonly)
 
         if widget in self.textarea_widgets or widget == 'dict':
             # Tryton expresses height in pixels, not in textarea rows.
@@ -854,6 +967,8 @@ class WidgetRenderer:
 
         if widget in {'selection', 'multiselection'}:
             choices = self.selection(definition)
+            if dict_entry and definition.get('sort', True):
+                choices = sorted(choices, key=lambda pair: pair[1])
             multiple = widget == 'multiselection'
             selected = (
                 {str(item) for item in (value or [])}
@@ -873,6 +988,7 @@ class WidgetRenderer:
                 for key, title in choices:
                     option(
                         title, value=stringify(key),
+                        title=(definition.get('help_selection') or {}).get(key),
                         selected=(
                             str(key) in selected if multiple
                             else key in selected) or None)
@@ -2417,7 +2533,7 @@ class WidgetRenderer:
         elif widget == 'boolean':
             value = '✓' if value else ''
         elif widget == 'dict':
-            value = json.dumps(value or {}, ensure_ascii=False, default=str)
+            value = '(%d)' % len(value or {})
         elif widget == 'html':
             if text_only:
                 return value or ''
