@@ -1,6 +1,7 @@
 from unittest.mock import patch
 
 from playwright.sync_api import Page, expect
+from trytond.exceptions import UserError
 from trytond.pool import Pool
 from trytond.transaction import Transaction
 
@@ -110,6 +111,16 @@ class TestFieldRoundtrips(WebTestCase):
         self.assertTrue(editor.evaluate('input => input.isConnected'))
         expect(name).to_have_value('Second edit')
         expect(name).to_have_css('border-bottom-color', 'rgb(242, 185, 83)')
+        with patch.object(Group, 'write', side_effect=UserError(
+                    'Cannot save this group', 'Choose another name.')):
+            page.get_by_role('button', name='Save', exact=True).click()
+            error = page.get_by_role('alertdialog', name='Error')
+            expect(error).to_contain_text('Cannot save this group')
+            expect(error).to_contain_text('Choose another name.')
+            expect(error.get_by_role('button')).to_have_count(1)
+            error.get_by_role('button', name='Close').click()
+        expect(name).to_have_value('Second edit')
+        expect(page.locator('.vs-window-dirty-status')).to_be_visible()
         page.get_by_role('button', name='Save', exact=True).click()
         expect(page.locator('.vs-field-modified')).to_have_count(0)
         name.focus()
