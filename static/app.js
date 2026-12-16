@@ -893,10 +893,6 @@
                 // Storage is optional. Default to the active tab.
             }
         }
-        if (compactLayout.matches && !document.querySelector("#workspace-tabs .vs-tab") &&
-                !document.querySelector("#sidebar-host .vs-sidebar")) {
-            document.querySelector('[data-panel-option="menu"]')?.click();
-        }
     }
 
     listen(compactLayout, "change", () => {
@@ -5494,13 +5490,32 @@
         window.clearTimeout(sidebarWidthTimer);
         sidebarWidthTimer = null;
     }, true);
-    // Keep the source attached for HTMX's workspace queue. Only a
-    // confirmed background close can leave the current screen untouched.
+    // HTMX queues requests on their original elements. A closing window
+    // replaces the entire strip, so resolve subsequent clicks by tab ID.
+    let closingTabRequest;
+    listen(document, "click", event => {
+        if (!closingTabRequest) return;
+        const button = event.target.closest(".vs-tab-close");
+        if (!button) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        const id = button.closest(".vs-tab").dataset.tabId;
+        closingTabRequest.addEventListener("loadend", () => {
+            if (document.querySelector(".vs-unsaved-dialog")) return;
+            document.querySelector(
+                '#workspace-tabs [data-tab-id="' + CSS.escape(id) + '"] .vs-tab-close'
+            )?.click();
+        }, {once: true});
+    }, true);
+
     listen(document, "htmx:beforeSend", function (event) {
         const {elt, xhr} = event.detail;
-        if (!elt.matches(".vs-tab-close")) {
-            return;
-        }
+        if (!elt.matches('.vs-tab-close, [data-shortcut-action="close"]')) return;
+        closingTabRequest = xhr;
+        xhr.addEventListener("loadend", () => {
+            closingTabRequest = null;
+        }, {once: true});
+        if (!elt.matches(".vs-tab-close")) return;
         const tab = elt.closest(".vs-tab");
         const active = tab.classList.contains("vs-tab-active");
         const screen = active && document.getElementById("active-panel");
