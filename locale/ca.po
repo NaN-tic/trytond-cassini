@@ -2878,8 +2878,16 @@ msgid "Sign in"
 msgstr "Inicia la sessió"
 
 msgctxt "xgettext:x:"
-msgid "Sign in with your Tryton account."
-msgstr "Inicia la sessió amb el teu compte del Tryton."
+msgid "Username"
+msgstr "Nom d'usuari"
+
+msgctxt "xgettext:x:"
+msgid "The user or password is incorrect."
+msgstr "L'usuari o la contrasenya són incorrectes."
+
+msgctxt "xgettext:x:"
+msgid "Too many sign-in attempts. Try again later."
+msgstr "Hi ha hagut massa intents d'inici de sessió. Torna-ho a provar més tard."
 
 msgctxt "xgettext:x:"
 msgid "Size"

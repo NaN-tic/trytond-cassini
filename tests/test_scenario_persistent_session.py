@@ -82,7 +82,7 @@ class TestPersistentSession(WebTestCase):
         page.locator('[data-panel-option="menu"]').click()
         page.wait_for_url('**/cassini/login')
         expect(page.get_by_role(
-                'heading', name='Sign in')).to_be_visible()
+                'textbox', name='Username')).to_be_visible()
         expect(page.locator('.vs-app')).to_have_count(0)
         expect(page.locator('.vs-tab')).to_have_count(0)
 
@@ -112,7 +112,7 @@ class TestPersistentSession(WebTestCase):
         page.get_by_role('button', name='User menu').click()
         page.get_by_role('menuitem', name='Logout').click()
         expect(page.get_by_role(
-            'heading', name='Sign in')).to_be_visible()
+            'textbox', name='Username')).to_be_visible()
         self.assertNotIn('tryton_session', {
                 cookie['name'] for cookie in page.context.cookies()})
         with Transaction().start(self.database, 1):
