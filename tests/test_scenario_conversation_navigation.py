@@ -43,6 +43,7 @@ class TestConversationNavigation(ChatTestCase):
         page.locator('[data-panel-option="help"]').click()
         empty = page.locator('#chat-output')
         expect(empty).to_be_visible()
+        self.assert_pull_to_refresh_enabled(empty)
         expect(empty.locator('.vs-chat-message')).to_have_count(0)
         empty.hover()
         page.mouse.wheel(0, 500)

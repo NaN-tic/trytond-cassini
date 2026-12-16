@@ -64,6 +64,21 @@ class WebTestCase(voyager.WebTestCase):
                             }])
             transaction.commit()
 
+    def assert_pull_to_refresh_enabled(self, surface):
+        # Headless Firefox has no mobile browser chrome. Check that the gesture
+        # can reach the viewport from every scroll container on its path.
+        blocker = surface.evaluate('''node => {
+            for (; node; node = node.parentElement) {
+                const style = getComputedStyle(node);
+                if (style.overscrollBehaviorY !== 'auto' ||
+                        (node === document.documentElement &&
+                        style.overflowY === 'hidden')) {
+                    return node.id || node.className || node.tagName;
+                }
+            }
+        }''')
+        self.assertIsNone(blocker)
+
     def login(self, page):
         page.goto(
             f'{self.base_url}/{self.database}/cassini/',
