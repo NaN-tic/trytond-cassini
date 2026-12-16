@@ -52,7 +52,7 @@ def encode_shared_tab(tab):
         raise ValueError(_('Only window tabs can be shared'))
     names = (
         'model', 'title', 'domain', 'context_domain', 'domain_tabs',
-        'active_domain', 'search_value', 'search', 'search_domain',
+        'active_domain', 'search', 'search_domain',
         'search_filters', 'active_only', 'order', 'default_order',
         'view_ids', 'view_types', 'view_type', 'limit')
     values = {
@@ -678,8 +678,8 @@ class CassiniEngine:
                 == values['view_types'])
             and decode_value(tab.get('base_context',
                     tab.get('context', {}))) == values['context']
-            and decode_value(tab.get(
-                    'search_value', [])) == values['search_value']
+            and decode_value(tab.get('initial_search_value',
+                    tab.get('search_value', []))) == values['search_value']
             and decode_value(tab.get(
                     'domain_tabs', [])) == values['domain_tabs'])
 
@@ -1465,7 +1465,6 @@ class CassiniEngine:
         base_domain = combine_domains(
             decode_value(tab.get('domain', [])),
             decode_value(tab.get('context_domain', [])),
-            decode_value(tab.get('search_value', [])),
             decode_value(tab.get('search_domain', [])))
         if tab.get('search') and not decode_value(
                 tab.get('search_domain', [])):
@@ -1594,6 +1593,17 @@ class CassiniEngine:
                 view = Model.fields_view_get(
                     view_id=tab.get('view_id'),
                     view_type=tab['view_type'])
+            # An action's search_value seeds the editable search once.
+            # Keep it for tab matching, never as a permanent domain.
+            initial = tab.pop('search_value', None)
+            if initial:
+                tab['initial_search_value'] = initial
+                if not tab.get('search') and not tab.get('search_domain'):
+                    tab['search_domain'] = initial
+                    tab['search'] = self.search_domain_text(
+                        tab, view, decode_value(initial))
+                    if not tab.get('search_draft'):
+                        tab['search_draft'] = tab['search']
             if not append:
                 tab['view'] = encode_value(view)
                 tab['client_version'] = CLIENT_VERSION
