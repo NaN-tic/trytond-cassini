@@ -4427,6 +4427,8 @@ class OpenRelationRecord(CassiniEndpoint):
                     raise ValueError(_('Unknown relation field'))
                 origin['parent_field'] = (
                     definition.get('relation_field') or field.field)
+                origin['exclude_fields'] = renderer.relation_excluded_fields(
+                    definition, field)
                 origin['readonly'] = (
                     not renderer.editable or renderer.states(
                         definition, field_attributes(view, self.field))[0])
@@ -6007,6 +6009,8 @@ class RelationSearch(CassiniEndpoint):
                     tree_tab = {
                         'id': tab['id'],
                         'model': definition['relation'],
+                        'exclude_fields': renderer.relation_excluded_fields(
+                            definition, field),
                         'records': tree_records,
                         'record_order': [str(record.id) for record in records],
                         'current_record': None,
@@ -6188,7 +6192,8 @@ class OpenRelationNew(CassiniEndpoint):
             else:
                 context['default_' + relation_field] = parent_id
         related['context'] = encode_value(context)
-        related['exclude_field'] = relation_field
+        related['exclude_fields'] = renderer.relation_excluded_fields(
+            definition, field)
         related['relation_origin'] = {
             'tab': self.tab,
             'record': self.record,

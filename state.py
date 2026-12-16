@@ -159,6 +159,8 @@ class InterfaceState:
         self.data.setdefault('active_tab', None)
         for tab in self.tabs:
             if tab.get('kind') == 'window':
+                if tab.get('exclude_field'):
+                    tab['exclude_fields'] = [tab.pop('exclude_field')]
                 for record in tab.get('records', {}).values():
                     if ('baseline' in record and record['baseline'] is None
                             and isinstance(record.get('values'), dict)):
