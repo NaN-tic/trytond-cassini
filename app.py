@@ -4247,8 +4247,7 @@ class GlobalSearch(CassiniEndpoint):
                         cls='vs-popup-menu',
                         role='menu',
                         aria_label=_('Favorites')):
-                    favorites = sorted(
-                        Favorite.get(), key=lambda item: item[1])
+                    favorites = Favorite.get()
                     if favorites:
                         WorkspaceRenderer.render_favorites(
                             favorites, popup=True)
