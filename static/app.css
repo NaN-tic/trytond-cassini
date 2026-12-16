@@ -5836,18 +5836,16 @@ td > .vs-tree-content {
 
     /* Move the header and toolbar together and give the active view the freed space.
        Sticky column headings keep their normal offset inside the workspace. */
-    .vs-bars-hidden > .vs-shell-layout {
-        margin-top: calc(-1 * var(--vs-bars-height));
+    .vs-panel-none > .vs-shell-layout {
+        margin-top: calc(-1 * var(--vs-bars-offset, 0px));
     }
 
-    /* Even a short view must retain enough scroll range to reveal the bars. */
-    .vs-bars-hidden .vs-main .vs-active-panel:not(:has(> .vs-screen > .vs-wide-tree)),
-    .vs-bars-hidden .vs-wide-tree > .vs-table {
-        min-height: calc(100% + 16px);
+    .vs-panel-none :is(.vs-main, .vs-wide-tree) {
+        overflow-anchor: none;
     }
 
-    .vs-bars-hidden > .vs-header {
-        translate: 0 calc(-1 * var(--vs-bars-height));
+    .vs-panel-none > .vs-header {
+        translate: 0 calc(-1 * var(--vs-bars-offset, 0px));
     }
 
     .vs-bars-hidden > .vs-header,
@@ -5857,24 +5855,6 @@ td > .vs-tree-content {
 
     .vs-bars-hidden .vs-row-tools {
         visibility: visible;
-    }
-
-    @media (prefers-reduced-motion: no-preference) {
-        .vs-shell-layout {
-            transition: margin-top .16s ease-out;
-        }
-
-        .vs-header {
-            transition: translate .16s ease-out;
-        }
-
-        .vs-bars-hidden > .vs-header {
-            transition: translate .16s ease-out, visibility 0s .16s;
-        }
-
-        .vs-bars-hidden .vs-active-panel > .vs-screen > .vs-toolbar {
-            transition: visibility 0s .16s;
-        }
     }
 
     .vs-header {

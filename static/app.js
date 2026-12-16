@@ -1380,9 +1380,10 @@
 
     function resetMobileBars() {
         if (!mobileScreen) return;
-        const {app} = mobileScreen;
+        const {app, content} = mobileScreen;
+        content?.style.removeProperty("margin-top");
         app.classList.remove("vs-bars-hidden");
-        app.style.removeProperty("--vs-bars-height");
+        app.style.removeProperty("--vs-bars-offset");
         mobileScreen = null;
     }
 
@@ -1397,41 +1398,46 @@
         if (!screen || (scroller !== main && !screen.contains(scroller))) return;
         if (mobileScreen?.screen !== screen) {
             resetMobileBars();
-            mobileScreen = {app, screen};
+            mobileScreen = {app, screen, offset: 0, width: window.innerWidth};
         }
         const max = scroller.scrollHeight - scroller.clientHeight;
         const top = Math.max(0, Math.min(scroller.scrollTop, max));
         const start = scrollStarts.get(scroller) ?? 0;
-        if (top === start) return;
-        if (app.classList.contains("vs-bars-hidden")) {
-            // Expanding the viewport at the bottom can clamp scrollTop.
-            // That is not an upward gesture.
-            if (top > 0 && (top >= max - 1 || top > start - 10)) {
-                if (top >= max - 1 || top > start) scrollStarts.set(scroller, top);
-                return;
-            }
-            app.classList.remove("vs-bars-hidden");
-        } else {
-            if (top > start && top - start < 16 && top < max - 1) return;
-            if (top > start) {
-                if (app.querySelector(".vs-header details[open], .vs-toolbar details[open], " +
-                        '.vs-mobile-tools[aria-expanded="true"]')) return;
-                // Measure the start of the view, including any domain tabs
-                // extending below the sticky toolbar's own box.
-                const header = app.querySelector(":scope > .vs-header");
-                const content = screen.querySelector(":scope > .vs-toolbar + *");
-                const height = header.getBoundingClientRect().height + (content
-                    ? content.getBoundingClientRect().top + main.scrollTop -
-                        main.getBoundingClientRect().top : 0);
-                app.style.setProperty("--vs-bars-height", height + "px");
-                app.classList.add("vs-bars-hidden");
-            }
-        }
         scrollStarts.set(scroller, top);
+        const delta = top - start;
+        if (!delta) return;
+        const bars = mobileScreen;
+        if (!bars.offset) {
+            if (delta < 0 || app.querySelector(".vs-header details[open], .vs-toolbar details[open], " +
+                    '.vs-mobile-tools[aria-expanded="true"]')) return;
+            // Include domain tabs that extend below the sticky toolbar.
+            const header = app.querySelector(":scope > .vs-header");
+            const content = screen.querySelector(":scope > .vs-toolbar + *");
+            bars.height = header.getBoundingClientRect().height + (content
+                ? content.getBoundingClientRect().top + main.scrollTop -
+                    main.getBoundingClientRect().top : 0);
+        }
+        const offset = top ? Math.min(bars.height, Math.max(0, bars.offset + delta)) : 0;
+        if (offset === bars.offset) return;
+        // Keep the content under the finger as the viewport grows. Nested
+        // controls scroll inside the form and must not resize themselves.
+        const surface = scroller.matches(".vs-wide-tree") ? scroller : main;
+        const margin = Math.min(offset, surface === scroller ? top : main.scrollTop);
+        bars.offset = offset;
+        app.style.setProperty("--vs-bars-offset", offset + "px");
+        app.classList.toggle("vs-bars-hidden", offset === bars.height);
+        if (bars.content !== surface.firstElementChild) {
+            bars.content?.style.removeProperty("margin-top");
+            bars.content = surface.firstElementChild;
+        }
+        if (bars.content) bars.content.style.marginTop = margin ? margin + "px" : "";
     }
 
     listen(document, "scroll", scrollMobileBars, {capture: true, passive: true});
-    listen(window, "resize", resetMobileBars);
+    listen(window, "resize", () => {
+        // Mobile browsers also resize when their address bar slides away.
+        if (mobileScreen && mobileScreen.width !== window.innerWidth) resetMobileBars();
+    });
 
     function syncAttachmentPreview(app) {
         const preview = app.querySelector(
