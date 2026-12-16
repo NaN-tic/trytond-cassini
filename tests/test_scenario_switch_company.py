@@ -1,0 +1,127 @@
+from playwright.sync_api import Page, expect
+from trytond.ir.avatar import generate
+from trytond.modules import get_modules
+from trytond.modules.company.tests import create_company, create_employee
+from trytond.pool import Pool
+from trytond.transaction import Transaction
+
+from trytond.modules.cassini.tests.tools import WebTestCase
+from trytond.modules.voyager.tests.tools import browser
+
+
+class TestSwitchCompany(WebTestCase):
+    modules = ['cassini', 'company']
+    if 'party_avatar' in get_modules():
+        modules.append('party_avatar')
+    timeout = 15000
+
+    @browser()
+    def test(self, page: Page):
+        with Transaction().start(self.database, 1) as transaction:
+            pool = Pool()
+            User = pool.get('res.user')
+            Company = pool.get('company.company')
+            first = create_company('First Company')
+            second = create_company('Second Company', first.currency)
+            other = create_company('Other Company', first.currency)
+            Company.write([other], {'logo': generate(100, 'Sample')})
+            Company.write([other], {'logo': None})
+            self.assertEqual(other.avatars[0].image, generate(100, other.rec_name))
+            employee = create_employee(second)
+            Company.write([second], {'logo': generate(100, 'Logo')})
+            self.assertTrue(first.avatar_url)
+            avatar_uuid = first.avatars[0].uuid
+            self.assertEqual(second.avatars[0].image,
+                pool.get('ir.avatar').convert(second.logo))
+            User.write([User(1)], {
+                    'companies': [('add', [first.id])],
+                    'company': first.id,
+                    })
+            for name, model in [('Test Users', 'res.user'),
+                    ('Test Groups', 'res.group')]:
+                action, = pool.get('ir.action.act_window').create([{
+                            'name': name, 'res_model': model,
+                            'domain': '[]', 'context': '{}', 'search_value': '[]',
+                            }])
+                pool.get('ir.ui.menu').create([{
+                            'name': name, 'action': str(action),
+                            }])
+            transaction.commit()
+        self.login(page)
+        trigger = page.get_by_role('button', name='Switch company')
+        expect(page.locator('#user-menu-host')).to_be_visible()
+        expect(trigger).to_have_count(0)
+        with Transaction().start(self.database, 1) as transaction:
+            User = Pool().get('res.user')
+            User.write([User(1)], {
+                    'companies': [('add', [second.id])],
+                    'employees': [('add', [employee.id])],
+                    })
+            transaction.commit()
+        page.reload()
+        expect(trigger).to_have_attribute('title', 'First Company')
+        first_avatar = trigger.locator('img').get_attribute('src')
+        self.assertIn(avatar_uuid, first_avatar)
+        self.assertTrue(page.request.get(self.base_url + first_avatar).ok)
+        trigger.click()
+        expect(page.get_by_role('menuitemradio')).to_have_count(2)
+        current = page.get_by_role('menuitemradio', name='First Company')
+        expect(current).to_have_attribute('aria-checked', 'true')
+        current.click()
+        menu = page.locator('[data-panel-option="menu"]')
+        menu.click()
+        users = page.get_by_role('button', name='Test Users', exact=True)
+        groups = page.get_by_role('button', name='Test Groups', exact=True)
+        users.click()
+        tabs = page.locator('.vs-tab')
+        expect(tabs).to_have_count(1)
+        groups.click()
+        expect(tabs).to_have_count(2)
+        page.get_by_role('button', name='New', exact=True).click()
+        with page.expect_response(lambda r: '/field/name' in r.url):
+            page.locator('[data-field="name"] input').fill('Saved on switch')
+            page.keyboard.press('Tab')
+        target = page.get_by_role('menuitemradio', name='Second Company')
+        trigger.click()
+        target.click()
+        warning = page.get_by_role('alertdialog', name='Confirm action')
+        warning.get_by_role('button', name='Cancel').click()
+        expect(tabs).to_have_count(2)
+        trigger.click()
+        target.click()
+        warning.get_by_role('checkbox').check()
+        warning.get_by_role('button', name='Continue').click()
+        dirty = page.get_by_role('alertdialog', name='Unsaved changes')
+        dirty.get_by_role('button', name='Cancel').click()
+        expect(trigger).to_have_attribute('title', 'First Company')
+        expect(tabs).to_have_count(1)
+        trigger.click()
+        target.click()
+        dirty.get_by_role('button', name='Save and continue').click()
+        expect(trigger).to_have_attribute('title', 'Second Company')
+        expect(trigger.locator('img')).not_to_have_attribute('src', first_avatar)
+        expect(tabs).to_have_count(0)
+        with Transaction().start(self.database, 1):
+            user = Pool().get('res.user')(1)
+            self.assertEqual(user.company.id, second.id)
+            self.assertEqual(user.employee.id, employee.id)
+            self.assertTrue(Pool().get('res.group').search([
+                        ('name', '=', 'Saved on switch')]))
+        if not users.is_visible():
+            menu.click()
+        users.click()
+        expect(tabs).to_have_count(1)
+        groups.click()
+        expect(tabs).to_have_count(2)
+        trigger.click()
+        current.click()
+        expect(trigger).to_have_attribute('title', 'First Company')
+        expect(tabs).to_have_count(0)
+        with Transaction().start(self.database, 1):
+            self.assertIsNone(Pool().get('res.user')(1).employee)
+        # With no tabs the switch is immediate, also on a narrow screen.
+        page.set_viewport_size({'width': 360, 'height': 720})
+        trigger.click()
+        expect(target).to_be_in_viewport()
+        target.click()
+        expect(trigger).to_have_attribute('title', 'Second Company')

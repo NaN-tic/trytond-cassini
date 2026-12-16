@@ -1,12 +1,14 @@
 # This file is part of the cassini module for Tryton.
 from trytond.pool import Pool
 
-from . import app, push, routes, state, website
+from . import app, company, push, routes, state, website
 
 __all__ = ['register', 'routes']
 
 
 def register():
+    Pool.register(company.Company, module='cassini', type_='model',
+        depends=['company'])
     Pool.register(
         push.User, push.Notification, push.Subscription, push.Message,
         module='cassini', type_='model', depends=['notification_web_push'])
@@ -125,6 +127,7 @@ def register():
         app.CloseRevisions,
         app.SetRevision,
         app.Preferences,
+        app.SwitchCompany,
         app.SwitchPreferencePage,
         app.SavePreferences,
         app.ClosePreferences,
