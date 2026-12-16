@@ -143,6 +143,8 @@ class TestShellDemo(WebTestCase):
         self.assertEqual({icon['sizes'] for icon in data['icons']},
             {'192x192', '512x512'})
         for icon in data['icons']:
+            self.assertIn('maskable', icon['purpose'].split())
+            self.assertIn('/cassini-orbit-', icon['src'])
             image = page.request.get(self.base_url + icon['src'])
             self.assertEqual(image.status, 200)
             self.assertEqual(Image.open(BytesIO(image.body())).size,
