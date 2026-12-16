@@ -2754,14 +2754,15 @@ class CassiniEngine:
         stored = parent.get('records', {}).get(origin.get('record'))
         if not stored:
             return None, None
+        return tab.get('relation_parent_field'), self.relation_parent(parent, stored)
+
+    def relation_parent(self, parent, stored):
+        # Both inline and dialog on_change must see the unsaved parent.
         if parent.get('resource_relation'):
-            return (tab.get('relation_parent_field'),
-                parent['resource_relation']['reference'])
+            return parent['resource_relation']['reference']
         Parent = self.pool.get(parent['model'])
         values = decode_value(stored.get('values', {}))
-        record = Parent(
-            stored.get('id'), **self._record_values(Parent, values))
-        return tab.get('relation_parent_field'), record
+        return Parent(stored.get('id'), **self._record_values(Parent, values))
 
     def _record_values(self, Model, values):
         result = {}
