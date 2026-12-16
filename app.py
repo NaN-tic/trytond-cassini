@@ -30,7 +30,7 @@ from trytond.modules.voyager.voyager import Component, Endpoint
 from trytond.pool import Pool
 from trytond.protocols.wrappers import (
     TRYTON_SESSION_COOKIE, add_auth_cookies, remove_auth_cookies)
-from trytond.transaction import Transaction, check_access
+from trytond.transaction import Transaction, check_access, inactive_records
 from werkzeug.utils import redirect
 from werkzeug.wrappers import Response
 
@@ -6013,6 +6013,10 @@ class X2ManyAction(CassiniEndpoint):
             for index, value in enumerate(deleted)]
         all_items = active + removed
         keys = [key for key, value in all_items]
+        if state.get('sorted_ids'):
+            positions = {str(id_): index
+                for index, id_ in enumerate(state['sorted_ids'])}
+            keys.sort(key=lambda key: positions.get(key, len(positions)))
         current = state.get('current')
         if current not in keys:
             current = keys[0] if keys else None
@@ -6056,6 +6060,23 @@ class X2ManyAction(CassiniEndpoint):
                 current = self.item
                 selected = [self.item]
             state['selected'] = selected
+        elif self.action == 'sort':
+            if not relation_access['read']:
+                raise ValueError(_('This relation is not readable'))
+            Relation = Pool().get(definition['relation'])
+            relation_view = renderer.x2many_view(
+                definition, attributes, state.get('view', modes[0]))
+            order = self.engine.update_tree_order(
+                Relation, relation_view, state, self.item)
+            # Sort the display only. Keep drafts and pending removals in
+            # the parent's original values and query Tryton just on click.
+            ids = [int(key) for key in keys if key.isdigit()]
+            if order and ids:
+                with check_access(), inactive_records():
+                    state['sorted_ids'] = [row.id for row in Relation.search(
+                        [('id', 'in', ids)], order=order)]
+            else:
+                state.pop('sorted_ids', None)
         elif self.action == 'column':
             Relation = Pool().get(definition['relation'])
             if self.item.split(':', 1)[0] not in Relation._fields:
@@ -6254,7 +6275,7 @@ class X2ManyAction(CassiniEndpoint):
             raise ValueError(_('Unknown x2many action'))
 
         state['current'] = current
-        if self.action not in {'select', 'column', 'toggle'}:
+        if self.action not in {'select', 'column', 'toggle', 'sort'}:
             state['selected'] = [current] if current else []
         if update_value:
             (

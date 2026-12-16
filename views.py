@@ -2059,7 +2059,7 @@ class ViewRenderer:
                                     sort_direction
                                     if name == sort_field else None)
                                 sortable = bool(
-                                    not embedded
+                                    not relation_search_origin
                                     and not sequence_field
                                     and not view.get('field_childs')
                                     and definition.get(
@@ -2080,9 +2080,19 @@ class ViewRenderer:
                                         with button(
                                                 type='button',
                                                 cls='vs-sort-button',
-                                                hx_post=SortRecords.url(
-                                                    tab=tab['id'],
-                                                    field=name),
+                                                hx_post=(
+                                                    X2ManyAction.url(
+                                                        tab=tab['id'],
+                                                        record=relation_origin['record'],
+                                                        field=relation_origin['field'],
+                                                        action='sort')
+                                                    if relation_origin else
+                                                    SortRecords.url(
+                                                        tab=tab['id'],
+                                                        field=name)),
+                                                hx_vals=(
+                                                    json.dumps({'item': name})
+                                                    if relation_origin else None),
                                                 hx_target=tree_target,
                                                 hx_swap='outerHTML'):
                                             span(
