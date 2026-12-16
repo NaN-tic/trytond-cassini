@@ -2240,6 +2240,14 @@ class CassiniEngine:
         tab = self._tab(tab_id, kind='window')
         Model = self.pool.get(tab['model'])
         view = decode_value(tab.get('view', {}))
+        self.update_tree_order(Model, view, tab, field_name)
+        tab['offset'] = 0
+        self.load_tab(tab)
+        self.save()
+        return tab
+
+    @staticmethod
+    def update_tree_order(Model, view, state, field_name):
         root = ElementTree.fromstring(view.get('arch') or '<form/>')
         definition = view.get('fields', {}).get(field_name)
         if (field_name not in Model._fields
@@ -2250,10 +2258,10 @@ class CassiniEngine:
                 or root.attrib.get('sequence')
                 or view.get('field_childs')):
             raise ValueError(_('Unknown sort field'))
-        if 'default_order' not in tab:
-            tab['default_order'] = tab.get('order')
-        default_order = decode_value(tab.get('default_order'))
-        order = decode_value(tab.get('order')) or []
+        if 'default_order' not in state:
+            state['default_order'] = state.get('order')
+        default_order = decode_value(state.get('default_order'))
+        order = decode_value(state.get('order')) or []
         current_direction = None
         if (len(order) == 1
                 and isinstance(order[0], (list, tuple))
@@ -2267,11 +2275,8 @@ class CassiniEngine:
             order = default_order
         else:
             order = [(field_name, 'ASC')]
-        tab['order'] = encode_value(order)
-        tab['offset'] = 0
-        self.load_tab(tab)
-        self.save()
-        return tab
+        state['order'] = encode_value(order)
+        return order
 
     def toggle_column(self, tab_id, key, visible):
         tab = self._tab(tab_id, kind='window')
