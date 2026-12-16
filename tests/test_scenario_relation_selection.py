@@ -80,6 +80,33 @@ class TestRelationSelection(WebTestCase):
 
         children = page.locator('[data-field="one2many_value"]')
         groups = page.locator('[data-field="many2many_value"]')
+        for widget, first, last in (
+                (children, 'First child', 'Second child'),
+                (groups, 'Selection group 00', 'Selection group 19')):
+            sort = widget.get_by_role('button', name='Name', exact=True)
+            header = widget.locator('th', has=page.get_by_role(
+                'button', name='Name', exact=True))
+            rows = widget.locator('tbody .vs-row')
+            sort.click()
+            expect(header).to_have_attribute('aria-sort', 'ascending')
+            expect(rows.first).to_contain_text(first)
+            sort.click()
+            expect(header).to_have_attribute('aria-sort', 'descending')
+            expect(rows.first).to_contain_text(last)
+            expect(rows.last).to_contain_text(first)
+            expect(widget.locator('.vs-row-selected')).to_contain_text(first)
+            if widget is children:
+                page.reload(wait_until='domcontentloaded')
+                expect(rows.first).to_contain_text(last)
+                previous = widget.locator('[data-x2many-action="previous"]')
+                previous.click()
+                expect(widget.locator('.vs-row-selected')).to_contain_text(last)
+                widget.locator('[data-x2many-action="next"]').click()
+                expect(widget.locator('.vs-row-selected')).to_contain_text(first)
+            sort.click()
+            expect(widget.locator('th[aria-sort]')).to_have_count(0)
+            expect(rows.first).to_contain_text(first)
+            expect(page.locator('.vs-window-dirty-status')).to_have_count(0)
         desktop = page.viewport_size
         page.set_viewport_size({'width': 320, 'height': 740})
         for widget, first in (

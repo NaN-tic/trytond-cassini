@@ -1449,6 +1449,11 @@ class WidgetRenderer:
                 entry['removed'] = (
                     definition.get('type') == 'many2many'
                     or entry['key'] in detached)
+        if state.get('sorted_ids'):
+            positions = {id_: index
+                for index, id_ in enumerate(state['sorted_ids'])}
+            entries.sort(key=lambda entry: positions.get(
+                entry['id'], len(positions)))
         relation_view = self.x2many_view(
             definition, attributes, view_type)
         # Keep every key for navigation and selection. Only a tree needs
@@ -1975,7 +1980,8 @@ class WidgetRenderer:
                             or getattr(
                                 self.Model._fields.get(name), 'field', None)),
                         'records': records,
-                        'record_order': [row['key'] for row in rows],
+                        'record_order': row_keys,
+                        'order': state.get('order'),
                         'current_record': current,
                         'selected': selected,
                         'expanded': state.setdefault('expanded', []),
