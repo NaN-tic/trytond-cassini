@@ -346,7 +346,8 @@ def store_relation_values(engine, endpoint, tab, record, field, values):
 
 
 def update_relation_source(
-        engine, tab_id, record_key, field_name, view, endpoint, value):
+        engine, tab_id, record_key, field_name, view, endpoint, value,
+        *, changed=None):
     tab = engine.interface.get_tab(tab_id)
     if tab and tab.get('resource_relation'):
         record = tab.get('records', {}).get(record_key)
@@ -379,9 +380,11 @@ def update_relation_source(
     elif endpoint == 'wizard':
         engine.update_wizard_field(tab_id, field_name, on_change_value)
     else:
-        engine.update_field(
+        _stored, fields_changed = engine.update_field(
             tab_id, record_key, field_name, on_change_value,
             field_attributes(view, field_name))
+        if changed is not None:
+            changed.update(fields_changed)
     return relation_source(engine, tab_id, record_key, field_name)
 
 
@@ -6489,21 +6492,12 @@ class X2ManyAction(CassiniEndpoint):
                     or getattr(field, 'field', None))
                 record_values = self.engine._record_values(
                     Relation, defaults)
-                if tab.get('resource_relation'):
-                    record_values['resource'] = tab['resource_relation'][
-                        'reference']
-                elif relation_field and stored.get('id'):
-                    parent_value = _Parent(stored['id'])
-                    relation_definition = Relation._fields.get(
-                        relation_field)
-                    if (
-                            relation_definition
-                            and relation_definition._type == 'reference'):
-                        parent_value = '%s,%s' % (
-                            tab['model'], stored['id'])
-                    record_values[relation_field] = parent_value
-                relation_record = Relation(**record_values)
                 changed_defaults = set(defaults)
+                if relation_field:
+                    record_values[relation_field] = self.engine.relation_parent(
+                        tab, stored)
+                    changed_defaults.add(relation_field)
+                relation_record = Relation(**record_values)
                 if changed_defaults:
                     relation_record.on_change(changed_defaults)
                 dependent = self.engine._dependent_fields(
@@ -6568,7 +6562,7 @@ class X2ManyAction(CassiniEndpoint):
                 _Parent, _field, endpoint,
                 ) = update_relation_source(
                     self.engine, self.tab, self.record,
-                    self.field, view, endpoint, relation_values)
+                    self.field, view, endpoint, relation_values, changed=changed)
             if endpoint == 'context':
                 screen = self.engine.interface.get_tab(self.tab)
                 if self.mode == 'confirm':
@@ -6578,7 +6572,6 @@ class X2ManyAction(CassiniEndpoint):
                 self.engine, endpoint, tab, stored,
                 self.field, relation_values)
             self.engine.save()
-            changed = {self.field}
         else:
             self.engine.save()
             if self.action == 'select' and self.mode == 'row':
@@ -6785,12 +6778,13 @@ class UpdateX2ManyField(CassiniEndpoint):
         else:
             raise ValueError(_('Unknown related record'))
 
+        parent_changes = set()
         (
             tab, stored, view, renderer,
             _Parent, _field, endpoint,
             ) = update_relation_source(
                 self.engine, self.tab, self.record,
-                self.field, view, endpoint, relation_values)
+                self.field, view, endpoint, relation_values, changed=parent_changes)
         if endpoint == 'context':
             return screen_response(self.engine,
                 self.engine.interface.get_tab(self.tab), all_out_of_band=True)
@@ -6832,6 +6826,10 @@ class UpdateX2ManyField(CassiniEndpoint):
                     renderer.render(
                         self.field, field_attributes(view, self.field)))]
         if endpoint == 'record':
+            parent_changes.discard(self.field)
+            fragments.extend(form_field_fragments(
+                renderer, self.tab, self.record,
+                parent_changes.intersection(view['fields']), parent_changes))
             fragments.extend(
                 toolbar_state_fragments(self.engine.interface, tab) + [
                     Fragment(
