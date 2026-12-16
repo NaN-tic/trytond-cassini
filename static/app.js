@@ -410,6 +410,7 @@
             new ResizeObserver(function (entries) {
                 if (entries.some(entry => entry.target === observedSidebar)) {
                     captureSidebarWidth(true);
+                    sizeChatInput(observedSidebar.querySelector(".vs-chat-message-input"));
                 }
             }) : null);
     let surflyPromise = null;
@@ -3681,6 +3682,21 @@
         listen(window.visualViewport, "scroll", fitHelpViewport);
     }
 
+    // Measure wrapped lines at the available width, without a scrollbar
+    // narrowing the text or the placeholder expanding an empty composer.
+    function sizeChatInput(input) {
+        if (!input) return;
+        input.rows = 1;
+        if (!input.value) return;
+        input.style.overflowY = "hidden";
+        const extra = input.scrollHeight - input.clientHeight;
+        if (extra > 0) {
+            const line = parseFloat(getComputedStyle(input).lineHeight);
+            input.rows = Math.min(4, 1 + Math.round(extra / line));
+        }
+        input.style.removeProperty("overflow-y");
+    }
+
     function initializeHelp(sent = false) {
         const panel = document.getElementById("help-panel");
         if (!panel) {
@@ -3690,6 +3706,7 @@
         const chat = panel.querySelector("#assistant-chat");
         if (!chat || chat.dataset.initialized) return;
         chat.dataset.initialized = "true";
+        sizeChatInput(chat.querySelector(".vs-chat-message-input"));
         renderChatMarkdown(panel);
         trackChatScroll(chat, sent);
         const speech = panel.querySelector("[data-help-speech]");
@@ -4446,7 +4463,7 @@
 
     listen(document, "input", function (event) {
         if (event.target.matches(".vs-chat-message-input")) {
-            event.target.rows = event.target.value.split("\n", 4).length;
+            sizeChatInput(event.target);
             return;
         }
         const urlInput = event.target.closest("[data-url-input]");
