@@ -3194,6 +3194,28 @@ textarea.vs-input {
     overflow: visible;
 }
 
+.vs-measure-column > :is(.vs-sort-button, .vs-column-label, .vs-tree-content, .vs-tree-cell) {
+    width: max-content;
+    max-width: none;
+}
+
+.vs-measure-column .vs-text-tail {
+    content-visibility: visible;
+}
+
+.vs-measure-column .vs-field-compact .vs-input:not([type="checkbox"]) {
+    width: auto;
+    field-sizing: content;
+}
+
+@supports not (field-sizing: content) {
+    .vs-measure-column .vs-field-compact :is(input[type="text"], textarea) {
+        width: 1px;
+        min-width: 0;
+        white-space: pre;
+    }
+}
+
 .vs-column-resizer {
     position: absolute;
     z-index: 5;

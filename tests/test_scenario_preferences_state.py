@@ -201,6 +201,10 @@ class TestPreferencesState(WebTestCase):
             '.vs-x2many-table col[data-column-field]').first.evaluate(
                 'element => element.getBoundingClientRect().width')
         self.assertLessEqual(abs(persisted_width - resized_width), 3)
+        with page.expect_response('**/tree/columns/width'):
+            resizer.dblclick()
+        self.assertAlmostEqual(column.bounding_box()['width'],
+            table.evaluate('node => node.parentElement.clientWidth / 2'), delta=1)
 
         with page.expect_response(
                 lambda response:

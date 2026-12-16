@@ -155,6 +155,18 @@ class TestTreeLazyLoading(WebTestCase):
                 - main_box['y'] - main_box['height']),
             2)
 
+        # The longest name is in the next batch. Only fit the loaded rows.
+        name_header = tree.locator('thead th').nth(2)
+        fit = name_header.locator('[data-column-resizer]')
+        original_width = name_header.bounding_box()['width']
+        with page.expect_response('**/tree/columns/width'):
+            fit.dblclick()
+        fitted = name_header.bounding_box()['width']
+        self.assertLess(fitted, original_width)
+        expect(rows).to_have_count(100)
+        self.assertTrue(rows.first.locator('.vs-tree-content').first.evaluate(
+            'node => node.scrollWidth <= node.clientWidth'))
+
         # Dragging text within a cell still works. Shift must suppress the
         # native range on mouse down, before the row click is dispatched.
         main.evaluate('element => { element.scrollTop = 0; }')
@@ -304,6 +316,23 @@ class TestTreeLazyLoading(WebTestCase):
         expect(rows.nth(100).get_by_role('checkbox')).to_be_checked()
         expect(total.locator(
                 '.vs-tree-total-page')).to_have_text('2,255.00')
+
+        with page.expect_response('**/tree/columns/width'):
+            fit.dblclick()
+        wider = name_header.bounding_box()['width']
+        self.assertGreater(wider, fitted + 30)
+        self.assertTrue(rows.nth(125).locator('.vs-tree-content').first.evaluate(
+            'node => node.scrollWidth <= node.clientWidth'))
+        page.reload()
+        self.assertAlmostEqual(name_header.bounding_box()['width'], wider, delta=1)
+        # Restore the original width for the horizontal scrolling checks.
+        fit.hover()
+        box = fit.bounding_box()
+        page.mouse.down()
+        page.mouse.move(box['x'] + box['width'] / 2 + original_width - wider,
+            box['y'] + box['height'] / 2, steps=4)
+        with page.expect_response('**/tree/columns/width'):
+            page.mouse.up()
 
         name = rows.nth(100).locator('.vs-tree-content', has_text='Lazy record 100')
         name.hover()

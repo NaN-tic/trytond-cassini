@@ -50,6 +50,7 @@ class TestEditableTree(WebTestCase):
             Group.create([
                     {'name': 'Editable Alpha'},
                     {'name': 'Editable Beta'},
+                    {'name': 'Group with an unusually wide editable name'},
                     ])
             transaction.commit()
 
@@ -114,6 +115,13 @@ class TestEditableTree(WebTestCase):
                     'elements => elements.map(element => element.value)')
                 if value.startswith('Editable ')
                 ], ['Editable Alpha', 'Editable Beta'])
+
+        with page.expect_response('**/tree/columns/width'):
+            name_header.locator('[data-column-resizer]').dblclick()
+        long_name = page.locator('input[value^="Group with an unusually"]')
+        self.assertTrue(long_name.evaluate(
+            'input => input.scrollWidth <= input.clientWidth'))
+        expect(name_header).not_to_have_attribute('aria-sort', 'ascending')
 
         alpha = page.locator(
             '.vs-row', has=page.locator(
