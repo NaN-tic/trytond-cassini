@@ -33,6 +33,17 @@ from .widgets import (
     temporal_input, tree_column_keys)
 
 
+def search_placeholder(assistant_available):
+    text = (_('Search %(icon)s or chat with the assistant ✦')
+        if assistant_available else _('Search %(icon)s'))
+    before, after = text.split('%(icon)s', 1)
+    with span(cls='vs-search-hint', aria_hidden='true') as hint:
+        hint.add(before)
+        hint.add(span(cls='vs-search-magnifier'))
+        hint.add(after)
+    return before.rstrip() + after
+
+
 def window_title(label, title):
     # Sao shows the path in either the tab or the toolbar, based on width.
     path, separator, name = title.rpartition(' / ')
@@ -4022,23 +4033,18 @@ class WorkspaceRenderer:
             assistant_available = True
         except KeyError:
             assistant_available = False
-        text = {
-            'title': _('What do you want to do?'),
-            'search': (
-                _('Search 🔍︎ or chat with the assistant✦')
-                if assistant_available else _('Search 🔍︎')),
-            }
         Favorite = self.pool.get('ir.ui.menu.favorite')
         with div(cls='vs-welcome'):
             self.welcome_hints(assistant_available)
             with div(cls='vs-welcome-center'):
-                h2(text['title'], cls='vs-welcome-title')
+                h2(_('What do you want to do?'), cls='vs-welcome-title')
                 with div(cls='vs-welcome-search-box'):
+                    placeholder = search_placeholder(assistant_available)
                     input_(
                         type='text',
                         cls='vs-welcome-search',
-                        placeholder=text['search'],
-                        aria_label=text['search'],
+                        placeholder=placeholder,
+                        aria_label=placeholder,
                         autocomplete='off',
                         data_welcome_search='true')
                 favorites = Favorite.get()

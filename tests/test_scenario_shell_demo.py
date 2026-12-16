@@ -175,7 +175,7 @@ class TestShellDemo(WebTestCase):
             BytesIO(panel_icon.screenshot())).convert('RGB').getdata())
         global_search = page.get_by_label('Global search')
         expect(global_search).to_have_attribute(
-            'placeholder', 'Search 🔍︎')
+            'placeholder', 'Search')
         logo = page.get_by_role('img', name='NaN-tic')
         expect(logo).to_be_visible()
         expect(logo).to_have_attribute('data-seasonal-logo', 'true')
@@ -209,7 +209,15 @@ class TestShellDemo(WebTestCase):
             'heading', name='What do you want to do?')).to_be_visible()
         welcome_search = page.locator('[data-welcome-search]')
         expect(welcome_search).to_have_attribute(
-            'placeholder', 'Search 🔍︎')
+            'placeholder', 'Search')
+        for box in ('.vs-global-search-entry', '.vs-welcome-search-box'):
+            hint = page.locator(box + ' > .vs-search-hint')
+            magnifier = hint.locator('.vs-search-magnifier')
+            expect(magnifier).to_be_visible()
+            self.assertEqual(magnifier.evaluate(
+                'el => el.previousSibling.textContent'), 'Search ')
+            expect(magnifier).to_have_css('background-color', hint.evaluate(
+                'el => getComputedStyle(el).color'))
         expect(page.locator('.vs-hint-menu')).to_be_visible()
         self.assertEqual(
             page.locator('.vs-active-panel-empty').evaluate(
@@ -488,7 +496,7 @@ class TestShellDemo(WebTestCase):
         expect(domain_counts.nth(0)).to_have_text(str(self.group_count))
         expect(domain_counts.nth(1)).to_have_text(
             str(self.active_group_count))
-        search = page.get_by_placeholder('Search', exact=True)
+        search = page.locator('.vs-active-panel .vs-search-input')
         archived = page.get_by_text('Shell Group Archived', exact=True)
         expect(archived).to_have_count(0)
         search.fill('Shell Group')
