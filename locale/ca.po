@@ -3872,3 +3872,7 @@ msgstr "Copia pestanyes d’una altra sessió. Cada sessió conservarà els seus
 msgctxt "xgettext:x:"
 msgid "Error"
 msgstr "Error"
+
+msgctxt "xgettext:x:"
+msgid "Thought for"
+msgstr "S'ha pensat durant"

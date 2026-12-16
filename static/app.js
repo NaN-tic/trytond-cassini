@@ -3608,8 +3608,7 @@
                 // In-memory positions still work when storage is disabled.
             }
         }
-        // A missing anchor means follow the latest reply. The oldest messages
-        // may have fallen out of the server's 50-message window.
+        // A missing anchor means follow the latest reply.
         let anchor = !sent && saved && items.find(item => item.dataset.chatItem === saved.id);
         let offset = saved?.offset || 0;
         let lastTop;
@@ -5674,11 +5673,16 @@
                 const replacement = template.content.querySelector("[data-chat-form]");
                 if (replacement) {
                     replacement.setAttribute("hx-preserve", "true");
+                    for (const group of template.content.querySelectorAll(".vs-chat-thinking details[id]")) {
+                        group.open = Boolean(document.getElementById(group.id)?.open);
+                    }
                     // Preserve live charts, table filters and selections only
                     // while the same message still has the same source.
-                    for (const node of template.content.querySelectorAll("[data-chat-markdown][id]")) {
+                    for (const node of template.content.querySelectorAll("[data-chat-markdown][id], [data-chat-plain][id]")) {
                         const current = document.getElementById(node.id);
-                        if (current?.cassiniMarkdown === node.textContent) {
+                        const source = node.dataset.chatPlain && current?.dataset.chatPlain
+                            ? current.textContent : current?.cassiniMarkdown;
+                        if (source === node.textContent) {
                             node.setAttribute("hx-preserve", "true");
                         }
                     }
