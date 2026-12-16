@@ -50,7 +50,13 @@ class TestWebClient(WebTestCase):
             f'{self.base_url}/{self.database}/cassini/',
             wait_until='domcontentloaded')
         expect(page.get_by_role(
-                'heading', name='Sign in')).to_be_visible()
+                'textbox', name='Username')).to_be_visible()
+        expect(page.get_by_role('heading')).to_have_count(0)
+        logo = page.get_by_role('img', name='NaN-tic')
+        expect(logo).to_be_visible()
+        box = logo.bounding_box()
+        self.assertAlmostEqual(box['x'] + box['width'] / 2,
+            page.viewport_size['width'] / 2, delta=1)
         page.locator('#username').fill(self.user)
         page.get_by_role('button', name='Sign in').click()
         page.locator('#password').fill(self.password)
@@ -217,4 +223,4 @@ class TestWebClient(WebTestCase):
         expect(logout).to_have_text('')
         logout.click()
         expect(page.get_by_role(
-                'heading', name='Sign in')).to_be_visible()
+                'textbox', name='Username')).to_be_visible()

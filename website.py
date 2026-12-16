@@ -1,3 +1,4 @@
+from contextlib import nullcontext
 from datetime import datetime, timedelta
 from hashlib import sha256
 
@@ -105,6 +106,7 @@ class Site(metaclass=PoolMeta):
     @classmethod
     def dispatch(cls, site_type, site_id, request, user_id=None,
             web_prefix=None):
+        context = nullcontext()
         if site_type == 'cassini':
             prefix = (web_prefix or '').rstrip('/')
             authenticated_user = cassini_user_id(request)
@@ -180,8 +182,24 @@ class Site(metaclass=PoolMeta):
                     response.delete_cookie('session_id', path='/')
                     return response
                 request.environ['cassini.www_session'] = session
-        response = super().dispatch(
-            site_type, site_id, request, user_id, web_prefix)
+            elif request.path in public_paths or request.path.startswith(
+                    prefix + '/login/share/'):
+                Lang = Pool().get('ir.lang')
+                languages = {code.replace('_', '-').lower(): code
+                    for code in Lang.get_translatable_languages()}
+                language = 'en'
+                for tag, quality in request.accept_languages:
+                    if not quality:
+                        continue
+                    tag = tag.lower().replace('_', '-')
+                    match = languages.get(tag) or languages.get(tag.split('-')[0])
+                    if match:
+                        language = match
+                        break
+                context = Transaction().set_context(language=language)
+        with context:
+            response = super().dispatch(
+                site_type, site_id, request, user_id, web_prefix)
         if site_type == 'cassini' and response:
             # History must not revive obsolete workspace or login markup.
             # Static assets and icons retain their own caching policy.

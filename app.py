@@ -1402,15 +1402,18 @@ class LoginForm(CassiniComponent):
     username = fields.Char('User')
     next = fields.Char('Next')
 
+    @classmethod
+    def render_login(cls, **values):
+        layout = Pool().get('cassini.page.layout')(render=False)
+        return layout.render_page(
+            cls(**values).tag(), _('Sign in') + ' — Tryton', login=True)
+
     def render(self):
         Login = Pool().get('cassini.login')
         with main(cls='vs-login-page') as page:
             with section(cls='vs-login-card'):
-                div('VS', cls='vs-login-mark', aria_hidden='true')
-                h1(_('Sign in'))
-                p(
-                    _('Sign in with your Tryton account.'),
-                    cls='vs-muted')
+                img(src='/cassini-private-images/logo.png',
+                    alt='NaN-tic', cls='vs-login-logo')
                 if self.error:
                     p(self.error, role='alert',
                         cls='vs-notice vs-notice-error')
@@ -1469,7 +1472,7 @@ class LoginForm(CassiniComponent):
                                 cls='vs-input')
                     else:
                         label(
-                            _('User'), html_for='username',
+                            _('Username'), html_for='username',
                             cls='vs-label')
                         input_(
                             id='username', name='username', type='text',
@@ -1490,12 +1493,7 @@ class LoginPage(CassiniEndpoint):
     def render(self):
         if self.session.system_user:
             return redirect(Pool().get('cassini.shell').url())
-        pool = Pool()
-        PageLayout = pool.get('cassini.page.layout')
-        LoginForm = pool.get('cassini.login.form')
-        layout = PageLayout(render=False)
-        return layout.render_page(
-            LoginForm().tag(), 'Sign in — Tryton', login=True)
+        return Pool().get('cassini.login.form').render_login()
 
 
 class ShareLogin(CassiniEndpoint):
@@ -1513,12 +1511,7 @@ class ShareLogin(CassiniEndpoint):
         target = ShareTab.url(payload=self.payload)
         if self.session.system_user:
             return redirect(target)
-        pool = Pool()
-        PageLayout = pool.get('cassini.page.layout')
-        LoginForm = pool.get('cassini.login.form')
-        layout = PageLayout(render=False)
-        return layout.render_page(
-            LoginForm(next=target).tag(), 'Sign in — Tryton', login=True)
+        return Pool().get('cassini.login.form').render_login(next=target)
 
 
 class Login(CassiniEndpoint):
@@ -1541,40 +1534,24 @@ class Login(CassiniEndpoint):
             for name, value in request.form.items()
             if name not in {'username', 'next'}
             }
+        LoginForm = Pool().get('cassini.login.form')
+        next_url = target if self.next else None
         try:
             user_id = User.get_login(
                 self.username or '', parameters)
         except LoginException as exception:
-            PageLayout = Pool().get('cassini.page.layout')
-            LoginForm = Pool().get('cassini.login.form')
-            layout = PageLayout(render=False)
-            return layout.render_page(
-                LoginForm(
-                    challenge=exception.name,
-                    challenge_message=exception.message,
-                    challenge_type=exception.type,
-                    username=self.username,
-                    next=(target if self.next else None)).tag(),
-                'Verify sign in — Tryton', login=True)
+            return LoginForm.render_login(
+                challenge=exception.name,
+                challenge_message=exception.message,
+                challenge_type=exception.type,
+                username=self.username, next=next_url)
         except RateLimitException:
-            PageLayout = Pool().get('cassini.page.layout')
-            LoginForm = Pool().get('cassini.login.form')
-            layout = PageLayout(render=False)
-            return layout.render_page(
-                LoginForm(
-                    error='Too many sign-in attempts. Try again later.',
-                    username=self.username,
-                    next=(target if self.next else None)).tag(),
-                'Sign in — Tryton', login=True)
+            return LoginForm.render_login(
+                error=_('Too many sign-in attempts. Try again later.'),
+                username=self.username, next=next_url)
         if not user_id:
-            PageLayout = Pool().get('cassini.page.layout')
-            LoginForm = Pool().get('cassini.login.form')
-            layout = PageLayout(render=False)
-            return layout.render_page(
-                LoginForm(
-                    error='The user or password is incorrect.',
-                    next=(target if self.next else None)).tag(),
-                'Sign in — Tryton', login=True)
+            return LoginForm.render_login(
+                error=_('The user or password is incorrect.'), next=next_url)
         with Transaction().set_user(user_id):
             token = Session.new()
         self.session.session_id = cassini_session_id(
