@@ -64,7 +64,10 @@ class TestTreeLazyLoading(WebTestCase):
             Menu.create([{
                         'name': 'Cassini Lazy Tree',
                         'action': str(action),
-                        }])
+                        }] + [{
+                        'name': 'Scroll entry %02d' % index,
+                        'action': str(action),
+                        } for index in range(32)])
             transaction.commit()
 
     @browser()
@@ -401,8 +404,26 @@ class TestTreeLazyLoading(WebTestCase):
         menu.click()
         expect(main).to_be_hidden()
         page.reload()
-        expect(page.locator('#main-menu')).to_be_visible()
+        sidebar = page.locator('#main-menu')
+        expect(sidebar).to_be_visible()
         expect(main).to_be_hidden()
+        first = sidebar.locator('.vs-menu-item').first
+        initial_y = first.bounding_box()['y']
+        sidebar.evaluate('node => { node.scrollTop = 24; }')
+        page.wait_for_function("""() => Math.abs(document.querySelector(
+            '.vs-header').getBoundingClientRect().top + 24) < 1""")
+        self.assertAlmostEqual(first.bounding_box()['y'], initial_y - 24, delta=1)
+        sidebar.evaluate('node => { node.scrollTop = node.scrollHeight; }')
+        expect(bars[0]).to_be_hidden()
+        self.assertAlmostEqual(sidebar.evaluate('''node =>
+            node.getBoundingClientRect().bottom -
+            node.querySelector('#menu-tree').getBoundingClientRect().bottom -
+            parseFloat(getComputedStyle(node).paddingBottom)'''), 0, delta=1)
+        sidebar.evaluate('node => { node.scrollTop -= 16; }')
+        page.wait_for_function("""() => Math.abs(document.querySelector(
+            '.vs-header').getBoundingClientRect().bottom - 16) < 1""")
+        sidebar.evaluate('node => { node.scrollTop = 0; }')
+        expect(bars[0]).to_be_in_viewport(ratio=.99)
         menu.click()
         expect(main).to_be_visible()
         expect(rows.nth(100).get_by_role('checkbox')).to_be_checked()

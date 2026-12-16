@@ -1373,7 +1373,7 @@
         guardListEdge(event, dx, dy);
     }
 
-    // The workspace, wide tables and embedded lists scroll independently.
+    // The menu, workspace, wide tables and embedded lists scroll independently.
     // Track vertical movement per surface, but hide the active screen's bars together.
     let mobileScreen;
     const scrollStarts = new WeakMap();
@@ -1389,16 +1389,17 @@
 
     function scrollMobileBars(event) {
         const scroller = event.target;
-        if (!compactLayout.matches ||
-                !scroller.matches?.(".vs-main, .vs-wide-tree, .vs-x2many-content, .vs-attachment-preview")) return;
-        const main = scroller.closest(".vs-main");
-        const app = main?.closest("#cassini.vs-panel-none");
+        if (!compactLayout.matches || !scroller.matches?.(
+                "#main-menu, .vs-main, .vs-wide-tree, .vs-x2many-content, .vs-attachment-preview")) return;
+        const menu = scroller.id === "main-menu";
+        const main = menu ? scroller : scroller.closest(".vs-main");
+        const app = main?.closest(menu ? "#cassini.vs-panel-menu" : "#cassini.vs-panel-none");
         if (!app) return;
-        const screen = main.querySelector("#active-panel > :first-child");
+        const screen = menu ? main : main.querySelector("#active-panel > :first-child");
         if (!screen || (scroller !== main && !screen.contains(scroller))) return;
         if (mobileScreen?.screen !== screen) {
             resetMobileBars();
-            mobileScreen = {app, screen, offset: 0, width: window.innerWidth};
+            mobileScreen = {app, screen, panel: app.dataset.panel, offset: 0, width: window.innerWidth};
         }
         const max = scroller.scrollHeight - scroller.clientHeight;
         const top = Math.max(0, Math.min(scroller.scrollTop, max));
@@ -1584,7 +1585,7 @@
             }
         }
         if (mobileScreen && (!mobileScreen.screen.isConnected ||
-                !compactLayout.matches || panel !== "none")) resetMobileBars();
+                !compactLayout.matches || panel !== mobileScreen.panel)) resetMobileBars();
         const theme = app.querySelector("#user-menu-host")?.dataset.theme || app.dataset.theme;
         if (document.documentElement.dataset.theme !== theme) {
             const monaco = window.CassiniMonaco || window.monaco;
@@ -3666,24 +3667,29 @@
         chatScroll = null;
     });
 
-    // Mobile Safari can shrink just the visual viewport for the keyboard.
-    function fitChatViewport() {
+    // Mobile Safari can shrink and pan the visual viewport for the keyboard.
+    function fitHelpViewport() {
         const viewport = window.visualViewport;
-        const app = document.getElementById("cassini");
-        if (!app || !viewport || !compactLayout.matches || viewport.scale !== 1) return;
-        app.style.setProperty("--chat-height", viewport.height + "px");
+        if (!viewport || !compactLayout.matches || viewport.scale !== 1) return;
+        const app = document.querySelector("#cassini.vs-panel-help");
+        if (!app) return;
+        app.style.setProperty("--help-top", viewport.offsetTop + "px");
+        app.style.setProperty("--help-height", viewport.height + "px");
     }
-    if (window.visualViewport) listen(window.visualViewport, "resize", fitChatViewport);
+    if (window.visualViewport) {
+        listen(window.visualViewport, "resize", fitHelpViewport);
+        listen(window.visualViewport, "scroll", fitHelpViewport);
+    }
 
     function initializeHelp(sent = false) {
         const panel = document.getElementById("help-panel");
         if (!panel) {
             return;
         }
+        fitHelpViewport();
         const chat = panel.querySelector("#assistant-chat");
         if (!chat || chat.dataset.initialized) return;
         chat.dataset.initialized = "true";
-        fitChatViewport();
         renderChatMarkdown(panel);
         trackChatScroll(chat, sent);
         const speech = panel.querySelector("[data-help-speech]");

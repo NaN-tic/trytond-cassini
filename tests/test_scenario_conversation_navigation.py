@@ -38,7 +38,24 @@ class TestConversationNavigation(ChatTestCase):
         page.get_by_role('button', name='Sign in').click()
         page.locator('#password').fill(self.password)
         page.get_by_role('button', name='Sign in').click()
+        desktop = page.viewport_size
+        page.set_viewport_size({'width': 390, 'height': 844})
         page.locator('[data-panel-option="help"]').click()
+        empty = page.locator('#chat-output')
+        expect(empty).to_be_visible()
+        expect(empty.locator('.vs-chat-message')).to_have_count(0)
+        empty.hover()
+        page.mouse.wheel(0, 500)
+        navigation = page.locator('.vs-help-current')
+        for height in (844, 480, 844):
+            page.set_viewport_size({'width': 390, 'height': height})
+            page.wait_for_function("""() => Math.abs(document.querySelector(
+                '.vs-help-current').getBoundingClientRect().bottom
+                - visualViewport.height) <= 1""")
+            expect(navigation).to_be_in_viewport(ratio=.99)
+            expect(page.locator('#message')).to_be_in_viewport(ratio=.99)
+            expect(page.locator('.vs-header')).to_be_in_viewport(ratio=.99)
+        page.set_viewport_size(desktop)
         page.get_by_role('button', name='Conversations', exact=True).click()
         panel = page.locator('.vs-active-panel')
         rows = panel.locator('.vs-row')
@@ -164,8 +181,7 @@ class TestConversationNavigation(ChatTestCase):
                 self.assertAlmostEqual(left['x'] + left['width'],
                     right['x'], delta=1)
             self.assertAlmostEqual(boxes[0]['y'] + boxes[0]['height'],
-                accordion.bounding_box()['y'] + accordion.bounding_box()['height'],
-                delta=1)
+                page.viewport_size['height'], delta=1)
             body = accordion.locator('.vs-help-accordion-body')
             body.evaluate("""node => Promise.all(node.getAnimations()
                 .filter(animation => animation.id === 'cassini-accordion')

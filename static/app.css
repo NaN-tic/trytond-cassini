@@ -5815,8 +5815,23 @@ td > .vs-tree-content {
         min-height: 0;
     }
 
-    .vs-app:has(#assistant-chat) {
-        height: var(--chat-height, 100dvh);
+    /* Only the menu or the open help section may scroll, not the page
+       behind them when a gesture reaches the edge of the content. */
+    html:has(#cassini:is(.vs-panel-menu, .vs-panel-help)),
+    .vs-body:has(#cassini:is(.vs-panel-menu, .vs-panel-help)) {
+        overflow: hidden;
+        overscroll-behavior-y: none;
+    }
+
+    .vs-app.vs-panel-help {
+        position: fixed;
+        inset: var(--help-top, 0px) 0 auto;
+        height: var(--help-height, 100dvh);
+    }
+
+    .vs-help-accordion-body,
+    .vs-chat-messages {
+        overscroll-behavior-y: contain;
     }
 
     .vs-chat-messages {
@@ -5830,15 +5845,20 @@ td > .vs-tree-content {
 
     /* Move the header and toolbar together and give the active view the freed space.
        Sticky column headings keep their normal offset inside the workspace. */
-    .vs-panel-none > .vs-shell-layout {
+    :is(.vs-panel-none, .vs-panel-menu) > .vs-shell-layout {
         margin-top: calc(-1 * var(--vs-bars-offset, 0px));
     }
 
+    #main-menu {
+        overscroll-behavior-y: contain;
+    }
+
+    #main-menu,
     .vs-panel-none :is(.vs-main, .vs-wide-tree) {
         overflow-anchor: none;
     }
 
-    .vs-panel-none > .vs-header {
+    :is(.vs-panel-none, .vs-panel-menu) > .vs-header {
         translate: 0 calc(-1 * var(--vs-bars-offset, 0px));
     }
 
