@@ -3,6 +3,7 @@ import calendar as month_calendar
 import json
 import mimetypes
 import re
+import unicodedata
 from contextlib import nullcontext
 from datetime import date, datetime, time
 from decimal import Decimal, ROUND_HALF_UP
@@ -4019,7 +4020,13 @@ class WorkspaceRenderer:
         Menu = pool.get('ir.ui.menu')
         OpenMenu = pool.get('cassini.open.menu')
         icon_ids = {name: id_ for id_, name in pool.get('ir.ui.icon').list_icons()}
-        for menu_id, name, icon_name in favorites:
+
+        def alphabetical(item):
+            name = item[1].casefold()
+            letters = unicodedata.normalize('NFD', name)
+            return ''.join(c for c in letters if not unicodedata.combining(c)), name
+
+        for menu_id, name, icon_name in sorted(favorites, key=alphabetical):
             action_url = menu_action_url(Menu(menu_id))
             if action_url:
                 favorite = a(

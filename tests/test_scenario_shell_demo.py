@@ -392,22 +392,18 @@ class TestShellDemo(WebTestCase):
             - menu_geometry['textCenter']), 1)
         self.assertLess(
             menu_geometry['iconRight'], menu_geometry['textLeft'])
-        page.get_by_role(
-            'button', name='Add Shell Groups to favorites').click()
-        expect(page.get_by_role(
-            'button', name='Remove Shell Groups from favorites')).to_be_visible()
-        page.get_by_role(
-            'button', name='Add Dynamic Selections to favorites').click()
-        expect(page.get_by_role(
-            'button',
-            name='Remove Dynamic Selections from favorites')).to_be_visible()
+        # Tryton returns the most recently added favorite first.
+        for name in ('Dynamic Selections', 'Shell Groups'):
+            page.get_by_role(
+                'button', name=f'Add {name} to favorites').click()
+            expect(page.get_by_role(
+                'button', name=f'Remove {name} from favorites')).to_be_visible()
         global_favorites = page.locator(
             '.vs-global-favorites-toggle[aria-label="Favorites"]')
         global_favorites.click()
-        expect(page.get_by_role(
-            'menuitem',
-            name='Shell Tests / Shell Groups',
-            exact=True)).to_be_visible()
+        ordered = ['Shell Tests / Dynamic Selections', 'Shell Tests / Shell Groups']
+        expect(page.locator(
+            '.vs-global-favorites-popup [role="menuitem"]')).to_have_text(ordered)
         for name in ('Shell Groups', 'Dynamic Selections'):
             source = page.locator('#main-menu').get_by_role(
                 'button', name=name, exact=True).locator(
@@ -423,7 +419,7 @@ class TestShellDemo(WebTestCase):
             has_text='Shell Groups')).to_be_visible()
         welcome_favorites = page.locator('.vs-welcome-favorites')
         expect(welcome_favorites.locator(
-            '.vs-welcome-favorite')).to_have_count(2)
+            '.vs-welcome-favorite')).to_have_text(ordered)
         favorite_geometry = welcome_favorites.evaluate(
             '''element => {
                 const center = element.closest('.vs-welcome-center');
