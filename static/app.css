@@ -293,6 +293,18 @@ a {
     white-space: nowrap;
 }
 
+@media (min-width: 1200px) {
+    .vs-tab-title .vs-title-path {
+        display: none;
+    }
+}
+
+@media (width < 1200px) {
+    .vs-window-title-text .vs-title-path {
+        display: none;
+    }
+}
+
 .vs-shell-layout {
     min-width: 0;
     min-height: 0;

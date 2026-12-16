@@ -33,6 +33,15 @@ from .widgets import (
     temporal_input, tree_column_keys)
 
 
+def window_title(label, title):
+    # Sao shows the path in either the tab or the toolbar, based on width.
+    path, separator, name = title.rpartition(' / ')
+    if separator:
+        label.add(span(path + separator, cls='vs-title-path'))
+        label['title'] = title
+    label.add(name)
+
+
 def help_updates(tab, filter_, *, wizard=None, update=None):
     """Use the active view and toolbar for contextual notification searches.
 
@@ -671,7 +680,7 @@ class ViewRenderer:
                         with span(cls='vs-window-title-icon'):
                             span('', cls='vs-window-title-caret')
                         with span(cls='vs-window-heading-label'):
-                            span(tab['title'], cls='vs-window-title-text')
+                            window_title(span(cls='vs-window-title-text'), tab['title'])
                             if tab.get('dirty'):
                                 span(
                                     '•', cls='vs-window-dirty',
@@ -4103,9 +4112,7 @@ class WorkspaceRenderer:
                                     aria_haspopup='menu', aria_expanded='false',
                                     aria_controls='window-menu-' + tab['id']):
                                 span(cls='vs-window-title-caret')
-                        button(
-                            tab['title']
-                            + (' •' if tab.get('dirty') else ''),
+                        tab_title = button(
                             type='button',
                             role='tab',
                             aria_selected=str(
@@ -4117,6 +4124,9 @@ class WorkspaceRenderer:
                             hx_post=ActivateTab.url(tab=tab['id']),
                             hx_target='#workspace',
                             hx_swap='outerHTML')
+                        window_title(tab_title, tab['title'])
+                        if tab.get('dirty'):
+                            tab_title.add(' •')
                         button(
                             '×', type='button',
                             aria_label=_('Close %(tab)s') % {

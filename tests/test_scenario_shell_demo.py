@@ -567,15 +567,21 @@ class TestShellDemo(WebTestCase):
         page.locator('#main-menu').get_by_role(
             'button', name='Dynamic Selections', exact=True).click()
         expect(tabs).to_have_count(2)
-        expect(page.locator(
-            '#workspace-tabs .vs-tab-active .vs-tab-title')).to_have_text(
-                'Shell Tests / Dynamic Selections')
+        active_title = page.locator('#workspace-tabs .vs-tab-active .vs-tab-title')
+        expect(active_title).to_have_text('Dynamic Selections', use_inner_text=True)
+        expect(active_title).to_have_attribute(
+            'title', 'Shell Tests / Dynamic Selections')
         page.locator('#main-menu').get_by_role(
             'button', name='Shell Groups', exact=True).click()
         expect(tabs).to_have_count(2)
-        expect(page.locator(
-            '#workspace-tabs .vs-tab-active .vs-tab-title')).to_have_text(
-                'Shell Tests / Shell Groups')
+        expect(active_title).to_have_text('Shell Groups', use_inner_text=True)
+        heading = page.locator('.vs-active-panel .vs-window-title-text')
+        expect(heading).to_have_text('Shell Tests / Shell Groups', use_inner_text=True)
+        viewport = page.viewport_size
+        page.set_viewport_size(dict(viewport, width=1100))
+        expect(active_title).to_have_text('Shell Tests / Shell Groups', use_inner_text=True)
+        expect(heading).to_have_text('Shell Groups', use_inner_text=True)
+        page.set_viewport_size(viewport)
         expect(page.get_by_role(
             'tab', name='Only active', exact=True)).to_have_attribute(
                 'aria-selected', 'true')
