@@ -290,10 +290,12 @@ def relation_source(engine, tab_id, record_key, field_name):
     return tab, record, view, renderer, Parent, field, endpoint
 
 
-def embedded_form_renderer(engine, tab_id, record_key, name, item):
+def embedded_form_renderer(
+        engine, tab_id, record_key, name, item, *, current=False):
     tab, record, view, parent, _Parent, field, _endpoint = x2many_source(
         engine, tab_id, record_key, name)
-    if field._type != 'one2many' or not item:
+    if (not item or field._type not in parent.x2many_widgets
+            or not current and field._type != 'one2many'):
         raise ValueError(_('Unknown relation field'))
     definition = view['fields'][name]
     attributes = field_attributes(view, name)
@@ -302,8 +304,8 @@ def embedded_form_renderer(engine, tab_id, record_key, name, item):
         raise ValueError(_('Unknown relation field'))
     state = record.get('x2many', {}).get(name, {})
     child_view, rows = parent.x2many_rows(
-        definition, attributes, parent.values.get(name), state, 'form',
-        item_key=item)
+        definition, attributes, parent.values.get(name), state,
+        state.get('view', 'tree') if current else 'form', item_key=item)
     row = next((r for r in rows if r['key'] == item), None)
     if row is None and (rows or item != 'empty'):
         raise ValueError(_('Unknown related record'))
@@ -312,6 +314,22 @@ def embedded_form_renderer(engine, tab_id, record_key, name, item):
         or decode_value(tab.get('context', {})).get('_datetime'))
     return parent.x2many_form_renderer(
         name, definition, child_view, row, readonly, access)
+
+
+def relation_input_source(engine, tab_id, record_key, field_name):
+    if not record_key.startswith('child~'):
+        return relation_source(engine, tab_id, record_key, field_name)
+    if record_key.count('~') != 3:
+        raise ValueError(_('Unknown related record'))
+    _prefix, parent_key, name, item = record_key.split('~')
+    renderer = embedded_form_renderer(
+        engine, tab_id, parent_key, name, item, current=True)
+    field = renderer.Model._fields.get(field_name)
+    if (not field or field._type not in renderer.relation_widgets
+            or field_name not in renderer.view['fields']):
+        raise ValueError(_('Unknown relation field'))
+    return (renderer.tab, renderer.record, renderer.view, renderer,
+        renderer.Model, field, 'x2many')
 
 
 def x2many_source(engine, tab_id, record_key, field_name):
@@ -4419,11 +4437,12 @@ class OpenRelationRecord(CassiniEndpoint):
                 'record': self.source_record,
                 'field': self.field,
                 }
+            source = (relation_input_source
+                if self.source_record.startswith('child~') else x2many_source)
             (
                 _tab, stored, view, renderer,
                 _Parent, field, _endpoint,
-                ) = x2many_source(
-                    engine, self.tab, self.source_record, self.field)
+                ) = source(engine, self.tab, self.source_record, self.field)
             if field._type == 'one2many':
                 definition = view['fields'][self.field]
                 if definition['relation'] != self.model:
@@ -5569,7 +5588,7 @@ class RelationAutocomplete(CassiniEndpoint):
         (
             _tab, stored, view, renderer,
             _Parent, field, endpoint,
-            ) = relation_source(
+            ) = relation_input_source(
                 self.engine, self.tab, self.record, self.field)
         query = (self.query or '').strip()
         definition = view['fields'][self.field]
@@ -5593,7 +5612,7 @@ class RelationAutocomplete(CassiniEndpoint):
                     'create', '1')).lower()
             not in {'0', 'false', 'no'})
         field_id = dom_id(
-            'field', self.tab, self.record, self.field)
+            'field', self.tab, stored.get('dom_key', self.record), self.field)
         if field._type in {'one2many', 'many2many'}:
             values = decode_value(stored.get('values', {}))
             existing = {
@@ -5713,7 +5732,7 @@ class RelationSearch(CassiniEndpoint):
     def render(self):
         (
             tab, stored, view, renderer, _Parent, field, endpoint,
-            ) = relation_source(
+            ) = relation_input_source(
                 self.engine, self.tab, self.record, self.field)
         definition = view['fields'][self.field]
         attributes = field_attributes(view, self.field)
@@ -5976,6 +5995,12 @@ class RelationSearch(CassiniEndpoint):
                 tab=self.tab, record=self.record, field=self.field,
                 action=self.operation, mode='confirm')
             confirm = _('Delete') if self.operation == 'delete' else _('Remove')
+        elif endpoint == 'x2many':
+            origin = tab['relation_origin']
+            submit_url = Pool().get('cassini.update.x2many.field').url(
+                tab=self.tab, record=origin['record'], field=origin['field'],
+                item=stored['key'], child=self.field, close_search=True)
+            selection_target = origin['target']
         else:
             submit_url = RelationSearch.url(**search_args)
         with div(cls='vs-modal-backdrop') as backdrop:
@@ -6078,9 +6103,9 @@ class OpenRelationNew(CassiniEndpoint):
     def render(self):
         (
             parent, stored, view, renderer, Parent, field, endpoint,
-            ) = relation_source(
+            ) = relation_input_source(
                 self.engine, self.tab, self.record, self.field)
-        if (endpoint not in {'record', 'wizard', 'context'}
+        if (endpoint not in {'record', 'wizard', 'context', 'x2many'}
                 or endpoint == 'context' and field._type == 'one2many'):
             raise ValueError(
                 _('Create the related record from its own window'))
@@ -6636,10 +6661,14 @@ class UpdateX2ManyField(CassiniEndpoint):
     field = fields.Char('Field')
     item = fields.Char('Item')
     child = fields.Char('Child Field')
+    close_search = fields.Boolean('Close Search')
     value = fields.Char('Value')
 
     @handle_endpoint_errors
     def render(self):
+        return self.apply_value()
+
+    def apply_value(self, *, refresh=True):
         (
             tab, stored, view, renderer, _Parent, parent_field, endpoint,
             ) = relation_source(
@@ -6745,8 +6774,9 @@ class UpdateX2ManyField(CassiniEndpoint):
             relation_instance.on_change_with(dependent)
         child_changes = self.engine._record_changes(
             relation_instance, before)
-        child_changes[self.child] = getattr(
-            relation_instance, self.child)
+        child_changes[self.child] = getattr(relation_instance, self.child)
+        if child_field._type in {'many2one', 'one2one'} and child_changes[self.child]:
+            child_changes[self.child] = child_changes[self.child].id
         if filename_field in Relation._fields and (uploaded or clearing_binary):
             child_changes[filename_field] = (
                 binary_filename(relation_definition, uploaded.filename)
@@ -6793,6 +6823,8 @@ class UpdateX2ManyField(CassiniEndpoint):
         stored.setdefault('x2many', {}).setdefault(
             self.field, state)['current'] = self.item
         self.engine.save()
+        if not refresh:
+            return
         (
             tab, stored, view, renderer,
             _Parent, _field, endpoint,
@@ -6836,6 +6868,8 @@ class UpdateX2ManyField(CassiniEndpoint):
                         'workspace-tabs',
                         WorkspaceRenderer(self.engine.interface).tabs()),
                     ])
+        if self.close_search:
+            fragments.append(Fragment('modal', div(id='modal', cls='vs-modal-host')))
         headers = {}
         if preserve_self:
             headers['X-Cassini-Modified'] = str(int(
@@ -7015,6 +7049,15 @@ def save_response(engine, tab_id, record_key=None):
             engine.save_records(tab_id)
         if not modal:
             return screen_response(engine, engine.interface.get_tab(tab_id))
+        origin = tab.get('relation_origin') or {}
+        if origin.get('endpoint') == 'x2many':
+            # Apply a newly created many2one to the same draft as a selection.
+            _prefix, parent_key, name, item = origin['record'].split('~')
+            update = Pool().get('cassini.update.x2many.field')(
+                tab=return_tab, record=parent_key, field=name,
+                item=item, child=origin['field'], value=tab['current_record'],
+                render=False)
+            update.apply_value(refresh=False)
         engine.close_tab(tab_id)
         if engine.interface.get_tab(return_tab):
             engine.activate_tab(return_tab)
