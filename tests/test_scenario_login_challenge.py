@@ -37,7 +37,9 @@ class TestLoginChallenge(WebTestCase):
         page.locator('#password').fill(self.password)
         challenge = LoginException('webauthn', json.dumps({
                     'prompt': 'Register your authenticator',
-                    'qr_url': 'data:image/svg+xml,<svg/>',
+                    'qr_url': ('data:image/svg+xml,'
+                        '<svg xmlns="http://www.w3.org/2000/svg" '
+                        'viewBox="0 0 260 260"/>'),
                     'desktop_token': 'test-token',
                     }), type='webauthn_registration')
         with patch.object(User, 'get_login', side_effect=challenge):
@@ -48,6 +50,15 @@ class TestLoginChallenge(WebTestCase):
             expect(page.locator('[name="password"]')).to_have_count(0)
             expect(page.get_by_role(
                 'button', name='Use this browser')).to_be_disabled()
+            qr = page.get_by_role('img', name='WebAuthn QR code')
+            expect(qr).to_be_visible()
+            viewport = page.viewport_size
+            for width in (1280, 360):
+                page.set_viewport_size({'width': width, 'height': 800})
+                box = qr.bounding_box()
+                self.assertAlmostEqual(
+                    box['x'] + box['width'] / 2, width / 2, delta=1)
+            page.set_viewport_size(viewport)
             page.get_by_role('link', name='Cancel').click()
         page.locator('#username').fill(self.user)
         page.get_by_role('button', name='Sign in').click()
