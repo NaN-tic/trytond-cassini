@@ -1642,6 +1642,12 @@ class TestViewsWidgets(WebTestCase):
         main = page.locator('.vs-main')
         bars = [page.locator(selector) for selector in (
             '.vs-header', '#workspace-tabs', '#active-panel .vs-toolbar')]
+        # Let the calendar and mobile layout settle before scrolling.
+        expect(page.locator('#cassini.vs-panel-none')).to_be_visible()
+        expect(page.locator('.htmx-settling')).to_have_count(0)
+        main.evaluate('''node => Promise.all(node.getAnimations({subtree: true})
+            .filter(a => a.effect.getTiming().iterations !== Infinity)
+            .map(a => a.finished.catch(() => {})))''')
         main.evaluate('node => { node.scrollLeft = 100; }')
         for bar in bars:
             expect(bar).to_be_visible()
