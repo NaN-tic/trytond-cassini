@@ -4403,6 +4403,7 @@
         const startTableWidth = table.getBoundingClientRect().width;
         return {
             table,
+            startWidth,
             resize(delta) {
                 const width = Math.max(48, startWidth + delta);
                 column.style.width = width + "px";
@@ -4415,16 +4416,51 @@
         };
     }
 
+    listen(document, "dblclick", function (event) {
+        const resizer = event.target.closest("[data-column-resizer]");
+        if (!resizer) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const column = beginColumnResize(resizer);
+        if (!column) return;
+        const {table, startWidth} = column;
+        const header = resizer.closest("th");
+        const limit = Math.floor(table.parentElement.clientWidth / 2);
+        const cells = [header, ...table.querySelectorAll(
+            `:scope > tbody > tr.vs-row > td:nth-child(${header.cellIndex + 1})`)];
+        // Expose intrinsic sizes together so the browser lays out the
+        // loaded cells just once, including icons and deferred text tails.
+        for (const cell of cells) cell.classList.add("vs-measure-column");
+        const measureInputs = !CSS.supports("field-sizing", "content");
+        let width = 0;
+        for (const cell of cells) {
+            const content = cell.firstElementChild;
+            if (!content) continue;
+            const style = getComputedStyle(cell);
+            let size = content.getBoundingClientRect().width +
+                parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+            if (measureInputs) {
+                for (const input of content.querySelectorAll(
+                        ".vs-field-compact :is(input[type=text], textarea)")) {
+                    size += input.scrollWidth - input.clientWidth;
+                }
+            }
+            width = Math.max(width, Math.ceil(size) + 8);
+            if (width >= limit) break;
+        }
+        for (const cell of cells) cell.classList.remove("vs-measure-column");
+        column.resize(Math.min(width, limit) - startWidth);
+        persistTableColumnWidths(table);
+    });
+
     listen(document, "pointerdown", function (event) {
         const resizer = event.target.closest("[data-column-resizer]");
         if (!resizer || (event.button !== undefined && event.button !== 0)) {
             return;
         }
-        const drag = beginColumnResize(resizer);
-        if (!drag) {
-            return;
-        }
-        const {table} = drag;
+        const table = resizer.closest(".vs-resizable-table");
+        if (!table) return;
+        let drag;
         event.preventDefault();
         event.stopPropagation();
         const startX = event.clientX;
@@ -4433,7 +4469,10 @@
         resizer.setPointerCapture?.(event.pointerId);
 
         function move(moveEvent) {
-            drag.resize(moveEvent.clientX - startX);
+            const delta = moveEvent.clientX - startX;
+            if (!drag && !delta) return;
+            drag ??= beginColumnResize(resizer);
+            drag?.resize(delta);
         }
 
         function finish(finishEvent) {
@@ -4443,11 +4482,11 @@
             resizer.releasePointerCapture?.(finishEvent.pointerId);
             table.classList.remove("vs-column-resizing");
             resizer.classList.remove("vs-column-resizing");
-            persistTableColumnWidths(table);
+            if (drag && finishEvent.type === "pointerup") persistTableColumnWidths(table);
         }
 
         function cancel(cancelEvent) {
-            drag.restore();
+            drag?.restore();
             finish(cancelEvent);
         }
 
