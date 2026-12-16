@@ -406,6 +406,7 @@ class TestTreeLazyLoading(WebTestCase):
         page.reload()
         sidebar = page.locator('#main-menu')
         expect(sidebar).to_be_visible()
+        self.assert_pull_to_refresh_enabled(sidebar)
         expect(main).to_be_hidden()
         first = sidebar.locator('.vs-menu-item').first
         initial_y = first.bounding_box()['y']
