@@ -1765,6 +1765,54 @@
     }
 
     // Relation panels and outer forms can both clip an absolute list.
+    function updateDictionary(widget, action, keys, value) {
+        const input = widget.querySelector("[data-dict-update]");
+        if (!input || input.disabled) return;
+        input.value = JSON.stringify({action, keys, value});
+        if (action === "add") {
+            input.addEventListener("htmx:afterRequest", () => {
+                const updated = document.getElementById(widget.id);
+                const row = Array.from(updated?.querySelectorAll("[data-dict-key]") || [])
+                    .find(item => item.dataset.dictKey === keys[0]);
+                row?.querySelector("input:not([hidden]), select")?.focus();
+            }, {once: true});
+        }
+        input.dispatchEvent(new Event("change", {bubbles: true}));
+    }
+
+    listen(document, "change", event => {
+        const input = event.target.closest("[data-dict-entry]");
+        if (!input) return;
+        const key = input.closest("[data-dict-key]").dataset.dictKey;
+        const value = input.multiple ? Array.from(input.selectedOptions, item => item.value)
+            : input.type === "checkbox" ? input.checked : input.value;
+        updateDictionary(input.closest(".vs-field"), "set", [key], value);
+    });
+
+    listen(document, "click", event => {
+        const button = event.target.closest("[data-dict-add], [data-dict-remove], [data-dict-confirm]");
+        if (!button) return;
+        if (button.hasAttribute("data-dict-confirm")) {
+            const dialog = button.closest("[data-dict-target]");
+            const keys = Array.from(dialog.querySelectorAll("input:checked"), item => item.value);
+            closeModal();
+            if (keys.length) updateDictionary(document.getElementById(dialog.dataset.dictTarget), "add", keys);
+        } else if (button.hasAttribute("data-dict-add")) {
+            updateDictionary(button.closest(".vs-field"), "add", [button.dataset.dictAdd]);
+        } else {
+            const key = button.closest("[data-dict-key]").dataset.dictKey;
+            updateDictionary(button.closest(".vs-field"), "remove", [key]);
+        }
+    });
+
+    listen(document, "input", event => {
+        if (!event.target.matches("[data-dict-filter]")) return;
+        const query = event.target.value.toLocaleLowerCase();
+        for (const label of event.target.closest(".vs-dict-picker").querySelectorAll("label")) {
+            label.hidden = !label.textContent.toLocaleLowerCase().includes(query);
+        }
+    });
+
     // Keep the list in its widget for HTMX, focus and keyboard navigation.
     function positionRelationChoices(list) {
         const widget = list?.closest("[data-x2many-add-widget]");

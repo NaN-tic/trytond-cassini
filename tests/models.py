@@ -1,4 +1,4 @@
-from trytond.model import ModelSQL, ModelView, fields
+from trytond.model import DictSchemaMixin, ModelSQL, ModelView, fields
 from trytond.pool import Pool
 from trytond.pyson import Bool, Eval
 
@@ -28,6 +28,11 @@ class WidgetCurrency(ModelSQL, ModelView):
         return self.symbol, 1
 
 
+class WidgetKey(DictSchemaMixin, ModelSQL, ModelView):
+    'Cassini Test Dictionary Key'
+    __name__ = 'cassini.test.widget.key'
+
+
 class Widget(ModelSQL, ModelView):
     'Cassini Test Widget'
     __name__ = 'cassini.test.widget'
@@ -44,7 +49,8 @@ class Widget(ModelSQL, ModelView):
         'cassini.test.widget.currency', 'Currency')
     date_value = fields.Date('Date')
     datetime_value = fields.DateTime('Date Time')
-    dict_value = fields.Dict(None, 'Dictionary')
+    dict_value = fields.Dict('cassini.test.widget.key', 'Dictionary',
+        domain=[('name', '!=', 'excluded')])
     document_value = fields.Binary('Document')
     document_filename = fields.Char('Document Filename')
     email_value = fields.Char('Email')
