@@ -33,6 +33,7 @@ def javascript_translations():
             'Connection restored. Check whether the action went through.'),
         'Continue': _('Continue'),
         'Discard': _('Discard'),
+        'Error': _('Error'),
         "Don't show again": _("Don't show again"),
         'Keep editing': _('Keep editing'),
         'Copied to the clipboard.': _('Copied to the clipboard.'),

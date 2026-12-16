@@ -2262,7 +2262,7 @@
         }
     }
 
-    function requestConfirmation(message, {discardChanges, warning} = {}) {
+    function requestConfirmation(message, {discardChanges, warning, error} = {}) {
         return new Promise(function (resolve) {
             const host = document.createElement("div");
             host.className = "vs-confirm-host";
@@ -2283,7 +2283,7 @@
             icon.textContent = "!";
             const title = document.createElement("h2");
             title.id = "vs-confirm-title";
-            title.textContent = tr("Confirm action");
+            title.textContent = tr(error ? "Error" : "Confirm action");
             heading.append(icon, title);
             const description = document.createElement("p");
             description.id = "vs-confirm-description";
@@ -2293,12 +2293,13 @@
             const cancel = document.createElement("button");
             cancel.type = "button";
             cancel.className = "vs-button";
-            cancel.textContent = tr(discardChanges ? "Keep editing" : "Cancel");
+            cancel.textContent = tr(error ? "Close" : discardChanges ? "Keep editing" : "Cancel");
             const accept = document.createElement("button");
             accept.type = "button";
             accept.className = "vs-button vs-button-primary";
             accept.textContent = tr(discardChanges ? "Discard" : "Continue");
-            actions.append(cancel, accept);
+            actions.append(cancel);
+            if (!error) actions.append(accept);
             dialog.append(heading, description);
             let always;
             if (warning) {
@@ -5540,12 +5541,46 @@
             }
         });
     });
+    function showSaveError(error, message, source) {
+        const screen = document.getElementById("screen-" + error.tab);
+        if (!error.validation || !screen) {
+            requestConfirmation(message, {error: true});
+            return;
+        }
+        if (source.closest(".vs-unsaved-dialog")) closeModal();
+        screen.querySelector(":scope > .vs-save-error > button")?.click();
+        const alert = document.createElement("div");
+        alert.className = "vs-save-error";
+        alert.setAttribute("role", "alert");
+        const close = document.createElement("button");
+        close.type = "button";
+        close.setAttribute("aria-label", tr("Close"));
+        close.textContent = "×";
+        function dismiss() {
+            screen.removeEventListener("input", dismiss);
+            screen.removeEventListener("change", dismiss);
+            alert.remove();
+        }
+        close.addEventListener("click", dismiss);
+        screen.addEventListener("input", dismiss);
+        screen.addEventListener("change", dismiss);
+        alert.append(message, close);
+        screen.append(alert);
+        const invalid = Array.from(screen.querySelectorAll(".vs-field :invalid")).find(isVisible);
+        if (invalid) {
+            invalid.focus({preventScroll: true});
+            invalid.scrollIntoView({block: "center", inline: "nearest"});
+        }
+    }
+
     listen(document, "htmx:beforeOnLoad", async event => {
         const {xhr, requestConfig: request, target} = event.detail;
-        if (!xhr.getResponseHeader("X-Cassini-Warning")) return;
+        const saveError = xhr.getResponseHeader("X-Cassini-Save-Error");
+        if (!saveError && !xhr.getResponseHeader("X-Cassini-Warning")) return;
         event.preventDefault();
         const warning = JSON.parse(xhr.responseText);
         const message = [warning.message, warning.description].filter(Boolean).join("\n\n");
+        if (saveError) return showSaveError(warning, message, request.elt);
         const choice = await requestConfirmation(message, {warning: true});
         if (!choice || !target.isConnected) return;
         // Replay the original URL (including the record and button kind),
