@@ -2307,6 +2307,10 @@ msgid "Invalid shared tab"
 msgstr "La pestaña compartida no es válida"
 
 msgctxt "xgettext:x:"
+msgid "Invalid value for %s"
+msgstr "Valor no válido para %s"
+
+msgctxt "xgettext:x:"
 msgid "Keyboard shortcuts"
 msgstr "Atajos de teclado"
 

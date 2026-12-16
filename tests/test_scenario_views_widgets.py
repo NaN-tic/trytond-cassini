@@ -52,6 +52,24 @@ class TestViewsWidgets(WebTestCase):
                         }])
             cls.today = date.today()
             cls.now = datetime.combine(cls.today, time(10, 30))
+            pool.get('cassini.test.widget.key').create([
+                    {'name': 'key', 'string': 'Text key', 'type_': 'char'},
+                    {'name': 'excluded', 'string': 'Excluded key', 'type_': 'char'},
+                    {'name': 'flag', 'string': 'Flag key', 'type_': 'boolean'},
+                    {'name': 'price', 'string': 'Price key', 'type_': 'numeric',
+                        'digits': 2},
+                    {'name': 'day', 'string': 'Day key', 'type_': 'date'},
+                    {'name': 'stamp', 'string': 'Stamp key', 'type_': 'datetime'},
+                    {'name': 'shade', 'string': 'Shade key', 'type_': 'color'},
+                    {'name': 'qty', 'string': 'Quantity key', 'type_': 'integer',
+                        'domain': '[["qty", ">=", 0]]'},
+                    {'name': 'ratio', 'string': 'Ratio key', 'type_': 'float',
+                        'digits': 3},
+                    {'name': 'choice', 'string': 'Single key', 'type_': 'selection',
+                        'selection': 'b: Beta\na: Alpha', 'selection_sorted': False},
+                    {'name': 'choices', 'string': 'Choices key',
+                        'type_': 'multiselection', 'selection': 'b: Beta\na: Alpha'},
+                    ])
             Widget.create([
                     {
                         'binary_value': b'binary',
@@ -114,6 +132,9 @@ class TestViewsWidgets(WebTestCase):
                         },
                     {
                         'char_value': 'Widget Gamma',
+                        'dict_value': {'key': 'value', 'qty': 3, 'ratio': 0.125,
+                            'choice': 'a', 'day': cls.today, 'stamp': cls.now,
+                            'shade': '#112233'},
                         'many2many_value': [('add', [third_group.id])],
                         'one2many_value': [('create', [{'name': 'Only child'}])],
                         },
@@ -149,6 +170,7 @@ class TestViewsWidgets(WebTestCase):
                         'data': (
                             '<tree>'
                             '<field name="char_value"/>'
+                            '<field name="dict_value"/>'
                             '<field name="progress_value" widget="progressbar"/>'
                             '<field name="binary_value" '
                             'filename="binary_filename"/>'
@@ -348,7 +370,77 @@ class TestViewsWidgets(WebTestCase):
             transaction.commit()
 
     @browser()
-    def test(self, page: Page):
+    def test_dictionary(self, page: Page):
+        self.login(page)
+        page.locator('[data-panel-option="menu"]').click()
+        page.get_by_role('button', name='Cassini Widget Matrix', exact=True).click()
+        row = page.locator('.vs-row', has=page.get_by_text('Widget Gamma', exact=True))
+        expect(row.get_by_role('cell', name='(7)', exact=True)).to_be_visible()
+        row.get_by_text('Widget Gamma', exact=True).dblclick()
+        widget = page.locator('.vs-dict')
+        expect(widget.get_by_label('Text key')).to_have_value('value')
+        expect(widget.get_by_label('Stamp key')).to_have_value(
+            self.now.strftime('%d/%m/%Y %H:%M:%S'))
+        day = widget.get_by_label('Day key')
+        day.fill('31/12/2025')
+        day.press('Tab')
+        expect(day).to_have_attribute('value', '31/12/2025')
+        shade = widget.locator('[data-dict-key="shade"] input[type=text]')
+        shade.fill('#abcdef')
+        shade.press('Tab')
+        expect(widget.locator('input[type=color]')).to_have_value('#abcdef')
+        single = widget.get_by_label('Single key')
+        expect(single.locator('option')).to_have_text(['', 'Beta', 'Alpha'])
+        single.select_option('b')
+        expect(single.locator('option[selected]')).to_have_text('Beta')
+        qty = widget.locator('[data-dict-key="qty"]')
+        for number in ['-1', '4']:
+            qty.locator('[data-numeric-display]').click()
+            qty.locator('[data-numeric-editor]').fill(number)
+            qty.locator('[data-numeric-editor]').press('Tab')
+            expect(qty.locator('[data-numeric-editor]')).to_have_attribute(
+                'value', number)
+            expect(widget.locator('[aria-invalid="true"]')).to_have_count(
+                1 if number == '-1' else 0)
+        widget.get_by_role('textbox', name='Search').fill('Flag')
+        widget.get_by_role('option', name='Flag key').click()
+        flag = widget.get_by_label('Flag key')
+        expect(flag).to_be_focused()
+        flag.check()
+        expect(flag).to_have_attribute('checked', 'checked')
+        widget.get_by_role('button', name='Add', exact=True).click()
+        dialog = page.locator('.vs-dict-picker')
+        expect(dialog.get_by_text('Flag key')).to_have_count(0)
+        expect(dialog.get_by_text('Excluded key')).to_have_count(0)
+        dialog.get_by_label('Choices key').check()
+        dialog.get_by_label('Price key').check()
+        dialog.get_by_role('button', name='OK').click()
+        choices = widget.get_by_label('Choices key')
+        choices.select_option(['a', 'b'])
+        expect(choices.locator('option[selected]')).to_have_count(2)
+        widget.get_by_label('Price key').click()
+        editor = widget.locator('[data-dict-key="price"] [data-numeric-editor]')
+        editor.fill('123.45')
+        editor.press('Tab')
+        expect(editor).to_have_attribute('value', '123.45')
+        widget.locator('[data-dict-key="key"] [data-dict-remove]').click()
+        expect(widget.get_by_label('Text key')).to_have_count(0)
+        page.get_by_role('button', name='Save', exact=True).click()
+        expect(page.locator('.vs-field-modified')).to_have_count(0)
+        page.reload()
+        expect(flag).to_be_checked()
+        expect(choices).to_have_values(['a', 'b'])
+        expect(editor).to_have_attribute('value', '123.45')
+        with Transaction().start(self.database, 1):
+            record, = Pool().get('cassini.test.widget').search([
+                    ('char_value', '=', 'Widget Gamma')])
+            self.assertEqual(record.dict_value, {
+                    'qty': 4, 'ratio': 0.125, 'choice': 'b',
+                    'day': date(2025, 12, 31), 'stamp': self.now, 'shade': '#abcdef',
+                    'flag': True, 'choices': ('a', 'b'), 'price': Decimal('123.45')})
+
+    @browser()
+    def test_widgets(self, page: Page):
         with Transaction().start(self.database, 1):
             field = {'converter': 'company_work_time'}
             context = {'company_work_time': {

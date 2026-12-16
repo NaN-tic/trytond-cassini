@@ -35,7 +35,8 @@ from werkzeug.utils import secure_filename
 
 from .state import CLIENT_VERSION, InterfaceState, decode_value, encode_value
 from .widgets import (
-    WidgetRenderer, binary_filename, restore_empty_binaries, tree_column_keys)
+    WidgetRenderer, binary_filename, dict_keys, invalid_dict_key,
+    restore_empty_binaries, tree_column_keys)
 
 SUPPORTED_VIEWS = {'tree', 'form', 'list-form', 'calendar'}
 COMMON_SEARCH_FIELDS = SEARCH_COMMON_SEARCH_FIELDS
@@ -978,7 +979,7 @@ class CassiniEngine:
                     raise ValueError(_('Unknown field %s') % field_name)
                 definition = view['fields'][field_name]
                 value = self.parse_value(
-                    Model._fields[field_name], raw_value, definition)
+                    Model._fields[field_name], raw_value, definition, values=values)
                 setattr(record, field_name, value)
                 changed.add(field_name)
             if changed:
@@ -1011,6 +1012,11 @@ class CassiniEngine:
                         if not Relation.search([
                                     ('id', '=', value), domain], limit=1):
                             invalid.append(name)
+                elif definition.get('type') == 'dict':
+                    if definition.get('schema_model') and any(
+                            invalid_dict_key(key, value) for key in dict_keys(
+                                definition, renderer.state_context, value)):
+                        invalid.append(name)
                 elif not definition.get('relation'):
                     domain = renderer.evaluate(definition.get('domain'), [])
                     if domain and not eval_domain(domain, params):
@@ -1202,9 +1208,9 @@ class CassiniEngine:
         if field_name not in Model._fields:
             raise ValueError(_('Unknown wizard field %s') % field_name)
         definition = view.get('fields', {}).get(field_name, {})
-        value = self.parse_value(
-            Model._fields[field_name], raw_value, definition, tab=tab)
         values = decode_value(tab.get('values', {}))
+        value = self.parse_value(
+            Model._fields[field_name], raw_value, definition, tab=tab, values=values)
         record = Model(**self._record_values(Model, values))
         before = encode_value(record._default_values)
         setattr(record, field_name, value)
@@ -1423,7 +1429,7 @@ class CassiniEngine:
             self.save()
             return state, {field_name}
         value = self.parse_value(
-            User._fields[field_name], raw_value, definition)
+            User._fields[field_name], raw_value, definition, values=values)
         record_values = self._record_values(User, values)
         for name in list(record_values):
             if (view.get('fields', {}).get(name, {}).get('type')
@@ -2817,37 +2823,79 @@ class CassiniEngine:
             name for name in immediate if name not in later
             ] + later
 
-    def parse_value(self, field, value, definition=None, *, tab=None):
+    def parse_value(self, field, value, definition=None, *, tab=None, values=None):
         definition = definition or {}
-        if field._type == 'boolean':
+        if field._type != 'dict':
+            return self._parse_field_value(field._type, value, definition, tab)
+        if not field.schema_model:
+            return json.loads(value or '{}')
+
+        # Only the changed entry crosses the wire. Keep the other values in
+        # their native types, including dates and arbitrary precision numbers.
+        current = dict((values or {}).get(field.name) or {})
+        if not value:
+            return current
+        change = json.loads(value)
+        action = change['action']
+        names = change['keys']
+        if (action not in {'add', 'remove', 'set'} or not names
+                or (action != 'add' and len(names) != 1)
+                or (action == 'add' and str(definition.get('create')) == '0')
+                or (action == 'remove' and str(definition.get('delete')) == '0')):
+            raise ValueError(_('Unknown field %s') % field.name)
+        context = dict(values or {})
+        context.update(Transaction().context)
+        context['context'] = dict(Transaction().context)
+        keys = {key['name']: key for key in dict_keys(definition, context, names)}
+        for name in names:
+            if name not in keys or (action != 'add' and name not in current):
+                raise ValueError(_('Unknown field %s') % name)
+            if action == 'add':
+                current.setdefault(name, None)
+            elif action == 'remove':
+                current.pop(name)
+            else:
+                key = keys[name]
+                kind = key['type']
+                raw = change['value']
+                if kind in {'selection', 'multiselection'}:
+                    options = dict(key['selection'])
+                    selected = raw if kind == 'multiselection' else [raw]
+                    if any(item and item not in options for item in selected):
+                        raise ValueError(_('Invalid value for %s') % key['string'])
+                current[name] = self._parse_field_value(kind, raw, key, tab)
+        return current
+
+    def _parse_field_value(self, kind, value, definition, tab):
+        if kind == 'boolean':
             return str(value).lower() in {'1', 'true', 'on', 'yes'}
         if value == '':
-            if field._type in {'char', 'text'}:
+            if kind in {'char', 'text'}:
                 return ''
             return None
-        if field._type == 'integer':
+        if kind == 'integer':
             result = int(value)
             return int(result * float(definition.get('factor', 1) or 1))
-        if field._type == 'float':
+        if kind == 'float':
             return (
                 float(value)
                 * float(definition.get('factor', 1) or 1))
-        if field._type == 'numeric':
+        if kind == 'numeric':
             try:
                 return (
                     Decimal(value)
                     * Decimal(str(definition.get('factor', 1) or 1)))
             except InvalidOperation as exception:
                 raise ValueError(_('Invalid decimal value')) from exception
-        if field._type in {'date', 'datetime', 'timestamp', 'time'}:
+        if kind in {'date', 'datetime', 'timestamp', 'time'}:
             context = self.context()
-            if field._type == 'date':
+            if kind == 'date':
                 if isinstance(value, datetime):
                     return value.date()
                 if isinstance(value, date):
                     return value
                 return parse_date(value, date_format(context)).date()
-            if field._type == 'time':
+            if kind == 'time':
                 if isinstance(value, time):
                     return value
                 return parse_date(value, time_format(definition)).time()
@@ -2858,12 +2906,12 @@ class CassiniEngine:
                 '%s %s' % (
                     date_format(context), time_format(definition)))
             return to_server_datetime(value, context)
-        if field._type == 'timedelta':
+        if kind == 'timedelta':
             extra = decode_value(tab.get('context', {})) if tab else {}
             return parse_timedelta(value, definition, self.context(extra))
-        if field._type in {'many2one', 'one2one'}:
+        if kind in {'many2one', 'one2one'}:
             return int(value) if value else None
-        if field._type in {'one2many', 'many2many', 'multiselection'}:
+        if kind in {'one2many', 'many2many', 'multiselection'}:
             if not isinstance(value, (list, tuple)):
                 value = value.split(',') if value else []
             result = []
@@ -2875,24 +2923,22 @@ class CassiniEngine:
                 if item:
                     result.append(
                         int(item) if item.lstrip('-').isdigit() else item)
-            if field._type == 'multiselection':
+            if kind == 'multiselection':
                 selection = definition.get('selection') or []
                 if not isinstance(selection, str):
                     choices = {
                         str(key): key for key, label in selection}
                     result = [choices.get(str(item), item) for item in result]
             return result
-        if field._type == 'selection':
+        if kind == 'selection':
             selection = definition.get('selection') or []
             if not isinstance(selection, str):
                 for key, label in selection:
                     if str(key) == str(value):
                         return key
-        if field._type == 'binary' and (
+        if kind == 'binary' and (
                 value is None or value == ''):
             return None
-        if field._type == 'dict':
-            return json.loads(value or '{}')
         return value
 
     def update_field(
@@ -2910,8 +2956,9 @@ class CassiniEngine:
         definition = dict(
             view.get('fields', {}).get(field_name, {}))
         definition.update(attributes or {})
-        value = self.parse_value(field, raw_value, definition, tab=tab)
         values = decode_value(stored['values'])
+        value = self.parse_value(
+            field, raw_value, definition, tab=tab, values=values)
         record_values = self._record_values(Model, values)
         parent_field, parent_record = self._relation_draft_parent(tab)
         if parent_field and parent_record:
@@ -2994,6 +3041,11 @@ class CassiniEngine:
             if getattr(field, 'readonly', False):
                 continue
             value = values.get(name)
+            if field._type == 'dict' and field.schema_model and value:
+                definition = Model.fields_get([name])[name]
+                for key in dict_keys(definition, values, value):
+                    if invalid_dict_key(key, value):
+                        raise ValueError(_('Invalid value for %s') % key['string'])
             if field._type in {'many2many', 'one2many'}:
                 current = list(value or [])
                 previous = [] if creating else list(baseline.get(name) or [])
