@@ -24,6 +24,7 @@ from sql.conditionals import Coalesce, NullIf
 from trytond.exceptions import (
     LoginException, RateLimitException, TrytonException, UserWarning)
 from trytond.model import ModelStorage, fields
+from trytond.model.exceptions import ValidationError
 from trytond.modules.xgettext import _
 from trytond.modules.voyager.voyager import Component, Endpoint
 from trytond.pool import Pool
@@ -1196,13 +1197,22 @@ def handle_endpoint_errors(method):
                         'description': exception.description,
                         }), content_type='application/json',
                 headers={'X-Cassini-Warning': '1', 'HX-Reswap': 'none'})
-        except TrytonException as exception:
-            Transaction().rollback()
-            return message_response(
-                getattr(exception, 'message', str(exception)),
-                getattr(exception, 'description', ''))
-        except (KeyError, ValueError) as exception:
-            return message_response(str(exception))
+        except (TrytonException, KeyError, ValueError) as exception:
+            saving = request and (request.path.endswith('/save')
+                or request.form.get('decision') == 'save')
+            if saving or isinstance(exception, TrytonException):
+                Transaction().rollback()
+            message = getattr(exception, 'message', str(exception))
+            description = getattr(exception, 'description', '')
+            if saving:
+                return Response(json.dumps({
+                            'tab': getattr(self, 'tab', None),
+                            'validation': isinstance(exception, ValidationError),
+                            'message': message,
+                            'description': description,
+                            }), content_type='application/json',
+                    headers={'X-Cassini-Save-Error': '1', 'HX-Reswap': 'none'})
+            return message_response(message, description)
     return guarded
 
 
