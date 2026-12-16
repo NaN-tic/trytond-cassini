@@ -5846,23 +5846,12 @@ td > .vs-tree-content {
         min-height: 0;
     }
 
-    /* Only the menu or the open help section may scroll, not the page
-       behind them when a gesture reaches the edge of the content. */
-    html:has(#cassini:is(.vs-panel-menu, .vs-panel-help)),
-    .vs-body:has(#cassini:is(.vs-panel-menu, .vs-panel-help)) {
-        overflow: hidden;
-        overscroll-behavior-y: none;
-    }
-
+    /* Keep vertical scroll chaining to the viewport for native pull-to-refresh.
+       The fixed help panel follows the keyboard without scrolling the page. */
     .vs-app.vs-panel-help {
         position: fixed;
         inset: var(--help-top, 0px) 0 auto;
         height: var(--help-height, 100dvh);
-    }
-
-    .vs-help-accordion-body,
-    .vs-chat-messages {
-        overscroll-behavior-y: contain;
     }
 
     .vs-chat-messages {
@@ -5878,10 +5867,6 @@ td > .vs-tree-content {
        Sticky column headings keep their normal offset inside the workspace. */
     :is(.vs-panel-none, .vs-panel-menu) > .vs-shell-layout {
         margin-top: calc(-1 * var(--vs-bars-offset, 0px));
-    }
-
-    #main-menu {
-        overscroll-behavior-y: contain;
     }
 
     #main-menu,
