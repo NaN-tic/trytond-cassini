@@ -450,6 +450,47 @@ class TestShellDemo(WebTestCase):
         self.assertEqual(
             favorite_geometry['textAlign'], ['left', 'left'])
         self.assertLess(favorite_geometry['width'], 400)
+        # On mobile, closing a window should immediately reveal the previous
+        # one, then the welcome screen we opened the first favorite from.
+        desktop = page.viewport_size
+        page.set_viewport_size({'width': 390, 'height': 844})
+        menu_panel.click()
+        expect(welcome_favorites).to_be_visible()
+        welcome_favorites.get_by_text('Shell Groups').click()
+        strip = page.locator('#workspace-tabs')
+        active = strip.locator('.vs-tab-active')
+        expect(active).to_contain_text('Shell Groups')
+        first_id = active.get_attribute('data-tab-id')
+        global_favorites.click()
+        page.get_by_role('menuitem', name='Shell Tests / Dynamic Selections').click()
+        expect(active).to_contain_text('Dynamic Selections')
+        active.locator('.vs-tab-close').click()
+        expect(strip.locator('.vs-tab')).to_have_count(1)
+        expect(active).to_have_attribute('data-tab-id', first_id)
+        expect(page.locator('.vs-active-panel > .vs-screen')).to_have_attribute(
+            'data-tab', first_id)
+        page.reload()
+        expect(strip.locator('.vs-tab')).to_have_count(1)
+        # Keep the first closing response in flight while closing the next tab.
+        global_favorites.click()
+        page.get_by_role('menuitem', name='Shell Tests / Dynamic Selections').click()
+        expect(active).to_contain_text('Dynamic Selections')
+
+        def close_next(route):
+            response = route.fetch()
+            strip.locator('.vs-tab-close').first.click()
+            route.fulfill(response=response)
+
+        page.route('**/tab/*/close', close_next, times=1)
+        active.locator('.vs-tab-close').click()
+        expect(strip.locator('.vs-tab')).to_have_count(0)
+        expect(welcome_favorites).to_be_visible()
+        page.reload()
+        expect(welcome_favorites).to_be_visible()
+        expect(menu_panel).to_have_attribute('aria-pressed', 'false')
+        page.set_viewport_size(desktop)
+        menu_panel.click()
+
         menu_child = page.get_by_role(
             'button', name='Shell Groups', exact=True).locator(
                 'xpath=ancestor::li[1]')
