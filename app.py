@@ -1448,7 +1448,8 @@ class LoginForm(CassiniComponent):
                             button(_('Use USB security key'), type='button',
                                 cls='vs-button', data_authenticator='usb')
                             a(_('Cancel'), href=Pool().get(
-                                'cassini.login.page').url(), id='cancel-login')
+                                'cassini.login.page').url(), id='cancel-login',
+                                cls='vs-button')
                             script(src=STATIC + '/webauthn.js?v='
                                 + CLIENT_VERSION,
                                 defer=True)
