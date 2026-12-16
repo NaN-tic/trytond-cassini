@@ -96,11 +96,16 @@ class TestContextForm(WebTestCase):
             expect(search_bar).to_have_css('background-color', color)
             expect(page.locator('.vs-toolbar')).not_to_have_css(
                 'background-color', color)
-            box = params.bounding_box()
-            bar = search_bar.bounding_box()
-            self.assertAlmostEqual(box['x'], bar['x'], delta=1)
-            self.assertAlmostEqual(box['width'], bar['width'], delta=1)
-            self.assertAlmostEqual(box['y'] + box['height'], bar['y'], delta=1)
+            # Read both rectangles in the same frame during the window
+            # opening animation. Separate calls can observe different offsets.
+            box, bar = params.evaluate("""form => {
+                const search = form.parentElement.querySelector('.vs-search-toolbar');
+                return [form.getBoundingClientRect().toJSON(),
+                        search.getBoundingClientRect().toJSON()];
+            }""")
+            self.assertAlmostEqual(box['left'], bar['left'], delta=1)
+            self.assertAlmostEqual(box['right'], bar['right'], delta=1)
+            self.assertAlmostEqual(box['bottom'], bar['top'], delta=1)
         company = params.locator('[data-field="company"] [data-relation-input]')
         expect(company).to_have_value('Cassini Stock Company')
         product_type = params.locator('[data-field="product_type"] select')
