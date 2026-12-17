@@ -118,8 +118,17 @@ class TestWebPush(WebTestCase):
         self.assertEqual(page.evaluate(
                 'async () => (await navigator.serviceWorker.ready).scope'),
             self.base_url + scope)
-        self.assertEqual(page.request.post(
-                endpoint, data=device, headers=headers).status, 204)
+        # A mobile browser may drop its subscription while the server
+        # still remembers it. Repair without asking permission a second time.
+        page.evaluate('''() => {
+            Object.defineProperty(Notification, 'permission', {value: 'granted'});
+            Notification.requestPermission = () => { throw Error('unexpected prompt'); };
+        }''')
+        with page.expect_response(lambda r: r.url == endpoint and
+                r.request.method == 'POST') as repaired:
+            page.evaluate("window.dispatchEvent(new Event('appinstalled'))")
+        self.assertEqual(repaired.value.status, 204)
+        expect(offer).to_have_count(0)
         with Transaction().start(self.database, 1,
                 _lock_tables=['notification_web_delivery']) as transaction:
             self.assertEqual(Subscription.search_count([]), 1)
