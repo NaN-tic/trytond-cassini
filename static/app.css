@@ -823,7 +823,12 @@ button.vs-menu-group:focus-visible {
     height: 1rem;
 }
 
+.vs-header:has(.vs-global-favorites-popup[open]) {
+    z-index: 210;
+}
+
 .vs-global-favorites-popup .vs-popup-menu {
+    width: min(40rem, 65vw);
     right: auto;
     left: 0;
 }
