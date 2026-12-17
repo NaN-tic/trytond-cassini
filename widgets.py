@@ -2220,6 +2220,7 @@ class WidgetRenderer:
         relation_tab = dict(self.tab)
         relation_tab.update({
                 'model': definition['relation'],
+                'view': relation_view,
                 'exclude_fields': self.relation_excluded_fields(
                     definition, self.Model._fields.get(name)),
                 'relation_origin': {

@@ -64,6 +64,51 @@ class TestRelationSelection(WebTestCase):
             transaction.commit()
 
     @browser()
+    def test_embedded_line_dialog(self, page: Page):
+        with Transaction().start(self.database, 1) as transaction:
+            pool = Pool()
+            Node = pool.get('cassini.test.tree.node')
+            root, = Node.create([{'name': 'Root', 'children': [('create', [
+                            {'name': 'Embedded', 'children': [('create', [
+                                        {'name': 'Original'}])]}])]}])
+            line = root.children[0].children[0].id
+            inner, outer, _tree = pool.get('ir.ui.view').create([
+                    {'model': Node.__name__, 'type': kind, 'data': data}
+                    for kind, data in [
+                        ('form', '<form><field name="name"/><field name="children"/></form>'),
+                        ('form', '<form><field name="children" mode="form"/></form>'),
+                        ('tree', '<tree><field name="name"/></tree>')]])
+            outer.data = ('<form><field name="children" mode="form" '
+                'view_ids="%s"/></form>' % inner.id)
+            outer.save()
+            action, = pool.get('ir.action.act_window').create([{
+                        'name': 'Embedded lines', 'res_model': Node.__name__,
+                        'domain': '[["id","=",%s]]' % root.id, 'context': '{}',
+                        'search_value': '[]'}])
+            pool.get('ir.action.act_window.view').create([{
+                        'sequence': 1, 'view': outer.id, 'act_window': action.id}])
+            pool.get('ir.ui.menu').create([{
+                        'name': 'Embedded lines', 'action': str(action)}])
+            transaction.commit()
+        self.login(page)
+        page.locator('[data-panel-option="menu"]').click()
+        page.get_by_role('button', name='Embedded lines', exact=True).click()
+        row = page.locator('.vs-x2many-form .vs-row').first
+        expect(row).to_contain_text('Original')
+        row.dblclick()
+        dialog = page.locator('.vs-relation-record-dialog')
+        with page.expect_response('**/field/name'):
+            dialog.locator('[data-field="name"] input').fill('Edited')
+        dialog.get_by_role('button', name='OK', exact=True).click()
+        expect(row).to_contain_text('Edited')
+        with Transaction().start(self.database, 1):
+            self.assertEqual(Node(line).name, 'Original')
+        with page.expect_response('**/save'):
+            page.get_by_role('button', name='Save', exact=True).click()
+        with Transaction().start(self.database, 1):
+            self.assertEqual(Node(line).name, 'Edited')
+
+    @browser()
     def test(self, page: Page):
         self.login(page)
         page.locator('[data-panel-option="menu"]').click()
