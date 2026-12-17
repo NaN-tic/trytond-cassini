@@ -282,12 +282,14 @@ a {
 }
 
 @media (min-width: 1200px) {
+    .vs-window-title-text .vs-title-short,
     .vs-tab-title .vs-title-path {
         display: none;
     }
 }
 
 @media (width < 1200px) {
+    .vs-tab-title .vs-title-short,
     .vs-window-title-text .vs-title-path {
         display: none;
     }
