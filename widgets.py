@@ -400,9 +400,15 @@ class WidgetRenderer:
                         else 'center' if yalign >= .25
                         else 'start'))
             style = ';'.join(rules) or None
-        if (not compact and widget in self.numeric_widgets
-                and str(attributes.get('xexpand')) == '0'):
-            style = (style or '') + ';min-inline-size:12ch'
+        if not compact and str(attributes.get('xexpand', '1')).lower() in {
+                '0', 'false', 'no'}:
+            # A percentage-width input contributes no intrinsic width to
+            # a min-content grid track. Reserve room for short identifiers.
+            if widget in self.numeric_widgets:
+                style = (style or '') + ';min-inline-size:12ch'
+            elif widget == 'char' and not attributes.get('width'):
+                width = min(22, max(12, len(stringify(value)) + 2))
+                style = (style or '') + f';min-inline-size:{width}ch'
         help_text = attributes.get('help')
         help_field = attributes.get('help_field')
         if help_field:
