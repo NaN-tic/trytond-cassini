@@ -338,6 +338,9 @@ class WidgetRenderer:
             'field', self.tab['id'],
             self.record.get('dom_key', self.record['key']), name)
         style = attributes.get('_layout_style')
+        if (not compact and widget in self.numeric_widgets
+                and str(attributes.get('xexpand')) == '0'):
+            style = (style or '') + ';min-inline-size:12ch'
         if not compact and style is None:
             rules = []
             try:
