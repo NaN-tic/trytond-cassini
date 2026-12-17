@@ -135,6 +135,19 @@ class TestPartyEmbeddedEditing(WebTestCase):
         expect(url_icon).to_have_count(1)
         expect(url_icon.locator('img.vs-icon')).to_have_count(1)
         expect(url_icon).not_to_contain_text('party@example.test')
+        address = contact_rows.first.locator('[data-field="address"]')
+        entry = address.locator('[data-relation-input]')
+        group = address.locator('.vs-relation-input-group')
+        expect(entry).to_be_editable()
+        empty_width = group.bounding_box()['width']
+        entry.fill('Cassini Editable')
+        option = address.locator('[data-relation-choice]').first
+        expect(option).to_be_in_viewport()
+        entry.press('ArrowDown')
+        expect(option).to_be_focused()
+        option.click()
+        expect(address.locator('[data-relation-open]')).to_be_visible()
+        self.assertAlmostEqual(group.bounding_box()['width'], empty_width, delta=1)
         contact_value.fill('edited@example.test')
         contact_value.blur()
         page.set_viewport_size({'width': 390, 'height': 760})
@@ -255,6 +268,13 @@ class TestPartyEmbeddedEditing(WebTestCase):
             '.vs-x2many-row [data-field="value"] input').first
             ).to_have_value('third@example.test')
 
+        # The first row is now a new, unsaved contact. Its address domain
+        # must still resolve the parent party.
+        entry.fill('Cassini Editable')
+        expect(option).to_be_in_viewport()
+        option.click()
+        expect(address.locator('[data-relation-open]')).to_be_visible()
+
         categories = page.locator('[data-field="categories"]')
         category_input = categories.locator('[data-x2many-add-input]')
         expect(category_input).to_have_css('background-color', 'rgb(255, 255, 255)')
@@ -279,6 +299,9 @@ class TestPartyEmbeddedEditing(WebTestCase):
         expect(contact_values.nth(0)).to_have_value('third@example.test')
         expect(contact_values.nth(1)).to_have_value('edited@example.test')
         expect(contact_values.nth(2)).to_have_value('second@example.test')
+
+        expect(contact_rows.locator('[data-field="address"] [data-relation-open]')
+            ).to_have_count(2)
 
         # Opening a contact should leave the party form mounted.
         contact = contact_values.nth(1).element_handle()

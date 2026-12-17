@@ -1863,11 +1863,12 @@
     });
 
     // Keep the list in its widget for HTMX, focus and keyboard navigation.
+    const floatingRelation = "[data-x2many-add-widget], .vs-field-compact > [data-relation-widget]";
     function positionRelationChoices(list) {
-        const widget = list?.closest("[data-x2many-add-widget]");
+        const widget = list?.closest(floatingRelation);
         if (!widget?.contains(document.activeElement) ||
                 list.dataset.open !== "true") return;
-        const input = widget.querySelector("[data-x2many-add-input]");
+        const input = widget.querySelector("[data-x2many-add-input], [data-relation-input]");
         const anchor = input.getBoundingClientRect();
         const viewport = window.visualViewport;
         const top = viewport?.offsetTop || 0;
@@ -1899,7 +1900,7 @@
     }
 
     function followRelationInput(event) {
-        const widget = document.activeElement?.closest("[data-x2many-add-widget]");
+        const widget = document.activeElement?.closest(floatingRelation);
         if (!widget || event.target.closest?.(".vs-relation-completion")) return;
         positionRelationChoices(widget.querySelector(".vs-relation-completion"));
     }
@@ -1910,15 +1911,15 @@
         listen(window.visualViewport, "scroll", followRelationInput);
     }
     listen(document, "focusout", event => {
-        const widget = event.target.closest("[data-x2many-add-widget]");
+        const widget = event.target.closest(floatingRelation);
         if (!widget || widget.contains(event.relatedTarget)) return;
         const list = widget.querySelector(".vs-relation-completion");
         if (list?.popover) list.hidePopover();
     });
     listen(document, "focusin", event => {
-        if (event.target.matches("[data-x2many-add-input]")) {
-            positionRelationChoices(event.target.parentElement.querySelector(
-                ".vs-relation-completion"));
+        if (event.target.matches("[data-x2many-add-input], [data-relation-input]")) {
+            const widget = event.target.closest(floatingRelation);
+            if (widget) positionRelationChoices(widget.querySelector(".vs-relation-completion"));
         }
     });
 
