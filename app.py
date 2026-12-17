@@ -3315,10 +3315,16 @@ class HelpPanel(CassiniEndpoint):
                             update=update.id),
                         hx_target='#help-panel',
                         hx_swap='outerHTML'):
-                    strong(update.subject or _('Update'))
-                    span(
-                        str(update.datetime or ''),
-                        cls='vs-muted')
+                    with div(cls='vs-update-header'):
+                        if update.datetime:
+                            stamp = to_local_datetime(update.datetime, Transaction().context)
+                            span(stamp.strftime(date_format(Transaction().context)))
+                        span(cls='vs-update-dot vs-update-' + (update.severity or ''),
+                            title=update.severity)
+                        numbers = [str(t.number) for t in update.tickets if t.number]
+                        if numbers:
+                            span(', '.join(numbers))
+                    span(update.subject or _('Update'), cls='vs-update-subject')
 
     def tickets_section(self):
         Ticket = optional_model('nantic.ticket')
