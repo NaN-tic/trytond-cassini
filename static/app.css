@@ -4227,6 +4227,13 @@ td > .vs-tree-content {
 .vs-update-medium { background: #f59e0b; }
 .vs-update-low { background: #10b981; }
 
+.vs-update-subject {
+    font-size: .9375rem;
+    line-height: 1.35;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+}
+
 .vs-help-update-unread .vs-update-subject {
     font-weight: 600;
 }
@@ -4275,6 +4282,45 @@ td > .vs-tree-content {
 .vs-help-update-content {
     overflow-wrap: anywhere;
     font-size: .85rem;
+}
+
+:is(.vs-help-update-content, .vs-version-changes-content) {
+    font-size: .9375rem;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+}
+
+:is(.vs-help-update-content, .vs-version-changes-content) :is(h1, h2, h3, h4) {
+    margin: 1.2em 0 .45em;
+    font-weight: 650;
+    line-height: 1.25;
+    text-wrap: balance;
+}
+
+:is(.vs-help-update-content, .vs-version-changes-content) h1 {
+    margin-block: .75rem .25rem;
+    font-size: 1.6em;
+    font-weight: 700;
+}
+
+:is(.vs-help-update-content, .vs-version-changes-content) h2 {
+    font-size: 1.4em;
+}
+
+:is(.vs-help-update-content, .vs-version-changes-content) h3 {
+    font-size: 1.2em;
+}
+
+:is(.vs-help-update-content, .vs-version-changes-content) p {
+    margin-block: 0 .75em;
+}
+
+/* Only individual notifications include a date immediately after the title. */
+.vs-help-update-content > h1 + p {
+    margin-bottom: 1rem;
+    color: var(--vs-muted);
+    font-size: .8125rem;
+    font-variant-numeric: tabular-nums;
 }
 
 .vs-help-document > h4 {
