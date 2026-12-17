@@ -3220,6 +3220,7 @@ textarea.vs-input {
 /* Let the table scroll without moving the toolbar or the tab border. */
 .vs-active-panel:has(> .vs-screen > .vs-wide-tree) {
     display: flex;
+    padding-bottom: 0;
     min-width: 0;
     flex: 1 1 0;
 }
