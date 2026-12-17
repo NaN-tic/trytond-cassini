@@ -1,3 +1,4 @@
+import json
 from decimal import Decimal
 
 from playwright.sync_api import Page, expect
@@ -18,10 +19,12 @@ class TestProductNavigation(WebTestCase):
         with Transaction().start(cls.database, 1) as transaction:
             pool = Pool()
             unit = pool.get('ir.model.data').get_id('product', 'uom_unit')
+            category, = pool.get('product.category').create([{'name': 'Footwear'}])
             with set_company(create_company()):
                 pool.get('product.template').create([{
                             'name': name,
                             'default_uom': unit,
+                            'categories': [('add', [category.id])],
                             'type': 'goods',
                             'list_price': Decimal('45.50'),
                             'products': [('create', [
@@ -50,6 +53,10 @@ class TestProductNavigation(WebTestCase):
             pool.get('ir.ui.menu').create([{
                         'name': 'Browse products',
                         'action': str(action),
+                        }, {
+                        'name': 'Browse categories',
+                        'action': 'ir.action.act_window,%s' % pool.get(
+                            'ir.model.data').get_id('product', 'act_category_tree'),
                         }])
             transaction.commit()
 
@@ -78,3 +85,26 @@ class TestProductNavigation(WebTestCase):
         page.reload()
         expect(values).to_have_text(expected)
         expect(rows.nth(1)).to_contain_text('12.50')
+
+        # A category opens a different tree of the same model. Simulate
+        # widths saved with less horizontal space on the same display.
+        page.get_by_role('button', name='Browse categories', exact=True).click()
+        expect(rows).to_have_count(1)
+        widths = {name: [80] for name in (
+            'code', 'name', 'list_price', 'cost_price', 'default_uom',
+            'type', 'products')}
+        url = page.locator('.vs-screen table').first.get_attribute('data-column-resize-url')
+        response = page.request.post(self.base_url + url, form={
+                'model': 'product.template', 'widths': json.dumps(widths),
+                'screen_width': str(page.evaluate('screen.width'))},
+            headers={'HX-Request': 'true'})
+        self.assertEqual(response.status, 204)
+        rows.filter(has_text='Footwear').dblclick()
+        expect(rows).to_have_count(3)
+        table = page.locator('.vs-screen .vs-table-wrap > table').first
+        expect(table).to_have_attribute('data-column-model', 'product.template')
+        expect(table.locator('col[data-column-field="name"]')).to_have_attribute(
+            'style', 'width:80px')
+        self.assertTrue(table.evaluate('''table =>
+            table.offsetWidth >= table.closest('.vs-active-panel').clientWidth - 2
+        '''))
