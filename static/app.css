@@ -551,6 +551,11 @@ a {
     background: var(--vs-panel-soft);
 }
 
+html[data-theme="dark"] .vs-switch-dark,
+html[data-theme="light"] .vs-switch-light {
+    display: none;
+}
+
 .vs-user-menu-actions .vs-icon {
     width: 1.2rem;
     height: 1.2rem;

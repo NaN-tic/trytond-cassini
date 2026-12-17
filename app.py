@@ -1955,9 +1955,8 @@ class Shell(CassiniEndpoint):
                                     action='theme'),
                                 hx_target='#user-menu-host',
                                 hx_swap='outerHTML'):
-                            theme_icon(
-                                shell_state.get(
-                                    'theme') != 'dark')
+                            theme_icon(True, cls='vs-icon vs-switch-dark')
+                            theme_icon(False, cls='vs-icon vs-switch-light')
                         with a(
                                 href=Logout.url(),
                                 title=_('Logout'),

@@ -71,6 +71,8 @@ class TestLoginChallenge(WebTestCase):
         page.emulate_media(color_scheme='light')
         expect(page.locator('html')).to_have_attribute('data-theme', 'light')
         page.get_by_role('button', name='User menu').click()
+        expect(page.locator('.vs-switch-dark')).to_be_visible()
+        expect(page.locator('.vs-switch-light')).to_be_hidden()
         page.get_by_role(
             'menuitem', name='Switch light/dark mode').click()
         expect(page.locator('html')).to_have_attribute('data-theme', 'dark')
