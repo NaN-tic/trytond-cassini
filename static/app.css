@@ -2989,6 +2989,10 @@ textarea.vs-input {
     align-items: center;
 }
 
+.vs-monetary-widget > .vs-numeric-widget {
+    flex: 1 1 auto;
+}
+
 .vs-monetary-widget .vs-input {
     min-width: 0;
     flex: 1;
