@@ -162,3 +162,17 @@ class TestSwitchCompany(WebTestCase):
         trigger.click()
         target.click()
         expect(trigger).to_have_attribute('title', 'Second Company')
+        if not users.is_visible():
+            menu.click()
+        groups.click()
+        page.locator('.vs-row', has_text='Saved on switch').dblclick()
+        page.get_by_role('button', name='Translate', exact=True).first.click()
+        dialog = page.get_by_role('dialog', name='Translate')
+        entry = dialog.locator('.vs-translation').first
+        expect(entry.locator('.vs-input')).to_be_disabled()
+        entry.get_by_role('checkbox').check()
+        entry.locator('.vs-input').fill('Translated group')
+        dialog.get_by_role('button', name='OK').click()
+        expect(dialog).to_have_count(0)
+        page.get_by_role('button', name='Translate', exact=True).first.click()
+        expect(entry.locator('.vs-input')).to_have_value('Translated group')
