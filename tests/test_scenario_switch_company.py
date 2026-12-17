@@ -199,6 +199,11 @@ class TestSwitchCompany(WebTestCase):
         rows = dialog.locator('tbody tr')
         expect(rows).to_have_count(2)
         expect(rows.first).to_have_css('display', 'table-row')
+        for cell in rows.first.locator('th, td').all():
+            expect(cell).to_have_css('border-bottom-width', '0px')
+            expect(cell).to_have_css('box-shadow', 'none')
+        expect(rows.first.locator('[data-relation-input]')).to_have_css(
+            'border-bottom-width', '1px')
         expect(dialog).not_to_contain_text('Other Company')
         entry = rows.last.locator('[data-relation-input]')
         entry.fill('English')
