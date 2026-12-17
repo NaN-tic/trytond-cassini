@@ -1387,17 +1387,12 @@ class TestViewsWidgets(WebTestCase):
         expect(deleted_rows).to_have_count(2)
         expect(deleted_rows).to_contain_text([
                 'Beta Child One', 'Beta Child Two'])
-        relation_actions = one2many.get_by_role(
-            'toolbar', name='Relation actions')
-        expect(relation_actions.get_by_role(
-                'button', name='Undelete', exact=True)).to_be_enabled()
-        relation_actions.get_by_role(
-            'button', name='Undelete', exact=True).click()
-        one2many = page.locator('[data-field="one2many_value"]')
-        one2many.get_by_role(
-            'button', name='Undelete', exact=True).click()
-        expect(one2many.locator(
-                '.vs-x2many-row-deleted')).to_have_count(0)
+        undo = relation_actions.get_by_role('button', name='Undelete', exact=True)
+        expect(undo).to_be_enabled()
+        undo.click()
+        expect(deleted_rows).to_have_count(1)
+        undo.click()
+        expect(deleted_rows).to_have_count(0)
         expect(one2many.get_by_text(
                 'Beta Child One', exact=True)).to_be_visible()
         many2many = page.locator('[data-field="many2many_value"]')
