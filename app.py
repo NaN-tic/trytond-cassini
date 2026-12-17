@@ -6088,8 +6088,9 @@ class RelationSearch(CassiniEndpoint):
             title = (_('%(model)s to delete') if self.operation == 'delete'
                 else _('%(model)s to remove'))
             search_args['operation'] = self.operation
-            selection_target = '#' + dom_id(
-                'field', self.tab, self.record, self.field)
+            if tab.get('view_type') != 'tree':
+                selection_target = '#' + dom_id(
+                    'field', self.tab, self.record, self.field)
             submit_url = Pool().get('cassini.x2many.action').url(
                 tab=self.tab, record=self.record, field=self.field,
                 action=self.operation, mode='confirm')
@@ -6698,6 +6699,8 @@ class X2ManyAction(CassiniEndpoint):
                 self.engine, endpoint, tab, stored,
                 self.field, relation_values)
             self.engine.save()
+            if endpoint == 'record' and tab.get('view_type') == 'tree':
+                return screen_and_close_modal_response(self.engine, tab)
         else:
             self.engine.save()
             if self.action == 'select' and self.mode == 'row':
