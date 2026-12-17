@@ -513,6 +513,7 @@ class ViewRenderer:
         relation_position = (
             record_position if tab.get('relation_navigation') else 0)
         selected_count = len(tab.get('selected', []))
+        has_selection = bool(selected_count or (tab['view_type'] == 'form' and record))
         page_size = len(record_order)
         if tab.get('view_type') == 'tree':
             page_size += max(0, tab.get('tree_end_offset', 0)
@@ -595,7 +596,7 @@ class ViewRenderer:
                 attributes = dict(node.attrib)
                 if attributes.get('keyword', 'action') != category:
                     continue
-                readonly = not bool(record)
+                readonly = not record or not has_selection
                 invisible = False
                 if renderer:
                     state_readonly, _required, invisible = renderer.states(
@@ -628,8 +629,10 @@ class ViewRenderer:
                 items.append({
                         'title': action['name'],
                         'icon': action.get('icon'),
-                        'href': external,
+                        'disabled': not has_selection,
+                        'href': external and has_selection,
                         'url': (
+                            None if not has_selection else
                             action['url'] if external
                             else RunToolbarAction.url(
                                 tab=tab['id'], action=action['id'])),
@@ -1226,14 +1229,14 @@ class ViewRenderer:
                                 if items and exports:
                                     hr(cls='vs-popup-separator')
                                 for export in exports:
-                                    with a(
-                                            href=ExportRecords.url(
-                                                tab=tab['id'],
-                                                export_id=export['id']),
-                                            cls=(
-                                                'vs-popup-item '
-                                                'vs-popup-item-icon'),
-                                            role='menuitem'):
+                                    if has_selection or export.get('records') == 'listed':
+                                        item = a(href=ExportRecords.url(
+                                                tab=tab['id'], export_id=export['id']))
+                                    else:
+                                        item = button(type='button', disabled=True)
+                                    item['class'] = 'vs-popup-item vs-popup-item-icon'
+                                    item['role'] = 'menuitem'
+                                    with item:
                                         icon('export')
                                         span(export.get('name') or '%s #%s' % (
                                                 _('Export'), export['id']))

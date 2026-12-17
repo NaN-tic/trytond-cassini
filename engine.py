@@ -3703,11 +3703,14 @@ class CassiniEngine:
                     break
         if not action:
             raise KeyError(_('Toolbar action %s not found') % action_id)
-        ids = self.selected_ids(tab, save_dirty=True)
+        ids = self.selected_ids(tab, save_dirty=True,
+            fallback=tab['view_type'] == 'form')
+        if not ids:
+            raise ValueError(_('Select a record first'))
         data = {
                 'model': tab['model'],
                 'ids': ids,
-                'id': ids[0] if ids else None,
+                'id': ids[0],
                 }
         if action_category == 'relate':
             names = []
@@ -3854,7 +3857,9 @@ class CassiniEngine:
             context['active_test'] = False
         with Transaction().set_context(context):
             if records == 'selected':
-                ids = self.selected_ids(tab)
+                ids = self.selected_ids(tab, fallback=tab['view_type'] == 'form')
+                if not ids:
+                    raise ValueError(_('Select a record first'))
                 rows = Model.export_data(
                     [Model(id_) for id_ in ids],
                     fields_names, header=header)
