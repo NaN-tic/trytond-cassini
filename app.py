@@ -18,7 +18,8 @@ import trytond.config as config
 from dominate.tags import (
     a, article, aside, br, button, details, div, form, h1, h2, h3, h4,
     header, img, input_, kbd, label, li, link, main, meta, nav, option, p,
-    script, section, select, span, strong, summary, td, textarea, tr, ul)
+    script, section, select, span, strong, summary, table, tbody, td, textarea,
+    th, thead, tr, ul)
 from dominate.util import raw
 from lxml import html
 from sql.conditionals import Coalesce, NullIf
@@ -5708,40 +5709,159 @@ class Translations(CassiniEndpoint):
 
 
 class CompanyValues(CassiniEndpoint):
-    "Display the active user's company-specific values on demand"
+    "Edit effective MultiValues, including companies without a stored row"
     __name__ = 'cassini.company.values'
     _url = '/tab/<string:tab>/record/<string:record>/field/<string:field>/companies'
 
     tab = fields.Char('Tab')
     record = fields.Char('Record')
     field = fields.Char('Field')
+    company = fields.Integer('Company')
+    query = fields.Char('Query')
 
     @handle_endpoint_errors
     def render(self):
         renderer, definition, attributes = saved_field_source(
             self.engine, self.tab, self.record, self.field)
-        transaction = Transaction()
-        Model = renderer.Model
+        tab, stored, Model = renderer.tab, renderer.record, renderer.Model
         if not renderer.company_field(Model, self.field):
             raise ValueError(_('Unknown field %s') % self.field)
-        companies = Pool().get('res.user')(transaction.user).companies
+        transaction = Transaction()
+        companies = {c.id: c for c in Pool().get('res.user')(transaction.user).companies}
+        field = Model._fields[self.field]
+        widget = attributes.get('widget') or field._type
+        can_edit = (tab.get('access', {}).get('write')
+            and not tab.get('relation_draft')
+            and not decode_value(tab.get('context', {})).get('_datetime')
+            and field._type in {'char', 'text', 'integer', 'float', 'numeric',
+                'boolean', 'date', 'datetime', 'time', 'timedelta', 'selection',
+                'multiselection', 'many2one'})
+        pending = dict(stored.get('company_values', {}).get(self.field, {}))
+        request = current_request()
+        posting = request.method == 'POST'
+        changed = {int(key) for key in request.form.getlist('changed')}
+        if (not changed.issubset(companies)
+                or (self.company and self.company not in companies)):
+            raise ValueError(_('Company not available'))
+        rows = []
+        if posting:
+            selected = [companies[key] for key in changed]
+        elif self.company:
+            selected = [companies[self.company]]
+        else:
+            selected = sorted(companies.values(), key=lambda c: c.rec_name.casefold())
+        for company in selected:
+            key = str(company.id)
+            field_id = 'company-value-' + key
+            with transaction.set_context(company=company.id, employee=None,
+                    company_filter='one'), check_access():
+                values, = Model.read([stored['id']], [self.field])
+                original = values[self.field]
+                value = decode_value(pending.get(key, original))
+                # Related names and selection labels may vary by company.
+                row = WidgetRenderer(tab, stored, renderer.view,
+                    endpoint='company', root=renderer.root,
+                    render_cache={'model_access': renderer.render_cache.get(
+                            'model_access', {})})
+                row.values.pop(self.field + '.', None)
+                row.values[self.field] = value
+                readonly, required, invisible = row.states(definition, attributes)
+                editable = can_edit and not readonly and not invisible
+                if self.company and not posting:
+                    if not editable or field._type != 'many2one':
+                        raise ValueError(_('This field is read-only'))
+                    choices = row.relation_choices(definition, text=self.query, limit=30)
+                    return row.relation_suggestions(
+                        field_id + '-suggestions', choices, open_=True)
+                if posting:
+                    if not editable:
+                        raise ValueError(_('This field is read-only'))
+                    raw_value = (request.form.getlist(field_id)
+                        if field._type == 'multiselection'
+                        else request.form.get(field_id, ''))
+                    parsed = self.engine.parse_value(field, raw_value,
+                        dict(definition, **attributes), tab=tab, values=row.values)
+                    if required and (parsed is None or parsed == ''):
+                        raise ValueError(_('Invalid value for %s') % definition['string'])
+                    if parsed == original:
+                        pending.pop(key, None)
+                    else:
+                        pending[key] = encode_value(parsed)
+                    continue
+                if invisible:
+                    continue
+                if not editable:
+                    control = span(row.display(self.field, attributes, text_only=True) or '—')
+                elif widget in row.relation_widgets:
+                    control = self.relation_input(row, definition, company.id,
+                        field_id, value, required)
+                else:
+                    control = row.control(self.field, widget, value, definition,
+                        attributes, field_id, False, required)
+                rows.append((company, control, editable))
+        if posting:
+            drafts = stored.setdefault('company_values', {})
+            dirty = set(stored.get('dirty', []))
+            if pending:
+                drafts[self.field] = pending
+                dirty.add(self.field)
+            elif self.field in drafts:
+                del drafts[self.field]
+                dirty.discard(self.field)
+            stored['dirty'] = sorted(dirty)
+            tab['dirty'] = any(r.get('dirty') for r in tab['records'].values())
+            self.engine.save()
+            return screen_and_close_modal_response(self.engine, tab)
+
         with div(cls='vs-modal-backdrop') as backdrop:
-            with section(cls='vs-modal', role='dialog', aria_modal='true',
-                    aria_label=_('Company values')):
+            with form(cls='vs-modal vs-company-dialog', role='dialog',
+                    aria_modal='true', aria_label=_('Company values'),
+                    hx_post=type(self).url(tab=self.tab, record=self.record, field=self.field),
+                    hx_target='#screen-' + self.tab, hx_swap='outerHTML'):
                 h2(definition['string'])
-                for company in sorted(companies, key=lambda c: c.rec_name.casefold()):
-                    with transaction.set_context(company=company.id,
-                            employee=None, company_filter='one'), check_access():
-                        renderer.values, = Model.read(
-                            [renderer.record['id']], [self.field])
-                        value = renderer.display(self.field, {}, text_only=True)
-                    with div(cls='vs-dialog-actions'):
-                        strong(company.rec_name)
-                        span(value or '—')
+                with table(cls='vs-table'):
+                    with thead(), tr():
+                        th(_('Company'), scope='col')
+                        th(definition['string'], scope='col')
+                    with tbody():
+                        for company, control, editable in rows:
+                            with tr():
+                                th(company.rec_name, scope='row')
+                                with td() as cell:
+                                    if editable:
+                                        input_(type='hidden', name='changed',
+                                            value=company.id, disabled=True)
+                                    cell.add(control)
                 with div(cls='vs-dialog-actions'):
-                    button(_('OK'), type='button', cls='vs-button',
-                        data_close_modal='true')
+                    if any(editable for _, _, editable in rows):
+                        button(_('Cancel'), type='button', cls='vs-button',
+                            data_close_modal='true')
+                        button(_('OK'), type='submit', cls='vs-button vs-button-primary')
+                    else:
+                        button(_('OK'), type='button', cls='vs-button vs-button-primary',
+                            data_close_modal='true')
         return backdrop
+
+    def relation_input(self, row, definition, company, field_id, value, required):
+        title = row.relation_title(definition, value) or ''
+        url = type(self).url(tab=self.tab, record=self.record, field=self.field,
+            company=company)
+        with div(cls='vs-relation', data_relation_widget='true') as control:
+            with div(cls='vs-relation-input-group'):
+                input_(type='text', cls='vs-input vs-relation-entry',
+                    name='query', autocomplete='off', required=required or None,
+                    value=title, data_relation_input='true',
+                    data_relation_selected_title=title, data_relation_value=field_id,
+                    hx_get=url, hx_trigger='click, input changed delay:250ms',
+                    hx_target='#' + field_id + '-suggestions', hx_swap='outerHTML',
+                    hx_sync='this:replace')
+                with button(type='button', cls='vs-relation-icon',
+                        data_relation_clear='true', title=_('Clear the field')):
+                    icon('clear')
+            input_(type='hidden', id=field_id, name=field_id,
+                value=value or '', data_relation_hidden='true')
+            div(id=field_id + '-suggestions', cls='vs-relation-completion')
+        return control
 
 
 class DictKeys(CassiniEndpoint):

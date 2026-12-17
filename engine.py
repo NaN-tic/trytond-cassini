@@ -22,7 +22,7 @@ from trytond.pool import Pool
 from trytond.pyson import PYSONDecoder, PYSONEncoder
 from trytond.tools import timezone
 from trytond.tools.domain_inversion import eval_domain
-from trytond.transaction import Transaction
+from trytond.transaction import Transaction, check_access
 
 from . import state
 from .search import (
@@ -3129,11 +3129,29 @@ class CassiniEngine:
                 record_id = record.id
             else:
                 record_id = stored['id']
+                by_company = stored.get('company_values', {})
+                names = [name for name in stored.get('dirty', []) if name not in by_company]
                 write_values = self._savable_values(
-                    Model, values, baseline, stored.get('dirty', []),
-                    x2many=stored.get('x2many'))
+                    Model, values, baseline, names, x2many=stored.get('x2many'))
                 if write_values:
                     Model.write([Model(record_id)], write_values)
+                if by_company:
+                    # Use the model's setters, not the backing SQL table:
+                    # some fields share rows or have extra matching keys.
+                    user = self.pool.get('res.user')(Transaction().user)
+                    allowed = {company.id for company in user.companies}
+                    changes = {}
+                    for name, entries in by_company.items():
+                        if not WidgetRenderer.company_field(Model, name):
+                            raise ValueError(_('Unknown field %s') % name)
+                        for key, value in entries.items():
+                            if int(key) not in allowed:
+                                raise ValueError(_('Company not available'))
+                            changes.setdefault(int(key), {})[name] = decode_value(value)
+                    for company, updates in changes.items():
+                        with Transaction().set_context(company=company,
+                                company_filter='one', employee=None), check_access():
+                            Model.write([Model(record_id)], updates)
         relation_origin = tab.get('relation_origin')
         if stored.get('new') and relation_origin:
             parent = self.interface.get_tab(relation_origin.get('tab'))
@@ -3436,6 +3454,7 @@ class CassiniEngine:
         if stored.get('new'):
             return self.delete_record(tab_id, record_key)
         stored['values'] = stored.get('baseline', {}).copy()
+        stored.pop('company_values', None)
         stored['dirty'] = []
         if tab['view_type'] == 'form':
             self._load_form_record(tab, record_key)

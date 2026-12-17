@@ -37,6 +37,19 @@ class TestSwitchCompany(WebTestCase):
                     'companies': [('add', [first.id])],
                     'company': first.id,
                     })
+            party_id = second.party.id
+            view, = pool.get('ir.ui.view').create([{
+                        'model': 'party.party', 'type': 'form',
+                        'data': '<form><field name="lang" widget="many2one"/></form>',
+                        'priority': 100,
+                        }])
+            action, = pool.get('ir.action.act_window').create([{
+                        'name': 'Party languages', 'res_model': 'party.party',
+                        'domain': '[["id","=",%d]]' % party_id,
+                        'act_window_views': [('create', [{'sequence': 1, 'view': view.id}])],
+                        }])
+            pool.get('ir.ui.menu').create([{
+                        'name': 'Party languages', 'action': str(action)}])
             for name, model in [('Test Users', 'res.user'),
                     ('Test Groups', 'res.group'), ('Test Parties', 'party.party')]:
                 action, = pool.get('ir.action.act_window').create([{
@@ -163,11 +176,52 @@ class TestSwitchCompany(WebTestCase):
             menu.click()
         page.get_by_role('button', name='Test Parties', exact=True).click()
         page.locator('.vs-row').first.dblclick()
-        page.locator('[data-field="lang"] .vs-company-values').click()
+        values = page.locator('[data-field="lang"] .vs-company-values')
+        expect(values).to_have_text('(multiple values)')
+        values.click()
         dialog = page.get_by_role('dialog', name='Company values')
         expect(dialog).to_contain_text('Second Company')
         expect(dialog).not_to_contain_text('First Company')
+        expect(dialog.locator('select')).to_be_enabled()
+        dialog.get_by_role('button', name='Cancel').click()
+        with Transaction().start(self.database, 1) as transaction:
+            User.write([User(1)], {'companies': [('add', [first.id])]})
+            Party = Pool().get('party.party')
+            Lang = Pool().get('ir.lang')
+            english, = Lang.search([('code', '=', 'en')])
+            transaction.commit()
+        page.reload()
+        if not users.is_visible():
+            menu.click()
+        page.get_by_role('button', name='Party languages', exact=True).click()
+        page.set_viewport_size({'width': 360, 'height': 720})
+        values.click()
+        rows = dialog.locator('tbody tr')
+        expect(rows).to_have_count(2)
+        expect(rows.first).to_have_css('display', 'table-row')
+        expect(dialog).not_to_contain_text('Other Company')
+        entry = rows.last.locator('[data-relation-input]')
+        entry.fill('English')
+        rows.last.get_by_role('option', name='English', exact=True).first.click()
         dialog.get_by_role('button', name='OK').click()
+        expect(dialog).to_have_count(0)
+        expect(page.locator('.vs-field-modified .vs-company-values')).to_be_visible()
+        with Transaction().start(self.database, 1, context={'company': second.id}):
+            self.assertNotEqual(Party(party_id).lang, english)
+        page.reload()
+        values.click()
+        expect(entry).to_have_value('English')
+        rows.last.locator('[data-relation-clear]').click()
+        expect(entry).to_have_value('')
+        dialog.get_by_role('button', name='Cancel').click()
+        expect(dialog).to_have_count(0)
+        page.set_viewport_size({'width': 1280, 'height': 800})
+        with page.expect_response('**/save'):
+            page.get_by_role('button', name='Save', exact=True).click()
+        with Transaction().start(self.database, 1, context={'company': second.id}):
+            self.assertEqual(Party(party_id).lang.id, english.id)
+            with Transaction().set_context(company=first.id):
+                self.assertNotEqual(Party(party_id).lang, english)
         trigger.click()
         target.click()
         expect(trigger).to_have_attribute('title', 'Second Company')

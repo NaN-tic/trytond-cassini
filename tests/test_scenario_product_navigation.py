@@ -108,3 +108,40 @@ class TestProductNavigation(WebTestCase):
         self.assertTrue(table.evaluate('''table =>
             table.offsetWidth >= table.closest('.vs-active-panel').clientWidth - 2
         '''))
+
+        # A price is readonly without a company but editable in each
+        # individual company context. The template and variant share a model.
+        with Transaction().start(self.database, 1) as transaction:
+            User = Pool().get('res.user')
+            company_id = User(1).company.id
+            User.write([User(1)], {'company_filter': 'all'})
+            transaction.commit()
+        page.reload()
+        trigger = page.get_by_role('button', name='Switch company')
+        trigger.click()
+        page.get_by_role('menuitemradio', name='All companies').click()
+        warning = page.get_by_role('alertdialog', name='Confirm action')
+        warning.get_by_role('button', name='Continue').click()
+        expect(trigger).to_have_attribute('title', 'All companies')
+        categories = page.get_by_role('button', name='Browse categories', exact=True)
+        if not categories.is_visible():
+            page.locator('[data-panel-option="menu"]').click()
+        categories.click()
+        rows.filter(has_text='Footwear').dblclick()
+        product = rows.filter(has_text='Basic item')
+        expect(product).to_contain_text('(multiple values)')
+        product.locator('.vs-company-values').first.click()
+        dialog = page.get_by_role('dialog', name='Company values')
+        expect(dialog.locator('tbody tr')).to_have_count(1)
+        dialog.locator('[data-numeric-display]').click()
+        editor = dialog.locator('[data-numeric-editor]')
+        self.assertEqual(Decimal(editor.input_value()), Decimal('45.50'))
+        editor.fill('58.75')
+        editor.press('Tab')
+        dialog.get_by_role('button', name='OK').click()
+        expect(dialog).to_have_count(0)
+        with page.expect_response('**/save'):
+            page.get_by_role('button', name='Save', exact=True).click()
+        with Transaction().start(self.database, 1, context={'company': company_id}):
+            template, = Pool().get('product.template').search([('name', '=', 'Basic item')])
+            self.assertEqual(template.list_price, Decimal('58.75'))

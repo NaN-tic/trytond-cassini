@@ -3939,3 +3939,11 @@ msgstr "Guarda el registro antes de añadir traducciones."
 msgctxt "xgettext:x:"
 msgid "No other language available."
 msgstr "No hay otro idioma disponible."
+
+msgctxt "xgettext:x:"
+msgid "(multiple values)"
+msgstr "(múltiples valores)"
+
+msgctxt "xgettext:x:"
+msgid "Company"
+msgstr "Empresa"

@@ -14,6 +14,27 @@
     }
 
     listen(document, "change", ({target}) => {
+        const cell = target.closest(".vs-company-dialog td");
+        if (!cell || target.matches("[data-relation-input]")) return;
+        const changed = cell.querySelector('input[name="changed"]');
+        if (changed) changed.disabled = false;
+        if (target.matches("[data-relation-hidden]")) {
+            cell.querySelector("[data-relation-input]").setCustomValidity("");
+        }
+    });
+    listen(document, "input", ({target}) => {
+        if (!target.matches(".vs-company-dialog [data-relation-input]")) return;
+        if (!target.value) {
+            target.dataset.relationSelectedTitle = "";
+            const hidden = document.getElementById(target.dataset.relationValue);
+            hidden.value = "";
+            hidden.dispatchEvent(new Event("change", {bubbles: true}));
+        }
+        target.setCustomValidity(target.value === target.dataset.relationSelectedTitle
+            ? "" : tr("Choose a related record"));
+    });
+
+    listen(document, "change", ({target}) => {
         if (!target.matches("[data-edit-translation]")) return;
         const input = target.form.elements.namedItem(target.dataset.editTranslation);
         input.disabled = !target.checked;
@@ -5335,6 +5356,7 @@
         }
         if (event.key === "Escape") {
             input.value = input.dataset.relationSelectedTitle || "";
+            if (input.closest(".vs-company-dialog")) input.setCustomValidity("");
             const completion = widget.querySelector(
                 ".vs-relation-completion");
             if (completion) {
