@@ -677,6 +677,8 @@ class ViewRenderer:
                 id='toolbar-heading-state-' + tab['id'],
                 cls='vs-window-heading',
                 data_current_record=current,
+                data_model=tab['model'],
+                data_record_id=record.get('id') if record else None,
                 data_selected_count=selected_count,
                 data_selection_size=page_size)
             with window_heading:

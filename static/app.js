@@ -1563,6 +1563,7 @@
         if (!app) {
             return;
         }
+        syncWorkspaceUrl();
         if (compactLayout.matches) {
             const screen = app.querySelector(".vs-active-panel > .vs-screen");
             const view = screen?.dataset.view;
@@ -5904,16 +5905,33 @@
         row.nextElementSibling.hidden = !expanded;
     }
 
+    let workspaceUrl = location.href;
+
+    // The path alone identifies the tab. Describe the current record in
+    // the fragment without adding history entries or sending it to Tryton.
+    function syncWorkspaceUrl() {
+        if (location.pathname.includes("/cassini/share/") ||
+                (location.hash && !location.hash.startsWith("#model="))) return;
+        const heading = document.querySelector(
+            "#active-panel > .vs-screen > .vs-toolbar .vs-window-heading");
+        const {model, recordId} = heading?.dataset || {};
+        let hash = model ? "#model=" + encodeURIComponent(model) : "";
+        if (recordId) hash += "&id=" + recordId;
+        if (hash !== location.hash) {
+            history.replaceState(history.state, "", location.pathname + location.search + hash);
+        }
+        workspaceUrl = location.href;
+    }
+
     // Mobile Back must not replay old workspace fragments. Replace the
     // current entry and ignore HTMX entries left by a wider viewport.
-    let workspaceUrl = location.href;
     listen(document, "htmx:beforeHistoryUpdate", event => {
         const change = event.detail.history;
+        workspaceUrl = new URL(change.path, location.href).href;
         if (change.type === "push" && (compactLayout.matches ||
-                new URL(change.path, location.href).href === location.href)) {
+                workspaceUrl === location.href.split("#")[0])) {
             change.type = "replace";
         }
-        workspaceUrl = new URL(change.path, location.href).href;
     });
     listen(window, "popstate", event => {
         if (!compactLayout.matches || !event.state?.htmx) return;
@@ -5947,6 +5965,10 @@
 
     listen(document, "htmx:configRequest", event => {
         event.detail.headers["X-Requested-With"] = "XMLHttpRequest";
+        // HTMX includes the fragment in its custom current URL header.
+        if (location.hash.startsWith("#model=")) {
+            event.detail.headers["HX-Current-URL"] = location.href.split("#")[0];
+        }
         const log = event.detail.elt;
         if (log.matches("[data-toggle-theme]")) {
             const theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
