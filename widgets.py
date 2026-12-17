@@ -324,6 +324,25 @@ class WidgetRenderer:
         return (name not in baseline
             or self.values.get(name) != decode_value(baseline[name]))
 
+    @staticmethod
+    def company_field(Model, name):
+        if not isinstance(Model._fields.get(name), fields.MultiValue):
+            return False
+        context = Transaction().context
+        return (context.get('company_filter') == 'all'
+            and not context.get('company')
+            and 'company' in Model.multivalue_model(name)._fields)
+
+    def company_button(self, name):
+        title = _('Company values')
+        with button(type='button', cls='vs-icon-button vs-company-values',
+                title=title, aria_label=title, disabled=not self.record.get('id'),
+                hx_get=self.pool.get('cassini.company.values').url(
+                    tab=self.tab['id'], record=self.record['key'], field=name),
+                hx_target='#modal') as trigger:
+            icon('search')
+        return trigger
+
     def render(self, name, attributes=None, compact=False):
         attributes = dict(attributes or {})
         definition = self.view.get('fields', {}).get(name, {})
@@ -400,6 +419,9 @@ class WidgetRenderer:
                 data_accesskey=attributes.get('_accesskey'),
                 title=help_text,
                 style=style) as wrapper:
+            if self.endpoint == 'record' and self.company_field(self.Model, name):
+                self.company_button(name)
+                return wrapper
             control = self.control(
                 name, widget, value, definition, attributes,
                 field_id, readonly, required, invisible)
@@ -2479,6 +2501,8 @@ class WidgetRenderer:
             data_relation_entries=json.dumps(entries, ensure_ascii=False) if not url else None)
 
     def display(self, name, attributes=None, *, text_only=False):
+        if self.endpoint == 'record' and self.company_field(self.Model, name):
+            return '' if text_only else self.company_button(name)
         attributes = attributes or {}
         definition = self.view.get('fields', {}).get(name, {})
         widget = attributes.get('widget') or definition.get('type', 'char')

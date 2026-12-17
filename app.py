@@ -5611,6 +5611,60 @@ class SelectNeighbor(CassiniEndpoint):
         return screen_response(self.engine, tab)
 
 
+def saved_field_source(engine, tab_id, key, name):
+    tab = engine.interface.get_tab(tab_id)
+    if not tab or tab.get('kind') != 'window':
+        raise ValueError(_('Unknown record'))
+    stored = tab['records'].get(key)
+    if not stored or not stored.get('id') or stored.get('deleted'):
+        raise ValueError(_('Select a saved record first'))
+    view = decode_value(tab['view'])
+    definition = view['fields'].get(name)
+    attributes = field_attributes(view, name)
+    renderer = WidgetRenderer(tab, stored, view)
+    if (not attributes or not definition or name not in renderer.Model._fields
+            or renderer.states(definition, attributes)[2]):
+        raise ValueError(_('Unknown field %s') % name)
+    return renderer, definition, attributes
+
+
+class CompanyValues(CassiniEndpoint):
+    "Display the active user's company-specific values on demand"
+    __name__ = 'cassini.company.values'
+    _url = '/tab/<string:tab>/record/<string:record>/field/<string:field>/companies'
+
+    tab = fields.Char('Tab')
+    record = fields.Char('Record')
+    field = fields.Char('Field')
+
+    @handle_endpoint_errors
+    def render(self):
+        renderer, definition, attributes = saved_field_source(
+            self.engine, self.tab, self.record, self.field)
+        transaction = Transaction()
+        Model = renderer.Model
+        if not renderer.company_field(Model, self.field):
+            raise ValueError(_('Unknown field %s') % self.field)
+        companies = Pool().get('res.user')(transaction.user).companies
+        with div(cls='vs-modal-backdrop') as backdrop:
+            with section(cls='vs-modal', role='dialog', aria_modal='true',
+                    aria_label=_('Company values')):
+                h2(definition['string'])
+                for company in sorted(companies, key=lambda c: c.rec_name.casefold()):
+                    with transaction.set_context(company=company.id,
+                            employee=None, company_filter='one'), check_access():
+                        renderer.values, = Model.read(
+                            [renderer.record['id']], [self.field])
+                        value = renderer.display(self.field, {}, text_only=True)
+                    with div(cls='vs-dialog-actions'):
+                        strong(company.rec_name)
+                        span(value or '—')
+                with div(cls='vs-dialog-actions'):
+                    button(_('OK'), type='button', cls='vs-button',
+                        data_close_modal='true')
+        return backdrop
+
+
 class DictKeys(CassiniEndpoint):
     "Choose keys from the dictionary schema"
     __name__ = 'cassini.dict.keys'

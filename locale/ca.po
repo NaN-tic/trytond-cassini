@@ -3904,3 +3904,7 @@ msgstr "Aquest camp calculat no es pot ordenar."
 msgctxt "xgettext:x:"
 msgid "All companies"
 msgstr "Totes les empreses"
+
+msgctxt "xgettext:x:"
+msgid "Company values"
+msgstr "Valors per empresa"
