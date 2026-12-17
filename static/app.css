@@ -5525,6 +5525,13 @@ td > .vs-tree-content {
     max-width: 100%;
 }
 
+.vs-company-values {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .vs-field-modified > .vs-company-values {
     text-decoration-color: var(--vs-warning);
     text-decoration-thickness: 2px;
