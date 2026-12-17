@@ -4140,8 +4140,39 @@ td > .vs-tree-content {
     border-color: var(--vs-primary);
 }
 
-.vs-help-update-unread {
-    background: var(--vs-primary-soft);
+.vs-help-update {
+    gap: .5rem;
+    padding: .75rem .875rem;
+    border-width: 0 0 1px;
+    font-size: .875rem;
+}
+
+.vs-help-update:hover {
+    background: var(--vs-panel-soft);
+}
+
+.vs-update-header {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    color: var(--vs-muted);
+    font-size: .75rem;
+    overflow-wrap: anywhere;
+}
+
+.vs-update-dot {
+    flex: 0 0 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--vs-primary);
+}
+
+.vs-update-high { background: #ef4444; }
+.vs-update-medium { background: #f59e0b; }
+.vs-update-low { background: #10b981; }
+
+.vs-help-update-unread .vs-update-subject {
+    font-weight: 600;
 }
 
 .vs-help-document-links {
