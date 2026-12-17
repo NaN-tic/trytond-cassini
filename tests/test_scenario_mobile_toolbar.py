@@ -19,10 +19,11 @@ class TestMobileToolbar(WebTestCase):
             Group = pool.get('res.group')
             Menu = pool.get('ir.ui.menu')
 
-            Group.create([
+            alpha, beta = Group.create([
                     {'name': 'Mobile Alpha'},
                     {'name': 'Mobile Beta'},
                     ])
+            cls.alpha_id, cls.beta_id = alpha.id, beta.id
             actions = ActionWindow.create([
                     {
                         'name': title,
@@ -192,7 +193,10 @@ class TestMobileToolbar(WebTestCase):
             ).to_have_count(0)
 
         active_tab = screen.get_attribute('data-tab')
-        url = page.url
+        base = page.url.split('#')[0]
+        url = f'{base}#model=res.group&id={self.alpha_id}'
+        beta_url = f'{base}#model=res.group&id={self.beta_id}'
+        expect(page).to_have_url(url)
 
         # A two-finger trackpad scroll reaches Firefox as wheel events,
         # even when the viewport simulates a phone.
@@ -214,7 +218,7 @@ class TestMobileToolbar(WebTestCase):
             page.mouse.wheel(120, 0)
         expect(name).to_have_value('Mobile Beta')
         expect(screen).to_have_attribute('data-tab', active_tab)
-        expect(page).to_have_url(url)
+        expect(page).to_have_url(beta_url)
         label.hover(position={'x': 8, 'y': 5})
         with page.expect_response(
                 lambda r: r.url.endswith('/record/previous'), timeout=5000):
@@ -268,7 +272,7 @@ class TestMobileToolbar(WebTestCase):
         expect(name).to_have_value('Mobile Beta')
         expect(counter).to_have_text('2/2')
         expect(screen).to_have_attribute('data-tab', active_tab)
-        expect(page).to_have_url(url)
+        expect(page).to_have_url(beta_url)
         with page.expect_response(
                 lambda r: r.url.endswith('/record/previous')):
             self.assertEqual(swipe(110, start=8), '110px')
