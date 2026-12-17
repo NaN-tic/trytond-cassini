@@ -55,6 +55,7 @@ class TestMobileToolbar(WebTestCase):
         tools = actions.locator('.vs-mobile-tools')
         search = actions.locator('.vs-mobile-search')
         bar = screen.locator('.vs-search-toolbar')
+        expect(bar.locator('.vs-search-input')).to_be_focused()
         navigation = actions.locator('.vs-record-navigation')
         layout = actions.get_by_role('combobox', name='List layout')
         expect(actions.locator('.vs-list-layout')).to_be_hidden()
@@ -114,6 +115,8 @@ class TestMobileToolbar(WebTestCase):
         expect(screen.locator('.vs-window-heading')).to_have_attribute(
             'data-selected-count', '1')
         expect(layout).to_have_value('name')
+        expect(bar).to_be_hidden()
+        expect(bar.locator('.vs-search-input')).not_to_be_focused()
         layout.select_option('table')
         expect(screen.locator('.vs-sort-label').first).to_be_visible()
         layout.select_option('cards')
