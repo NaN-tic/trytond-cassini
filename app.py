@@ -1386,7 +1386,9 @@ class PageLayout(CassiniComponent):
                 root.classList.toggle('dark', theme === 'dark');
             }());'''))
             meta(name='theme-color', content='#245580')
-            link(rel='apple-touch-icon', href=STATIC + '/cassini-orbit-192.png')
+            icon_url = STATIC + '/cassini-orbit-192.png'
+            link(rel='icon', type='image/png', href=icon_url)
+            link(rel='apple-touch-icon', href=icon_url)
             if not login:
                 meta(
                     name='cassini-translations',
@@ -1402,9 +1404,6 @@ class PageLayout(CassiniComponent):
                                 url.pathname + url.search + url.hash);
                         }
                     }());"""))
-            link(
-                rel='icon', type='image/png',
-                href='/cassini-icons/tryton-icon.png')
             link(rel='stylesheet',
                 href=STATIC + '/tailwind-output.css?v=' + CLIENT_VERSION)
             link(rel='stylesheet',
