@@ -6408,6 +6408,13 @@ td > .vs-tree-content {
         flex-basis: 0;
     }
 
+    .vs-active-panel > .vs-screen > .vs-toolbar > .vs-domain-tabs {
+        width: calc(100% + .8rem);
+        flex-basis: calc(100% + .8rem);
+        margin-inline: -.4rem;
+        padding-inline: .4rem;
+    }
+
     .vs-domain-tabs {
         padding-top: .35rem;
         margin-bottom: -1.4rem;
