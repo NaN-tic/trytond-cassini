@@ -281,6 +281,13 @@ class TestRelationSelection(WebTestCase):
         expect(groups.locator('.vs-mobile-tools')).to_be_hidden()
         groups.get_by_role('button', name='Remove', exact=True).click()
         expect(chooser.locator('input[name="value"]:checked')).to_have_count(20)
+        picker = chooser.get_by_role('combobox', name='List layout')
+        expect(picker).to_have_value('name')
+        expect(chooser.locator('.vs-rec-name').first).to_be_visible()
+        picker.select_option('cards')
+        expect(chooser.locator('td[data-title]').first).to_be_visible()
+        picker.select_option('table')
+        expect(chooser.locator('.vs-sort-label').first).to_be_visible()
         query = chooser.locator('input[name="query"]')
         query.fill('Selection group 19')
         query.press('Enter')
@@ -297,6 +304,7 @@ class TestRelationSelection(WebTestCase):
         self.assertIn('rgb(240, 214, 55)', removed.evaluate(
             'el => getComputedStyle(el).boxShadow'))
         # Removing a link makes Undelete available alongside Remove.
-        groups.get_by_role('button', name='Tools', exact=True).click()
+        expect(groups.locator('.vs-mobile-tools')).to_have_count(0)
+        expect(groups.locator('[data-many2many-add]')).to_be_visible()
         expect(groups.get_by_role(
             'button', name='Undelete', exact=True)).to_be_visible()
