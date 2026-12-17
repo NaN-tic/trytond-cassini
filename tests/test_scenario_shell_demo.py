@@ -248,7 +248,8 @@ class TestShellDemo(WebTestCase):
         expect(page.locator('#main-menu')).to_be_visible()
         menu_icon = page.get_by_role(
             'button', name='Shell Tests', exact=True).locator('img')
-        expect(menu_icon).to_have_attribute('src', icon_path)
+        expect(menu_icon).to_have_attribute('src', resource.value.url.removeprefix(
+                self.base_url))
         gap = menu_icon.evaluate('''icon => {
             const arrow = icon.closest('.vs-menu-row').querySelector(
                 '.vs-menu-toggle .vs-icon');
