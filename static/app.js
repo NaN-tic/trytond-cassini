@@ -1513,7 +1513,7 @@
     // Compare stable identifiers, not HTMX nodes. Replacing the same screen
     // for a field edit, bus update or reload must not replay its entrance.
     let previousShell;
-    function animateShell(panel, tabs, sidebar) {
+    function syncShellTransitions(panel, tabs, sidebar) {
         const previous = previousShell;
         const active = tabs?.querySelector(".vs-tab-active");
         const tab = active?.dataset.tabId;
@@ -1524,7 +1524,14 @@
         const ids = previous && previous.tabs === tabs ? previous.ids :
             Array.from(tabs?.querySelectorAll(".vs-tab") || [], node => node.dataset.tabId);
         previousShell = {panel, tabs, ids, tab, help, compact};
-        if (!previous || previous.compact !== compact || reducedMotion.matches) return;
+        if (!previous) return;
+        const opening = tab && tab !== previous.tab && !previous.ids.includes(tab);
+        if (opening && !compact) {
+            // Only searchable views render this input. Leave existing tabs
+            // and restored focus alone when the screen is refreshed.
+            document.getElementById("search-input-" + tab)?.focus({preventScroll: true});
+        }
+        if (previous.compact !== compact || reducedMotion.matches) return;
 
         const enter = (node, translate, id) => node?.animate([
             {translate, opacity: .55}, {translate: "0 0", opacity: 1},
@@ -1548,7 +1555,6 @@
         }
 
         if (tab !== previous.tab && (!compact || panel === "none")) {
-            const opening = tab && !previous.ids.includes(tab);
             if (opening) enter(active, "0 .55rem", "cassini-tab");
             const closing = previous.tab && !ids.includes(previous.tab);
             if (opening || closing) {
@@ -1658,7 +1664,7 @@
         document.documentElement.dataset.theme = theme;
         document.documentElement.classList.toggle("dark", theme === "dark");
         const sidebar = app.querySelector(".vs-sidebar[data-panel-kind]");
-        animateShell(panel, tabs, sidebar);
+        syncShellTransitions(panel, tabs, sidebar);
         if (sidebarResizeObserver && sidebar !== observedSidebar) {
             if (observedSidebar) {
                 sidebarResizeObserver.unobserve(observedSidebar);
