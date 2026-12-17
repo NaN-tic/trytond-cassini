@@ -1365,6 +1365,11 @@ class PageLayout(CassiniComponent):
                 name='viewport',
                 content='width=device-width, initial-scale=1, interactive-widget=resizes-content')
             meta(name='color-scheme', content='light dark')
+            if theme == 'system':
+                script(raw('''if (matchMedia('(prefers-color-scheme: dark)').matches) {
+                    document.documentElement.dataset.theme = 'dark';
+                    document.documentElement.classList.add('dark');
+                }'''))
             meta(name='theme-color', content='#245580')
             link(rel='apple-touch-icon', href=STATIC + '/cassini-orbit-192.png')
             if not login:
@@ -1791,7 +1796,7 @@ class Shell(CassiniEndpoint):
                 id='user-menu-host',
                 cls='vs-user-menu-host',
                 data_opening='true' if expanded and opening else None,
-                data_theme=shell_state.get('theme', 'light'),
+                data_theme=shell_state.get('theme', 'system'),
                 data_dismissible_popup_container='true') as host:
             with button(
                     type='button',
@@ -1926,6 +1931,7 @@ class Shell(CassiniEndpoint):
                                 aria_label=(
                                     _('Switch light/dark mode')),
                                 role='menuitem',
+                                data_toggle_theme='true',
                                 hx_post=ShellControl.url(
                                     action='theme'),
                                 hx_target='#user-menu-host',
@@ -1959,7 +1965,7 @@ class Shell(CassiniEndpoint):
             'shell' not in self.engine.interface.data['components'])
         shell_state = self.engine.interface.component('shell', {
                 'panel': 'none',
-                'theme': 'light',
+                'theme': 'system',
                 'user_menu': False,
                 'menu_width': 272,
                 'help_width': 272,
@@ -2024,7 +2030,7 @@ class Shell(CassiniEndpoint):
                     'vs-app min-h-screen bg-slate-50 text-slate-900 '
                     'dark:bg-slate-950 dark:text-slate-100 '
                     'vs-panel-%s') % panel_state,
-                data_theme=shell_state.get('theme', 'light'),
+                data_theme=shell_state.get('theme', 'system'),
                 data_panel=panel_state,
                 data_shell_url=type(self).url(),
                 data_bus_url=bus_url(), data_server_channel=SERVER_CHANNEL,
@@ -2123,7 +2129,7 @@ class Shell(CassiniEndpoint):
         PageLayout = Pool().get('cassini.page.layout')
         layout = PageLayout(render=False)
         return html_response(layout.render_page(
-                app, theme=shell_state.get('theme', 'light')))
+                app, theme=shell_state.get('theme', 'system')))
 
 
 class VersionChanges(CassiniEndpoint):
@@ -2169,6 +2175,7 @@ class ShellControl(CassiniEndpoint):
     _url = '/shell/<string:action>'
 
     action = fields.Char('Action')
+    theme = fields.Char('Theme')
     menu_width = fields.Integer('Menu Width')
     help_width = fields.Integer('Help Width')
 
@@ -2176,7 +2183,7 @@ class ShellControl(CassiniEndpoint):
     def render(self):
         state = self.engine.interface.component('shell', {
                 'panel': 'none',
-                'theme': 'light',
+                'theme': 'system',
                 'user_menu': False,
                 'menu_width': 272,
                 'help_width': 272,
@@ -2201,9 +2208,8 @@ class ShellControl(CassiniEndpoint):
         elif self.action == 'none':
             state['panel'] = 'none'
         elif self.action == 'theme':
-            state['theme'] = (
-                'dark' if state.get('theme', 'light') == 'light'
-                else 'light')
+            state['theme'] = (self.theme if self.theme in {'dark', 'light'}
+                else 'light' if state.get('theme') == 'dark' else 'dark')
             state['user_menu'] = False
         elif self.action == 'user':
             state['user_menu'] = not state.get('user_menu', False)
