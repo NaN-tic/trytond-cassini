@@ -259,6 +259,11 @@ class TestURLActionsShare(WebTestCase):
 
         relate = page.locator(
             'details.vs-action-popup[data-action-category="relate"]')
+        keyword_item = relate.locator('[role="menuitem"]', has_text='Cassini URL Keyword')
+        expect(keyword_item).to_be_disabled()
+        self.assertIsNone(keyword_item.get_attribute('href'))
+        rows.first.locator('input[name="selected"]').check()
+        expect(keyword_item).to_be_enabled()
         relate.locator('summary').click()
         items = relate.locator('[role="menuitem"]')
         keyword = relate.get_by_role(
