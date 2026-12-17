@@ -865,6 +865,8 @@
         }
     }
 
+    const darkMode = matchMedia("(prefers-color-scheme: dark)");
+    listen(darkMode, "change", () => syncShellState());
     const compactLayout = window.matchMedia("(max-width: 991px)");
 
     // Keep the desktop sidebar mounted. A new workspace starts on its
@@ -1597,7 +1599,8 @@
         }
         if (mobileScreen && (!mobileScreen.screen.isConnected ||
                 !compactLayout.matches || panel !== mobileScreen.panel)) resetMobileBars();
-        const theme = app.querySelector("#user-menu-host")?.dataset.theme || app.dataset.theme;
+        const preference = app.querySelector("#user-menu-host")?.dataset.theme || app.dataset.theme;
+        const theme = preference === "system" ? (darkMode.matches ? "dark" : "light") : preference;
         if (document.documentElement.dataset.theme !== theme) {
             const monaco = window.CassiniMonaco || window.monaco;
             monaco?.editor?.setTheme?.(theme === "dark" ? "vs-dark" : "vs");
@@ -5881,6 +5884,10 @@
     listen(document, "htmx:configRequest", event => {
         event.detail.headers["X-Requested-With"] = "XMLHttpRequest";
         const log = event.detail.elt;
+        if (log.matches("[data-toggle-theme]")) {
+            event.detail.parameters.theme = document.documentElement.dataset.theme === "dark"
+                ? "light" : "dark";
+        }
         // The summary click precedes the native details toggle.
         if (log.matches(".vs-nan-popup[open] > .vs-nan-toggle")) {
             event.preventDefault();
