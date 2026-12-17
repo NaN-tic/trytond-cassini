@@ -2748,10 +2748,21 @@ class ViewRenderer:
         return ';'.join(rules) or None
 
     @staticmethod
+    def is_button_group(node):
+        # Hidden dependencies do not take space in a row of actions.
+        actions = [item for item in node
+            if item.tag != 'field' or item.get('invisible') != '1']
+        return (bool(actions)
+            and all(item.tag == 'button' and item.get('colspan', '1') == '1'
+                for item in actions)
+            and len(actions) <= ViewRenderer.form_columns(node, node.get('col', 4)))
+
+    @staticmethod
     def form_grid_style(node, columns):
         """Build the flexible/min-content column tracks used by Sao forms."""
         columns = ViewRenderer.form_columns(node, columns)
         expanded = set()
+        action_columns = set()
         expanded_spans = []
         column = 0
         for child in node:
@@ -2776,16 +2787,23 @@ class ViewRenderer:
             span_columns = list(range(column, column + colspan))
             if xexpand:
                 if colspan == 1:
-                    expanded.add(column)
+                    if child.tag == 'group' and ViewRenderer.is_button_group(child):
+                        action_columns.add(column)
+                    else:
+                        expanded.add(column)
                 else:
                     expanded_spans.append(span_columns)
             column += colspan
         for span_columns in expanded_spans:
             if not expanded.intersection(span_columns):
                 expanded.add(span_columns[(len(span_columns) - 1) // 2])
+        # In a mixed row leave room for the action labels while allowing
+        # the neighbouring fields to absorb the remaining space.
+        if not expanded:
+            expanded = action_columns
         tracks = [
-            'minmax(0, 1fr)'
-            if column in expanded else 'min-content'
+            'minmax(0, 1fr)' if column in expanded else
+            'fit-content(45%)' if column in action_columns else 'min-content'
             for column in range(columns)
             ]
         return 'grid-template-columns:%s' % ' '.join(tracks)
@@ -3142,15 +3160,7 @@ class ViewRenderer:
                                 self.form_grid_style(
                                     child, group_columns))))
                     group_class = 'vs-group'
-                    # A hidden dependency field must not reserve a place
-                    # in a single row of actions (e.g. activity mail).
-                    actions = [item for item in child
-                        if item.tag != 'field' or item.get('invisible') != '1']
-                    if (actions and all(item.tag == 'button'
-                                and item.get('colspan', '1') == '1'
-                                for item in actions)
-                            and len(actions) <= self.form_columns(
-                                child, group_columns)):
+                    if self.is_button_group(child):
                         group_class += ' vs-button-group'
                     with fieldset(
                             cls=group_class, style=group_style) as group:
