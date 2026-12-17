@@ -140,3 +140,15 @@ class TestSwitchCompany(WebTestCase):
         page.reload()
         expect(page.locator('#user-menu-host')).to_be_visible()
         expect(trigger).to_have_count(0)
+        with Transaction().start(self.database, 1) as transaction:
+            User.write([User(1)], {'company_filter': 'all'})
+            transaction.commit()
+        page.reload()
+        trigger.click()
+        page.get_by_role('menuitemradio', name='All companies').click()
+        expect(trigger).to_have_attribute('title', 'All companies')
+        with Transaction().start(self.database, 1):
+            self.assertIsNone(User(1).company)
+        trigger.click()
+        target.click()
+        expect(trigger).to_have_attribute('title', 'Second Company')
