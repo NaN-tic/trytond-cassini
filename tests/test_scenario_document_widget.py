@@ -38,6 +38,13 @@ class TestDocumentWidget(WebTestCase):
                         'type': 'form',
                         'data': (
                             '<form>'
+                            '<group id="header" col="4" colspan="4">'
+                            '<label name="char_value"/>'
+                            '<field name="char_value" readonly="1" '
+                            'xexpand="0" xfill="0"/>'
+                            '<label name="binary_filename"/>'
+                            '<field name="binary_filename"/>'
+                            '</group>'
                             '<field name="text_value" height="400" colspan="3"/>'
                             '<group id="relations" col="1">'
                             '<button name="mark" string="Refresh"/>'
@@ -85,6 +92,13 @@ class TestDocumentWidget(WebTestCase):
                 lambda response: '/open/menu/' in response.url):
             page.get_by_role(
                 'button', name='Cassini Document Widget', exact=True).click()
+
+        number = page.locator('[data-field="char_value"] input')
+        expect(number).to_have_value('Document Widget')
+        width, content = number.evaluate(
+            'input => [input.clientWidth, input.scrollWidth]')
+        self.assertGreater(width, 0)
+        self.assertGreaterEqual(width, content)
 
         text = page.locator('[data-field="text_value"] textarea')
         expect(text).to_have_css('height', '400px')
