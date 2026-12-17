@@ -1515,7 +1515,7 @@ button.vs-menu-group:focus-visible {
     display: block;
 }
 
-:is(.vs-toolbar-actions, .vs-x2many-toolbar) > .vs-list-layout,
+:is(.vs-toolbar-actions, .vs-x2many-toolbar, .vs-relation-search-dialog .vs-search-toolbar) > .vs-list-layout,
 .vs-x2many-toolbar > :is(.vs-mobile-tools, .vs-relation-search),
 .vs-toolbar-actions > .vs-mobile-search,
 .vs-toolbar-actions > .vs-mobile-tools {
@@ -6201,7 +6201,7 @@ td > .vs-tree-content {
         margin-bottom: -1.4rem;
     }
 
-    :is(.vs-toolbar-actions, .vs-x2many-toolbar) > .vs-list-layout {
+    :is(.vs-toolbar-actions, .vs-x2many-toolbar, .vs-relation-search-dialog .vs-search-toolbar) > .vs-list-layout {
         display: inline-grid;
         position: relative;
         margin: 0;
