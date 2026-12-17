@@ -2268,7 +2268,7 @@ class ViewRenderer:
                                     renderer.values.get('rec_name') or (
                                         _('New record') if record.get('new')
                                         else key)
-                                    if not relation_search_origin else None),
+                                    ),
                                 data_inline_new=(
                                     'true' if editable and relation_origin
                                     and record.get('new') else None),
