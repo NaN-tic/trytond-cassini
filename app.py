@@ -7801,7 +7801,7 @@ class SwitchCompany(CassiniEndpoint):
         if (Transaction().context.get('company') or 0) == self.company:
             return Response('', status=204)
         warning = 'cassini.switch_company'
-        if (len(self.engine.interface.tabs) > 1
+        if (self.engine.interface.tabs
                 and pool.get('res.user.warning').check(warning)):
             raise UserWarning(warning,
                 _('Changing company will close all open tabs.'),
