@@ -27,7 +27,8 @@ from .engine import (
     menu_action_url, search_field_definitions)
 from .icons import filter_icon, icon, share_icon, toolbox_icon
 from .search import (
-    date_format, search_domain_parser, time_format, to_local_datetime)
+    date_format, search_domain_parser, search_selection, time_format,
+    to_local_datetime, valid_selection)
 from .state import decode_value
 from .widgets import (
     HierarchyWidget, WidgetRenderer, dom_id, list_layout_picker, stringify,
@@ -1379,10 +1380,11 @@ class ViewRenderer:
                                         'binary', 'image', 'document',
                                         'dict', 'one2many', 'many2many'}):
                                 continue
+                            if definition.get('type') in {'selection', 'multiselection'}:
+                                definition['selection'] = search_selection(
+                                    self.pool.get(tab['model']), definition)
                             self.search_filter_control(
                                 name, definition,
-                                self.search_selection(
-                                    tab, name, definition),
                                 search_filters.get(name, {}), date_format_)
                         with div(cls='vs-dialog-actions'):
                             button(
@@ -1571,32 +1573,9 @@ class ViewRenderer:
                     data_search_completion_option=value)
         return completion
 
-    def search_selection(self, tab, name, definition):
-        selection = definition.get('selection') or []
-        if isinstance(selection, str):
-            if definition.get('selection_change_with'):
-                return None
-            Model = self.pool.get(tab['model'])
-            method = getattr(Model, selection, None)
-            if not method:
-                return None
-            try:
-                selection = method()
-            except Exception:
-                # A search aid must never prevent the screen from loading.
-                return None
-        if not isinstance(selection, (list, tuple)):
-            return None
-        options = []
-        for entry in selection:
-            if not isinstance(entry, (list, tuple)) or len(entry) != 2:
-                return None
-            options.append((entry[0], entry[1]))
-        return options
-
     @staticmethod
     def search_filter_control(
-            name, definition, selection, values, date_format_):
+            name, definition, values, date_format_):
         title = definition.get('string') or name
         type_ = definition.get('type')
         prefix = 'filter__%s__' % name
@@ -1616,12 +1595,12 @@ class ViewRenderer:
                                 values.get('value') == value) or None)
             elif (
                     type_ in {'selection', 'multiselection'}
-                    and selection is not None):
+                    and definition.get('selection') is not None):
                 with select(
                         name=prefix + 'value',
                         cls='vs-input'):
                     option('', value='')
-                    for value, text in selection:
+                    for value, text in valid_selection(definition):
                         option(
                             text, value=value,
                             selected=(

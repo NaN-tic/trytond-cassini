@@ -239,6 +239,23 @@ def negate_operator(operator):
         }.get(operator)
 
 
+def search_selection(Model, field):
+    selection = field.get('selection')
+    if not isinstance(selection, str):
+        return selection
+    method = getattr(Model, selection, None)
+    if not method:
+        return None
+    try:
+        change_with = field.get('selection_change_with') or []
+        if change_with:
+            return method({name: None for name in change_with})
+        return method()
+    except Exception:
+        # A search aid must never prevent the screen from loading.
+        return None
+
+
 def valid_selection(field):
     selection = field.get('selection') or []
     if not isinstance(selection, (list, tuple)):
@@ -785,7 +802,13 @@ class DomainParser:
             return text[:-depth] if depth > 0 else text
 
         canonical = trim_depth(self.string(domain))
-        if canonical != value:
+        if (value.endswith(';') and ending and len(ending) == 3
+                and isinstance(ending[2], list)
+                and self.fields.get(ending[0], {}).get('type') in {
+                    'selection', 'multiselection'}):
+            # The parser drops the empty value after a trailing separator.
+            ending = (*ending[:2], [*ending[2], ''])
+        elif canonical.strip() != value.strip():
             yield canonical
         if ending is not None and closing == 0:
             for completed in self.complete(ending):
@@ -836,6 +859,8 @@ class DomainParser:
             field_value = '%' if 'ilike' in operator else ''
             yield field['name'], operator, field_value
             return
+        if field.get('type') == 'multiselection' and value is None:
+            operator = 'not in' if operator == '!=' else 'in'
         for completed in self.complete_value(field, value):
             yield field['name'], operator, completed
 
@@ -850,7 +875,7 @@ class DomainParser:
             else:
                 yield True
         elif type_ in {'selection', 'multiselection', 'reference'}:
-            test = value[-1] if isinstance(value, list) else value
+            test = value[-1] if isinstance(value, list) and value else value
             test = str(test or '').strip('%').casefold()
             for key, title in valid_selection(field):
                 if str(title).casefold().startswith(test):
@@ -980,18 +1005,6 @@ def search_domain_parser(tab, view=None):
                 view_id=view_id, view_type='tree')
     definitions = parser_field_definitions(view)
     for definition in definitions.values():
-        selection = definition.get('selection')
-        if not isinstance(selection, str):
-            continue
-        method = getattr(Model, selection, None)
-        if not method:
-            definition['selection'] = []
-            continue
-        try:
-            change_with = definition.get('selection_change_with') or []
-            definition['selection'] = (
-                method({name: None for name in change_with})
-                if change_with else method())
-        except Exception:
-            definition['selection'] = []
+        if isinstance(definition.get('selection'), str):
+            definition['selection'] = search_selection(Model, definition) or []
     return DomainParser(definitions, context)
