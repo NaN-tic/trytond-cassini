@@ -18,6 +18,7 @@ def javascript_translations():
             'Notification permission was denied.'),
         'Could not change push notifications.': _(
             'Could not change push notifications.'),
+        'Choose a related record': _('Choose a related record'),
         'Action': _('Action'),
         'Share tab': _('Share tab'),
         'View logs': _('View logs'),
