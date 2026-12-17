@@ -1599,7 +1599,11 @@
         }
         if (mobileScreen && (!mobileScreen.screen.isConnected ||
                 !compactLayout.matches || panel !== mobileScreen.panel)) resetMobileBars();
-        const preference = app.querySelector("#user-menu-host")?.dataset.theme || app.dataset.theme;
+        let preference = app.querySelector("#user-menu-host")?.dataset.theme || app.dataset.theme;
+        try {
+            const saved = localStorage.getItem(document.documentElement.dataset.themeKey);
+            if (saved === "dark" || saved === "light") preference = saved;
+        } catch {}
         const theme = preference === "system" ? (darkMode.matches ? "dark" : "light") : preference;
         if (document.documentElement.dataset.theme !== theme) {
             const monaco = window.CassiniMonaco || window.monaco;
@@ -5885,8 +5889,9 @@
         event.detail.headers["X-Requested-With"] = "XMLHttpRequest";
         const log = event.detail.elt;
         if (log.matches("[data-toggle-theme]")) {
-            event.detail.parameters.theme = document.documentElement.dataset.theme === "dark"
-                ? "light" : "dark";
+            const theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+            event.detail.parameters.theme = theme;
+            try { localStorage.setItem(document.documentElement.dataset.themeKey, theme); } catch {}
         }
         // The summary click precedes the native details toggle.
         if (log.matches(".vs-nan-popup[open] > .vs-nan-toggle")) {
