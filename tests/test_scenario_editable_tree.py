@@ -67,8 +67,11 @@ class TestEditableTree(WebTestCase):
         name_header = page.locator(
             '.vs-table th', has=page.get_by_role(
                 'button', name='Name', exact=True))
+        page.emulate_media(color_scheme='dark')
+        expect(page.locator('html')).to_have_attribute('data-theme', 'dark')
+        indicator = name_header.locator('.vs-sort-indicator')
         expect(name_header).not_to_have_attribute('aria-sort', 'ascending')
-        expect(name_header.locator('.vs-sort-indicator')).to_have_count(0)
+        expect(indicator).to_have_count(0)
         expect(page.get_by_role(
             'button', name='Users', exact=True)).to_have_count(0)
         expect(page.locator(
@@ -85,8 +88,9 @@ class TestEditableTree(WebTestCase):
                 lambda response: response.url.endswith('/sort/name')):
             name_sort.click()
         expect(name_header).to_have_attribute('aria-sort', 'ascending')
-        expect(name_header.locator('.vs-sort-indicator')).to_have_attribute(
+        expect(indicator).to_have_attribute(
             'src', '/cassini-icons/tryton-arrow-down.svg')
+        expect(indicator).to_have_css('filter', 'url("#vs-icon-blue")')
         self.assertEqual([
                 value for value in names.evaluate_all(
                     'elements => elements.map(element => element.value)')
@@ -97,8 +101,11 @@ class TestEditableTree(WebTestCase):
                 lambda response: response.url.endswith('/sort/name')):
             name_sort.click()
         expect(name_header).to_have_attribute('aria-sort', 'descending')
-        expect(name_header.locator('.vs-sort-indicator')).to_have_attribute(
+        expect(indicator).to_have_attribute(
             'src', '/cassini-icons/tryton-arrow-up.svg')
+        expect(indicator).to_have_css('filter', 'url("#vs-icon-blue")')
+        page.emulate_media(color_scheme='light')
+        expect(page.locator('html')).to_have_attribute('data-theme', 'light')
         self.assertEqual([
                 value for value in names.evaluate_all(
                     'elements => elements.map(element => element.value)')
@@ -109,7 +116,7 @@ class TestEditableTree(WebTestCase):
                 lambda response: response.url.endswith('/sort/name')):
             name_sort.click()
         expect(name_header).not_to_have_attribute('aria-sort', 'ascending')
-        expect(name_header.locator('.vs-sort-indicator')).to_have_count(0)
+        expect(indicator).to_have_count(0)
         self.assertEqual([
                 value for value in names.evaluate_all(
                     'elements => elements.map(element => element.value)')
