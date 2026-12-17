@@ -2409,6 +2409,27 @@ class WidgetRenderer:
             aria_valuetext=text or None, title=text or None,
             style=f'--vs-progress-width:{width:f}%')
 
+    def tree_relation_actions(self, name, definition, attributes):
+        readonly, _required, invisible = self.states(definition, attributes)
+        if (not self.editable or readonly or invisible
+                or not self.model_access(definition['relation'])['read']):
+            return
+        Search = self.pool.get('cassini.relation.search')
+        count = len(self.values.get(name) or [])
+        size = self.evaluate(attributes.get('size', definition.get('size')))
+        for action, title in [('add', _('Add')), ('remove', _('Remove'))]:
+            if action == 'remove':
+                if not count or str(attributes.get('delete', 1)) == '0':
+                    continue
+            elif isinstance(size, int) and size >= 0 and count >= size:
+                continue
+            with button(type='button', cls='vs-relation-icon',
+                    title=title, aria_label=title, data_tree_relation_action=action,
+                    hx_get=Search.url(tab=self.tab['id'], record=self.record['key'],
+                        field=name, operation='remove' if action == 'remove' else ''),
+                    hx_target='#modal', hx_swap='innerHTML'):
+                icon(action)
+
     def tree_relation(self, name, items, definition, attributes, text_only):
         relation = definition.get('relation')
         count = len(items)
