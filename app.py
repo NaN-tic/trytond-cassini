@@ -1355,7 +1355,7 @@ class PageLayout(CassiniComponent):
         language = Transaction().language or 'en'
         document = dominate.document(title=page_title, lang=language)
         document['data-theme'] = (
-            theme if theme in {'light', 'dark'} else 'light')
+            theme if theme in {'light', 'dark'} else 'system')
         document['class'] = 'dark' if theme == 'dark' else ''
         with document.head:
             meta(charset='utf-8')
@@ -1365,11 +1365,25 @@ class PageLayout(CassiniComponent):
                 name='viewport',
                 content='width=device-width, initial-scale=1, interactive-widget=resizes-content')
             meta(name='color-scheme', content='light dark')
-            if login or theme == 'system':
-                script(raw('''if (matchMedia('(prefers-color-scheme: dark)').matches) {
-                    document.documentElement.dataset.theme = 'dark';
-                    document.documentElement.classList.add('dark');
-                }'''))
+            if not login:
+                transaction = Transaction()
+                document['data-theme-key'] = (
+                    f'cassini.theme:{transaction.database.name}:{transaction.user}')
+            script(raw('''(function () {
+                const root = document.documentElement;
+                let theme;
+                try {
+                    if (root.dataset.themeKey) theme = localStorage.getItem(root.dataset.themeKey);
+                } catch {}
+                if (theme !== 'light' && theme !== 'dark') {
+                    theme = root.dataset.theme;
+                    if (theme === 'system' || !root.dataset.themeKey) {
+                        theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+                    }
+                }
+                root.dataset.theme = theme;
+                root.classList.toggle('dark', theme === 'dark');
+            }());'''))
             meta(name='theme-color', content='#245580')
             link(rel='apple-touch-icon', href=STATIC + '/cassini-orbit-192.png')
             if not login:

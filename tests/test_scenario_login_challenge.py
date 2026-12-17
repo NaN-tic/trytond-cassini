@@ -66,6 +66,10 @@ class TestLoginChallenge(WebTestCase):
         page.locator('#password').fill(self.password)
         page.get_by_role('button', name='Sign in').click()
         expect(page.locator('#cassini')).to_be_visible()
+        page.emulate_media(color_scheme='dark')
+        expect(page.locator('html')).to_have_attribute('data-theme', 'dark')
+        page.emulate_media(color_scheme='light')
+        expect(page.locator('html')).to_have_attribute('data-theme', 'light')
         page.get_by_role('button', name='User menu').click()
         page.get_by_role(
             'menuitem', name='Switch light/dark mode').click()
