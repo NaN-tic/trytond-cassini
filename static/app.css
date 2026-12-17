@@ -5435,7 +5435,7 @@ td > .vs-tree-content {
 
 @media (max-width: 600px) {
     .vs-modal-backdrop:has(> .vs-company-dialog) {
-        padding: .5rem;
+        padding-inline: .5rem;
     }
 
     .vs-modal.vs-company-dialog {
@@ -6206,6 +6206,27 @@ td > .vs-tree-content {
     opacity: .68;
 }
 
+@media (max-width: 991px), (pointer: coarse) {
+    :is(.vs-modal-host, .vs-nested-modal-host, .vs-version-changes-host):not(:empty),
+    .vs-confirm-host {
+        inset-block: var(--vs-viewport-top, 0px) auto;
+        height: var(--vs-viewport-height, 100dvh);
+    }
+
+    .vs-modal-backdrop {
+        height: 100%;
+        grid-template-rows: minmax(0, 1fr);
+        padding-block: max(.5rem, env(safe-area-inset-top))
+            max(.5rem, env(safe-area-inset-bottom));
+    }
+
+    .vs-modal-backdrop > .vs-modal {
+        max-height: 100%;
+        overflow-y: auto;
+        overscroll-behavior-y: contain;
+    }
+}
+
 @media (max-width: 991px) {
     .vs-body,
     .vs-app {
@@ -6217,8 +6238,8 @@ td > .vs-tree-content {
        The fixed help panel follows the keyboard without scrolling the page. */
     .vs-app.vs-panel-help {
         position: fixed;
-        inset: var(--help-top, 0px) 0 auto;
-        height: var(--help-height, 100dvh);
+        inset: var(--vs-viewport-top, 0px) 0 auto;
+        height: var(--vs-viewport-height, 100dvh);
     }
 
     .vs-chat-messages {
@@ -6566,7 +6587,7 @@ td > .vs-tree-content {
 
     .vs-modal-backdrop:has(> .vs-preferences-dialog) {
         grid-template-columns: minmax(0, 1fr);
-        padding: .5rem;
+        padding-inline: .5rem;
     }
 
     .vs-button-group > .vs-record-button {
@@ -6575,7 +6596,6 @@ td > .vs-tree-content {
 
     .vs-preferences-dialog {
         width: 100%;
-        max-height: calc(100dvh - 1rem);
         padding: .75rem;
     }
 
