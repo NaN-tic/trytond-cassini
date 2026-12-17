@@ -130,7 +130,9 @@ class TestProductNavigation(WebTestCase):
         rows.filter(has_text='Footwear').dblclick()
         product = rows.filter(has_text='Basic item')
         expect(product).to_contain_text('(multiple values)')
-        product.locator('.vs-company-values').first.click()
+        values = product.locator('.vs-company-values').first
+        expect(values).to_have_css('white-space', 'nowrap')
+        values.click()
         dialog = page.get_by_role('dialog', name='Company values')
         expect(dialog.locator('tbody tr')).to_have_count(1)
         dialog.locator('[data-numeric-display]').click()

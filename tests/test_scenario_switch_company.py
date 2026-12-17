@@ -196,6 +196,7 @@ class TestSwitchCompany(WebTestCase):
             menu.click()
         page.get_by_role('button', name='Party languages', exact=True).click()
         page.set_viewport_size({'width': 360, 'height': 720})
+        expect(values).to_have_css('white-space', 'nowrap')
         values.click()
         rows = dialog.locator('tbody tr')
         expect(rows).to_have_count(2)
