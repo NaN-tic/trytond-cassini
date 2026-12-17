@@ -2356,6 +2356,10 @@ html.vs-accesskeys .vs-standalone-label[data-accesskey]::after {
     color: var(--vs-ink);
 }
 
+input.vs-input[type="checkbox"]:enabled {
+    cursor: pointer;
+}
+
 input.vs-input[type="checkbox"] {
     width: 1.125rem;
     min-width: 1.125rem;
