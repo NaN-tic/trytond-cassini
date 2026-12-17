@@ -2176,6 +2176,9 @@ class ViewRenderer:
                         widget = node.get('widget') or definition.get('type', 'char')
                         if node.get('symbol') or definition.get('symbol'):
                             continue
+                        if WidgetRenderer.company_field(
+                                self.pool.get(tab['model']), node.get('name')):
+                            continue
                         if widget in WidgetRenderer.numeric_widgets:
                             cls = 'vs-value vs-numeric-value'
                         elif widget in WidgetRenderer.date_widgets:

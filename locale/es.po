@@ -3911,3 +3911,7 @@ msgstr "Este campo calculado no se puede ordenar."
 msgctxt "xgettext:x:"
 msgid "All companies"
 msgstr "Todas las empresas"
+
+msgctxt "xgettext:x:"
+msgid "Company values"
+msgstr "Valores por empresa"
