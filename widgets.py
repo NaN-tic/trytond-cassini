@@ -1066,9 +1066,15 @@ class WidgetRenderer:
                 relation_access.update(self.model_access(relation))
             modal_target = (
                 '#relation-modal'
-                if self.endpoint == 'preferences' else '#modal')
+                if self.endpoint in {'preferences', 'company'} else '#modal')
             hidden = dict(common)
             hidden['id'] = field_id + '-value'
+            if self.endpoint == 'company' and not readonly:
+                hidden.update(hx_get=self.pool.get('cassini.company.values').url(
+                        tab=self.tab['id'], record=self.record['key'],
+                        field=name, company=self.record['company']),
+                    hx_target='#' + field_id, hx_trigger='change',
+                    hx_swap='outerHTML', hx_sync='this:replace')
             with div(
                     cls='vs-relation',
                     data_relation_widget='true') as control:
@@ -1096,6 +1102,10 @@ class WidgetRenderer:
                                     model=definition.get('relation'),
                                     record=relation_value)):
                             icon('open')
+                    completion = str(attributes.get(
+                        'completion', '1')).lower() not in {'0', 'false', 'no'}
+                    # A POST would collect every row's query from the dialog form.
+                    lookup = 'hx_get' if self.endpoint == 'company' else 'hx_post'
                     input_(
                         id=field_id + '-input',
                         type='text',
@@ -1108,25 +1118,13 @@ class WidgetRenderer:
                         data_relation_input='true',
                         data_relation_value=field_id + '-value',
                         data_relation_selected_title=title or '',
-                        hx_post=(
-                            RelationAutocomplete.url(
-                                tab=self.tab['id'],
-                                record=source_key,
-                                field=name)
-                            if str(attributes.get(
-                                    'completion', '1')).lower()
-                            not in {'0', 'false', 'no'}
-                            else None),
-                        hx_trigger=(
-                            'input changed delay:250ms'
-                            if str(attributes.get(
-                                    'completion', '1')).lower()
-                            not in {'0', 'false', 'no'}
-                            else None),
+                        hx_trigger='input changed delay:250ms' if completion else None,
                         hx_target='#' + suggestions_id,
                         hx_swap='outerHTML',
                         hx_sync='this:replace',
-                        hx_include='this')
+                        hx_include='this',
+                        **{lookup: RelationAutocomplete.url(tab=self.tab['id'],
+                                record=source_key, field=name) if completion else None})
                     if can_open and not readonly:
                         with button(
                                 type='button',
@@ -1781,7 +1779,7 @@ class WidgetRenderer:
 
     def x2many(
             self, name, widget, value, definition, attributes,
-            field_id, readonly, required):
+            field_id, readonly, required, *, fixed_rows=None):
         X2ManyAction = self.pool.get('cassini.x2many.action')
         RelationAutocomplete = self.pool.get(
             'cassini.relation.autocomplete')
@@ -1792,9 +1790,15 @@ class WidgetRenderer:
         OpenRelationRecord = self.pool.get(
             'cassini.open.relation.record')
         relation = definition.get('relation')
-        relation_access = self.model_access(relation) if relation else {}
-        if not relation_access.get('read'):
-            return div(id=field_id + '-input', cls='vs-hidden')
+        if fixed_rows is not None:
+            # Effective company values are accessed through the owning
+            # model. The value model need not even implement ModelView.
+            relation_access = dict(read=True, write=not readonly,
+                create=False, delete=False)
+        else:
+            relation_access = self.model_access(relation) if relation else {}
+            if not relation_access.get('read'):
+                return div(id=field_id + '-input', cls='vs-hidden')
         depth = self.tab.get('_x2many_form_depth', 0)
         record_key = self.record['key']
         if depth:
@@ -1816,8 +1820,14 @@ class WidgetRenderer:
         if view_type not in modes:
             view_type = modes[0]
             state['view'] = view_type
-        relation_view, rows = self.x2many_rows(
-            definition, attributes, value, state, view_type)
+        if fixed_rows is None:
+            relation_view, rows = self.x2many_rows(
+                definition, attributes, value, state, view_type)
+        else:
+            relation_view = definition['views']['tree']
+            rows = [{'key': key, 'id': None, 'deleted': False, 'values': {}}
+                for key in fixed_rows]
+            state['selected'] = []
         relation_root = ElementTree.fromstring(
             relation_view.get('arch') or '<tree/>')
         inline_create = (
@@ -1902,14 +1912,7 @@ class WidgetRenderer:
                     hx_target=target, hx_swap='outerHTML'):
                 icon(image)
 
-        with div(
-                id=field_id + '-input',
-                cls='vs-x2many-panel%s' % (
-                    ' vs-many2many-panel'
-                    if widget == 'many2many' else ' vs-one2many-panel'),
-                data_x2many=name,
-                data_orientation=attributes.get(
-                    'orientation', 'left_to_right')) as control:
+        def render_menu():
             with div(cls='vs-x2many-menu'):
                 label(
                     attributes.get('string')
@@ -2107,6 +2110,17 @@ class WidgetRenderer:
                         action_button(
                             'undelete', 'undo', _('Undelete'),
                             disabled=not can_delete or not state.get('deleted'))
+
+        with div(
+                id=field_id + '-input',
+                cls='vs-x2many-panel%s' % (
+                    ' vs-many2many-panel'
+                    if widget == 'many2many' else ' vs-one2many-panel'),
+                data_x2many=name,
+                data_orientation=attributes.get(
+                    'orientation', 'left_to_right')) as control:
+            if fixed_rows is None:
+                render_menu()
             with div(
                     cls='vs-x2many-content',
                     style=(
@@ -2128,7 +2142,7 @@ class WidgetRenderer:
                             'values': row['values'],
                             'baseline': row.get('baseline', {}),
                             'dirty': row.get('dirty', ()),
-                            'new': row['id'] is None,
+                            'new': fixed_rows is None and row['id'] is None,
                             'deleted': row['deleted'],
                             'removed': row.get('removed', False),
                             }
@@ -2162,7 +2176,7 @@ class WidgetRenderer:
                     relation_tab['access']['create'] = (
                         relation_tab['access']['create'] and not readonly)
                     content.add(ViewRenderer(None).tree(
-                            relation_tab, relation_view))
+                            relation_tab, relation_view, fixed_rows=fixed_rows))
                 else:
                     self.x2many_form(
                         name, definition, relation_view,
@@ -2460,6 +2474,8 @@ class WidgetRenderer:
 
     def relation_source_key(self):
         key = self.record['key']
+        if self.endpoint == 'company':
+            return 'company~%s~%s' % (key, self.record['company'])
         if self.endpoint == 'x2many':
             origin = self.tab['relation_origin']
             return 'child~%s~%s~%s' % (origin['record'], origin['field'], key)
