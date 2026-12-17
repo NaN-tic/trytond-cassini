@@ -3933,7 +3933,7 @@
         if (event.button !== 0 ||
                 !(event.shiftKey || event.ctrlKey || event.metaKey)) return;
         const row = treeRowFromEvent(event, false);
-        if (!row?.dataset.rowSelectionKind) return;
+        if (!row?.dataset.rowSelectionKind && !row?.hasAttribute("data-relation-search-row")) return;
         event.preventDefault();
         window.getSelection()?.removeAllRanges();
     });
@@ -3994,13 +3994,15 @@
             return null;
         }
         const table = row.closest("table");
+        const picker = table.classList.contains("vs-relation-search-table");
+        const selector = picker ? "td.vs-select-column input[name='value']" :
+            "td.vs-select-column input[name='selected']";
         const rows = Array.from(table?.tBodies[0]?.rows || []).filter(
             candidate => candidate.matches(".vs-row"));
         let current = rows.find(
             candidate => candidate.classList.contains("vs-row-current"));
         let selected = new Set(rows.filter(candidate => {
-            const checkbox = candidate.querySelector(
-                "td.vs-select-column input[name='selected']");
+            const checkbox = candidate.querySelector(selector);
             return checkbox?.checked;
         }));
         if (checkbox) {
@@ -4036,8 +4038,7 @@
             if (candidate.classList.contains("vs-x2many-row")) {
                 candidate.classList.toggle("vs-x2many-row-current", candidate === current);
             }
-            const checkbox = candidate.querySelector(
-                "td.vs-select-column input[name='selected']");
+            const checkbox = candidate.querySelector(selector);
             if (checkbox) {
                 checkbox.checked = isSelected;
             }
@@ -4057,7 +4058,7 @@
         }
         const copy = table.querySelector("[data-copy-selected-records]");
         if (copy) copy.disabled = !selected.size;
-        const selectAll = table.querySelector(
+        const selectAll = table.querySelector(picker ? "[data-relation-select-all]" :
             "thead .vs-select-column input[name='selected']");
         if (selectAll) {
             selectAll.checked = Boolean(rows.length) &&
@@ -4875,32 +4876,18 @@
         const selectAll = event.target.closest("[data-relation-select-all]");
         if (selectAll || (relationSearchRow &&
                 !event.target.closest("[data-relation-select-action]"))) {
-            const table = event.target.closest("table");
-            const form = table.closest(".vs-relation-selection-form");
-            const input = relationSearchRow?.querySelector('input[name="value"]');
-            if (input && event.detail > 1) {
-                input.checked = true;
-            } else if (input && event.target !== input) {
-                input.checked = input.type === "radio" ? true : !input.checked;
+            const row = relationSearchRow || selectAll.closest("tr");
+            const input = selectAll || row.querySelector('input[name="value"]');
+            const multiple = input.type === "checkbox";
+            const range = multiple && event.shiftKey && !selectAll;
+            if (!selectAll && !range && (event.target !== input || event.detail > 1)) {
+                input.checked = !multiple || event.detail > 1 || !input.checked;
             }
-            const rows = table.querySelectorAll("[data-relation-search-row]");
-            let count = 0;
-            for (const row of rows) {
-                const checkbox = row.querySelector('input[name="value"]');
-                if (selectAll) checkbox.checked = selectAll.checked;
-                row.classList.toggle("vs-row-current", checkbox.checked);
-                row.classList.toggle("vs-row-selected", checkbox.checked);
-                if (checkbox.checked) count++;
-            }
-            const all = table.querySelector("[data-relation-select-all]");
-            if (all) {
-                all.checked = count > 0 && count === rows.length;
-                all.indeterminate = count > 0 && count < rows.length;
-            }
-            const copy = table.querySelector("[data-copy-selected-records]");
-            if (copy) copy.disabled = !count;
-            const confirm = form?.querySelector("[data-relation-search-confirm]");
-            if (confirm) confirm.disabled = !count;
+            const selection = markTreeRowSelected(row, event, multiple, range ? null : input);
+            const confirm = row.closest(".vs-relation-selection-form")
+                .querySelector("[data-relation-search-confirm]");
+            if (confirm) confirm.disabled = !selection.records.length;
+            return;
         }
         const notebookTab = event.target.closest(
             "[data-notebook][data-notebook-page][role='tab']");
