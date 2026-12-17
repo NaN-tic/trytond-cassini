@@ -3850,6 +3850,16 @@ class CassiniEngine:
                 content, (bytearray, memoryview)) else b''
         filename = secure_filename(str(filename)) or 'binary'
         mimetype = mimetypes.guess_type(filename)[0]
+        if inline and mimetype == 'text/html':
+            # Let the browser use the iframe's inherited color scheme.
+            theme_style = b'<style>:root { color-scheme: light dark; }</style>'
+            head = re.search(br'</head\s*>', content, re.IGNORECASE)
+            if head:
+                content = (content[:head.start()] + theme_style
+                    + content[head.start():])
+            else:
+                # HTML fragments need no full document wrapper.
+                content += theme_style
         response = Response(
             content, content_type=mimetype or 'application/octet-stream')
         response.headers['Content-Disposition'] = (
