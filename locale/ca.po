@@ -3900,3 +3900,7 @@ msgstr "En canviar de companyia es tancaran totes les pestanyes obertes."
 msgctxt "xgettext:x:"
 msgid "This calculated field cannot be sorted."
 msgstr "Aquest camp calculat no es pot ordenar."
+
+msgctxt "xgettext:x:"
+msgid "All companies"
+msgstr "Totes les empreses"

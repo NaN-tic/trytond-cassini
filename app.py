@@ -1751,13 +1751,17 @@ class Shell(CassiniEndpoint):
         if 'companies' not in User._fields:
             return
         transaction = Transaction()
-        companies = User(transaction.user).companies
-        if len(companies) < 2:
+        user = User(transaction.user)
+        companies = user.companies
+        allow_empty = user.company_filter == 'all'
+        if not companies or (len(companies) < 2 and not allow_empty):
             return
         pool = Pool()
         SwitchCompany = pool.get('cassini.switch.company')
         entries = pool.get('company.company')._menu_entries(companies)
-        active = transaction.context.get('company')
+        if allow_empty:
+            entries = ((0, _('All companies'), None),) + entries
+        active = transaction.context.get('company') or 0
         title, url = next(((name, src) for id_, name, src in entries
                 if id_ == active), (None, None))
 
@@ -7641,6 +7645,8 @@ def preferences_renderer(engine, view, state):
 def checked_company(company_id):
     # Recheck access on each request, including after a save/discard prompt.
     user = Pool().get('res.user')(Transaction().user)
+    if company_id == 0 and getattr(user, 'company_filter', None) == 'all':
+        return 0
     for company in getattr(user, 'companies', ()):
         if company.id == company_id:
             return company
@@ -7659,7 +7665,7 @@ class SwitchCompany(CassiniEndpoint):
     def render(self):
         pool = Pool()
         company = checked_company(self.company)
-        if Transaction().context.get('company') == company.id:
+        if (Transaction().context.get('company') or 0) == self.company:
             return Response('', status=204)
         warning = 'cassini.switch_company'
         if (len(self.engine.interface.tabs) > 1
@@ -7782,16 +7788,17 @@ class Preferences(CassiniEndpoint):
             if has_unsaved_changes(tab):
                 engine.interface.activate(tab['id'])
                 engine.save()
-                if company:
+                if company is not None:
                     return unsaved_changes_response(
-                        engine, tab, 'switch-company', {'company': company.id})
+                        engine, tab, 'switch-company',
+                        {'company': company.id if company else 0})
                 return unsaved_changes_response(
                     engine, tab, 'open-preferences')
             engine.close_tab(tab['id'], closing_all=True)
 
-        if company:
+        if company is not None:
             user = Pool().get('res.user')(Transaction().user)
-            user.company = company
+            user.company = company or None
             user.on_change_company()
             # Extensions may also change the warehouse, shop or device.
             return self.apply_preferences(engine, user._default_values)
