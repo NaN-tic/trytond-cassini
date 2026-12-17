@@ -2113,7 +2113,13 @@ class CassiniEngine:
     def advanced_search(self, tab_id, filters):
         tab = self._tab(tab_id, kind='window')
         tab['search_bookmark'] = None
-        view = decode_value(tab.get('view', {}))
+        self.apply_filters(tab, decode_value(tab.get('view', {})), filters)
+        tab['offset'] = 0
+        self.load_tab(tab)
+        self.save()
+        return tab
+
+    def apply_filters(self, tab, view, filters):
         definitions = search_field_definitions(view)
         domain = []
         search_filters = {}
@@ -2188,10 +2194,7 @@ class CassiniEngine:
         tab['search_draft'] = tab['search']
         tab['search_domain'] = encode_value(domain)
         tab['search_filters'] = encode_value(search_filters)
-        tab['offset'] = 0
-        self.load_tab(tab)
-        self.save()
-        return tab
+        return domain
 
     def search_bookmarks(self, tab_id):
         tab = self._tab(tab_id, kind='window')

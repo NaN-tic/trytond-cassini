@@ -264,7 +264,8 @@ class TestSearchSyntaxMenu(WebTestCase):
         expect(table.get_by_text('sale', exact=True)).to_have_count(0)
         expect(table.locator('.vs-row')).to_have_count(1)
         with page.expect_response(lambda response: (
-                response.url.endswith('/search/draft'))) as draft:
+                response.url.endswith('/search/draft')
+                and '010124' in (response.request.post_data or ''))) as draft:
             search.fill('Created at: >=010124')
         self.assertEqual(draft.value.status, 200)
         suggestion = page.locator('.vs-search-completion').get_by_role(
