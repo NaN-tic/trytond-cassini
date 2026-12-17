@@ -1195,9 +1195,17 @@
         form.addEventListener("touchstart", event => {
             finish();
             if (event.touches.length > 2 ||
-                    event.target.closest("input, textarea, select, button, a")) return;
+                    event.target.closest("textarea, select, button, a")) return;
+            const input = event.target.closest("input");
+            // Only borrow quick swipes from unfocused, single-line text.
+            // begin() already leaves overflowing text to the browser.
+            if (input && (input === document.activeElement ||
+                    !["text", "search", "tel", "url", "email"].includes(input.type))) return;
             begin(event);
-            if (drag) drag.start = Array.from(event.touches);
+            if (drag) {
+                drag.start = Array.from(event.touches);
+                if (input) drag.inputStart = event.timeStamp;
+            }
         }, {passive: true});
 
         form.addEventListener("touchmove", event => {
@@ -1215,6 +1223,11 @@
                 dy = (dy + dy2) / 2;
             }
             if (!drag.horizontal) {
+                // Leave long presses and cursor/selection movement native.
+                if (drag.inputStart !== undefined &&
+                        (event.timeStamp - drag.inputStart >= 350 ||
+                        event.target === document.activeElement ||
+                        !window.getSelection().isCollapsed)) return finish();
                 if (Math.max(Math.abs(dx), Math.abs(dy)) < 8) return;
                 if (Math.abs(dx) < Math.abs(dy) * 1.4) return finish();
                 drag.horizontal = true;
