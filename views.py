@@ -1928,9 +1928,11 @@ class ViewRenderer:
                             data_column_default_width=(
                                 default if str(default).isdigit() else None),
                             data_column_occurrence=occurrence)
-                if fixed_widths:
-                    # In fixed layout the sum of column widths is the minimum
-                    # table width. Do not spread leftover space on reload.
+                # Widths are stored per model and screen breakpoint. A list
+                # opened from another view may have more room than the one
+                # that saved them. Let expandable columns use that space.
+                if fixed_widths and not any(
+                        node.get('expand', '0') != '0' for node in columns):
                     tree_table['style'] = 'width:0px'
                 with thead():
                     with tr():
