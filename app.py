@@ -324,7 +324,8 @@ def embedded_form_renderer(
 
 
 def relation_input_source(
-        engine, tab_id, record_key, field_name, *, dictionary=False):
+        engine, tab_id, record_key, field_name, *, dictionary=False,
+        search=False):
     if not record_key.startswith('child~'):
         return relation_source(engine, tab_id, record_key, field_name,
             dictionary=dictionary)
@@ -335,6 +336,11 @@ def relation_input_source(
         engine, tab_id, parent_key, name, item, current=True)
     field = renderer.Model._fields.get(field_name)
     kinds = {'dict'} if dictionary else renderer.relation_widgets
+    if search and field and field._type == 'many2many':
+        if not Pool().get('ir.model.access').check_relation(
+                renderer.Model.__name__, field_name):
+            raise ValueError(_('This relation is not readable'))
+        kinds = kinds | {'many2many'}
     if (not field or field._type not in kinds
             or field_name not in renderer.view['fields']):
         raise ValueError(_('Unknown relation field'))
@@ -6091,7 +6097,7 @@ class RelationSearch(CassiniEndpoint):
         (
             tab, stored, view, renderer, _Parent, field, endpoint,
             ) = relation_input_source(
-                self.engine, self.tab, self.record, self.field)
+                self.engine, self.tab, self.record, self.field, search=True)
         definition = view['fields'][self.field]
         attributes = field_attributes(view, self.field)
         readonly = renderer.states(definition, attributes)[0]
@@ -6116,7 +6122,7 @@ class RelationSearch(CassiniEndpoint):
         if choosing and (readonly or not relation_access['read']
                 or field._type not in {'one2many', 'many2many'}):
             raise ValueError(_('Removing related records is not allowed'))
-        if selected_ids and not choosing:
+        if selected_ids and not choosing and endpoint != 'x2many':
             if readonly or not relation_access['read']:
                 raise ValueError(_('This relation field is read-only'))
             if field._type in {'many2one', 'one2one'}:
@@ -6325,6 +6331,7 @@ class RelationSearch(CassiniEndpoint):
             'cassini.relation.search')
         create_allowed = (
             not choosing and endpoint != 'preferences'
+            and not (endpoint == 'x2many' and field._type == 'many2many')
             and not readonly
             and relation_access['create']
             and str(attributes.get(
@@ -6347,19 +6354,21 @@ class RelationSearch(CassiniEndpoint):
             title = (_('%(model)s to delete') if self.operation == 'delete'
                 else _('%(model)s to remove'))
             search_args['operation'] = self.operation
+            confirm = _('Delete') if self.operation == 'delete' else _('Remove')
+        if endpoint == 'x2many':
+            origin = tab['relation_origin']
+            submit_url = Pool().get('cassini.update.x2many.field').url(
+                tab=self.tab, record=origin['record'], field=origin['field'],
+                item=stored['key'], child=self.field, close_search=True,
+                remove=choosing)
+            selection_target = origin['target']
+        elif choosing:
             if tab.get('view_type') != 'tree':
                 selection_target = '#' + dom_id(
                     'field', self.tab, self.record, self.field)
             submit_url = Pool().get('cassini.x2many.action').url(
                 tab=self.tab, record=self.record, field=self.field,
                 action=self.operation, mode='confirm')
-            confirm = _('Delete') if self.operation == 'delete' else _('Remove')
-        elif endpoint == 'x2many':
-            origin = tab['relation_origin']
-            submit_url = Pool().get('cassini.update.x2many.field').url(
-                tab=self.tab, record=origin['record'], field=origin['field'],
-                item=stored['key'], child=self.field, close_search=True)
-            selection_target = origin['target']
         else:
             submit_url = RelationSearch.url(**search_args)
         with div(cls='vs-modal-backdrop') as backdrop:
@@ -7025,6 +7034,7 @@ class UpdateX2ManyField(CassiniEndpoint):
     item = fields.Char('Item')
     child = fields.Char('Child Field')
     close_search = fields.Boolean('Close Search')
+    remove = fields.Boolean('Remove')
     value = fields.Char('Value')
 
     @handle_endpoint_errors
@@ -7115,6 +7125,28 @@ class UpdateX2ManyField(CassiniEndpoint):
         parsed = self.engine.parse_value(
             child_field, raw_value, child_definition, tab=tab,
             values=row['values'])
+        if child_field._type == 'many2many':
+            if not self.close_search or not ModelAccess.check_relation(
+                    relation, self.child):
+                raise ValueError(_('This relation is not readable'))
+            current = list(row['values'].get(self.child) or [])
+            if self.remove:
+                if str(child_attributes.get('delete', '1')).lower() in {
+                        '0', 'false', 'no'}:
+                    raise ValueError(_('Removing related records is not allowed'))
+                parsed = [i for i in current if i not in parsed]
+            else:
+                Target = child_field.get_target()
+                allowed = Target.search([
+                        ('id', 'in', parsed),
+                        child_renderer.relation_domain(relation_definition),
+                        ])
+                if {r.id for r in allowed} != set(parsed):
+                    raise ValueError(_('Choose a related record'))
+                parsed = list(dict.fromkeys(current + parsed))
+                size = child_renderer.evaluate(child_definition.get('size'))
+                if isinstance(size, int) and size >= 0 and len(parsed) > size:
+                    raise ValueError(_('Choose a related record'))
         record_values = self.engine._record_values(
             Relation, row['values'])
         relation_instance = Relation(row.get('id'), **record_values)
@@ -7141,6 +7173,8 @@ class UpdateX2ManyField(CassiniEndpoint):
         child_changes[self.child] = getattr(relation_instance, self.child)
         if child_field._type in {'many2one', 'one2one'} and child_changes[self.child]:
             child_changes[self.child] = child_changes[self.child].id
+        if child_field._type == 'many2many':
+            child_changes[self.child] = tuple(r.id for r in child_changes[self.child])
         if filename_field in Relation._fields and (uploaded or clearing_binary):
             child_changes[filename_field] = (
                 binary_filename(relation_definition, uploaded.filename)
@@ -7160,8 +7194,21 @@ class UpdateX2ManyField(CassiniEndpoint):
                         draft.pop(name, None)
                     else:
                         draft[name] = value
-                relation_values[index] = (
-                    {'id': row['id'], 'values': draft} if draft else row['id'])
+                # Keep the original links for removals at parent save, even
+                # when a later edit changes another column of this row.
+                original = (relation_value.get('baseline', {}).copy()
+                    if isinstance(relation_value, dict) else {})
+                for name in child_changes:
+                    if (name in draft and name in baseline
+                            and Relation._fields[name]._type == 'many2many'):
+                        original.setdefault(name, baseline[name])
+                if draft:
+                    replacement = {'id': row['id'], 'values': draft}
+                    if original:
+                        replacement['baseline'] = original
+                    relation_values[index] = replacement
+                else:
+                    relation_values[index] = row['id']
             else:
                 draft = decode_value(
                     relation_value.get('values', relation_value))

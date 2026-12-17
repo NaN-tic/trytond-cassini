@@ -64,6 +64,61 @@ class TestRelationSelection(WebTestCase):
             transaction.commit()
 
     @browser()
+    def test_embedded_many2many(self, page: Page):
+        with Transaction().start(self.database, 1) as transaction:
+            pool = Pool()
+            Menu = pool.get('ir.ui.menu')
+            Group = pool.get('res.group')
+            first, second = Group.search([
+                    ('name', 'in', ['Selection group 00', 'Selection group 01'])],
+                order=[('name', 'ASC')])
+            User = pool.get('res.user')
+            User.write([User(1)], {'groups': [('add', [first.id, second.id])]})
+            root, = Menu.create([{'name': 'Parent', 'childs': [('create', [
+                            {'name': 'Line', 'groups': [('add', [first.id])]}])]}])
+            line = root.childs[0].id
+            View = pool.get('ir.ui.view')
+            tree, = View.create([{
+                        'model': Menu.__name__, 'type': 'tree',
+                        'data': '<tree editable="1"><field name="name"/>'
+                            '<field name="groups"/></tree>'}])
+            form, = View.create([{
+                        'model': Menu.__name__, 'type': 'form',
+                        'data': '<form><field name="childs" view_ids="%s"/>'
+                            '</form>' % tree.id}])
+            action, = pool.get('ir.action.act_window').create([{
+                        'name': 'Line groups', 'res_model': Menu.__name__,
+                        'domain': '[["id","=",%s]]' % root.id, 'context': '{}',
+                        'search_value': '[]'}])
+            pool.get('ir.action.act_window.view').create([{
+                        'sequence': 1, 'view': form.id, 'act_window': action.id}])
+            Menu.create([{'name': 'Line groups', 'action': str(action)}])
+            transaction.commit()
+        self.login(page)
+        page.locator('[data-panel-option="menu"]').click()
+        page.get_by_role('button', name='Line groups', exact=True).click()
+        row = page.locator('[data-x2many="childs"] .vs-row').first
+        dialog = page.locator('.vs-relation-search-dialog')
+        expect(row).to_contain_text('Selection group 00')
+        for action, group in [('add', 'Selection group 01'),
+                ('remove', 'Selection group 00')]:
+            row.locator(f'[data-tree-relation-action="{action}"]').click()
+            dialog.locator('[data-relation-search-row]', has_text=group).click()
+            dialog.locator('[data-relation-search-confirm]').click()
+            expect(dialog).to_be_hidden()
+            expect(row).to_contain_text('Selection group 01')
+        expect(row).not_to_contain_text('Selection group 00')
+        with page.expect_response('**/field/name'):
+            row.locator('[data-field="name"] input').fill('Edited line')
+        with Transaction().start(self.database, 1):
+            self.assertEqual([g.id for g in Menu(line).groups], [first.id])
+        with page.expect_response('**/save'):
+            page.get_by_role('button', name='Save', exact=True).click()
+        with Transaction().start(self.database, 1):
+            self.assertEqual(Menu(line).name, 'Edited line')
+            self.assertEqual([g.id for g in Menu(line).groups], [second.id])
+
+    @browser()
     def test_embedded_line_dialog(self, page: Page):
         with Transaction().start(self.database, 1) as transaction:
             pool = Pool()
