@@ -1760,6 +1760,7 @@ class TestViewsWidgets(WebTestCase):
             'button', name='Cassini List Form',
             exact=True).click()
         expect(page.locator('.vs-list-form .vs-card')).to_have_count(3)
+        expect(page.locator('#active-panel .vs-search-input')).to_be_focused()
         beta_card = page.locator(
             '.vs-card', has=page.locator(
                 'input[value="Widget Beta"]'))
@@ -1791,6 +1792,7 @@ class TestViewsWidgets(WebTestCase):
             'button', name='Cassini Calendar',
             exact=True).click()
         expect(page.locator('.vs-calendar')).to_be_visible()
+        expect(page.locator('#active-panel .vs-search-input')).to_be_focused()
         expect(page.locator('.vs-calendar-event')).to_have_count(2)
         desktop = page.viewport_size
         page.set_viewport_size({'width': 390, 'height': 560})
