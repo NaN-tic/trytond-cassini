@@ -139,7 +139,13 @@ class TestPartyEmbeddedEditing(WebTestCase):
         entry = address.locator('[data-relation-input]')
         group = address.locator('.vs-relation-input-group')
         expect(entry).to_be_editable()
-        empty_width = group.bounding_box()['width']
+        cell = contact_rows.first.locator('td:has([data-field="address"])')
+
+        def check_address_width():
+            self.assertAlmostEqual(group.bounding_box()['width'],
+                cell.bounding_box()['width'], delta=1)
+
+        check_address_width()
         entry.fill('Cassini Editable')
         option = address.locator('[data-relation-choice]').first
         expect(option).to_be_in_viewport()
@@ -147,7 +153,13 @@ class TestPartyEmbeddedEditing(WebTestCase):
         expect(option).to_be_focused()
         option.click()
         expect(address.locator('[data-relation-open]')).to_be_visible()
-        self.assertAlmostEqual(group.bounding_box()['width'], empty_width, delta=1)
+        check_address_width()
+        width = cell.bounding_box()['width']
+        index = cell.evaluate('td => td.cellIndex')
+        handle = contacts.locator('thead th').nth(index).locator('[data-column-resizer]')
+        handle.press('ArrowRight')
+        self.assertGreater(cell.bounding_box()['width'], width)
+        check_address_width()
         contact_value.fill('edited@example.test')
         contact_value.blur()
         page.set_viewport_size({'width': 390, 'height': 760})

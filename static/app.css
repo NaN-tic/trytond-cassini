@@ -3307,6 +3307,10 @@ textarea.vs-input {
     vertical-align: middle;
 }
 
+.vs-table:not([data-layout]) td:has(.vs-field-compact[data-widget="many2one"]) {
+    padding-inline: 0;
+}
+
 .vs-table .vs-input {
     min-height: calc(
         var(--vs-tree-row-height) -
