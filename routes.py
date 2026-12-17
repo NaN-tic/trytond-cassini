@@ -40,7 +40,7 @@ class CassiniStatic(SharedDataMiddlewareIndex):
         '/cassini-static/' + name: name
         for name in ('app.js', 'htmx.min.js', 'login.js', 'webauthn.js',
             'app.css', 'tailwind-output.css', 'showdown.min.js',
-            'tabulator.min.js', 'tabulator.min.css')
+            'tabulator.min.js', 'tabulator.min.css', 'plotly.min.js')
         }
 
     @staticmethod
