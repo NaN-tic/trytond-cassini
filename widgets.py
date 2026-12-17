@@ -357,9 +357,6 @@ class WidgetRenderer:
             'field', self.tab['id'],
             self.record.get('dom_key', self.record['key']), name)
         style = attributes.get('_layout_style')
-        if (not compact and widget in self.numeric_widgets
-                and str(attributes.get('xexpand')) == '0'):
-            style = (style or '') + ';min-inline-size:12ch'
         if not compact and style is None:
             rules = []
             try:
@@ -403,6 +400,9 @@ class WidgetRenderer:
                         else 'center' if yalign >= .25
                         else 'start'))
             style = ';'.join(rules) or None
+        if (not compact and widget in self.numeric_widgets
+                and str(attributes.get('xexpand')) == '0'):
+            style = (style or '') + ';min-inline-size:12ch'
         help_text = attributes.get('help')
         help_field = attributes.get('help_field')
         if help_field:
