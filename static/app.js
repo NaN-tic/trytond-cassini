@@ -2455,7 +2455,7 @@
         }
         if (!plotlyPromise) {
             plotlyPromise = loadExternalScript(
-                `https://cdn.plot.ly/plotly-${version}.min.js`)
+                "/cassini-static/plotly.min.js?v=" + clientVersion)
                 .then(function () {
                     if (!window.Plotly?.newPlot || window.Plotly.version !== version) {
                         throw new Error(tr("Plotly could not be initialized."));
