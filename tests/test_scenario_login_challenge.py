@@ -5,6 +5,7 @@ from unittest.mock import patch
 from playwright.sync_api import Page, expect
 from trytond.exceptions import LoginException
 from trytond.pool import Pool
+from trytond.transaction import Transaction
 
 from trytond.modules.cassini.tests.tools import WebTestCase
 from trytond.modules.voyager.tests.tools import browser
@@ -15,14 +16,25 @@ class TestLoginChallenge(WebTestCase):
 
     @browser()
     def test(self, page: Page):
-        page.goto(
-            f'{self.base_url}/{self.database}/cassini/',
-            wait_until='domcontentloaded')
+        with Transaction().start(self.database, 0) as transaction:
+            User = Pool().get('res.user')
+            public, = User.create([{'login': 'cassini-public', 'name': 'Public'}])
+            transaction.commit()
+        # The context for the login page is independent of the user signing in.
+        with patch('trytond.modules.cassini.routes.config') as config:
+            config.getint.return_value = public.id
+            config.getboolean.return_value = False
+            with patch.object(User, '_get_preferences',
+                    wraps=User._get_preferences) as preferences:
+                page.goto(
+                    f'{self.base_url}/{self.database}/cassini/',
+                    wait_until='domcontentloaded')
+                self.assertIn(public.id, [
+                        call.args[0].id for call in preferences.call_args_list])
         page.route('**/webauthn/desktop/status?*',
             lambda route: route.fulfill(json={'status': 'expired'}))
         page.route('**/webauthn/desktop/cancel',
             lambda route: route.fulfill(json={'status': 'cancelled'}))
-        User = Pool(self.database).get('res.user')
         expect(page.locator('input[type="password"]')).to_have_count(0)
         page.locator('#username').fill(self.user)
         code = LoginException('otp', 'Verification code', type='char')
