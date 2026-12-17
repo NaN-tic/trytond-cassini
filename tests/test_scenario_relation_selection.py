@@ -188,6 +188,15 @@ class TestRelationSelection(WebTestCase):
         for theme in ('light', 'dark'):
             page.evaluate('theme => document.documentElement.dataset.theme = theme',
                 theme)
+            background = entry.evaluate('''node => {
+                while (getComputedStyle(node).backgroundColor === "rgba(0, 0, 0, 0)") {
+                    node = node.parentElement;
+                }
+                return getComputedStyle(node).backgroundColor;
+            }''')
+            for field in ('one2many_value', 'many2many_value'):
+                add = page.locator(f'[data-field="{field}"] [data-x2many-add-input]')
+                expect(add).to_have_css('background-color', background)
             expect(entry).to_have_css('border-bottom-style', 'dotted')
             expect(opener).to_have_css('border-bottom', entry.evaluate(
                 'node => getComputedStyle(node).borderBottom'))

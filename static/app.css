@@ -2895,8 +2895,7 @@ textarea.vs-input {
 }
 
 .vs-many2many-entry .vs-x2many-add-input {
-    background: #fff;
-    color: #17222a;
+    background: var(--vs-panel);
 }
 
 .vs-many2many-entry {
