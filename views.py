@@ -2078,7 +2078,10 @@ class ViewRenderer:
                                 }.get(column_sort)
                             with th(aria_sort=column_aria_sort):
                                 if not sortable:
-                                    with span(cls='vs-column-label'):
+                                    with span(cls='vs-column-label',
+                                            title=_('This calculated field cannot be sorted.')
+                                            if definition.get('sortable') is False
+                                            else None):
                                         span(
                                             column_label,
                                             cls='vs-sort-label')
