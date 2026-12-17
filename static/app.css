@@ -2390,14 +2390,17 @@ input.vs-input[type="checkbox"] {
     content: "☑\a0";
 }
 
-.vs-input:focus {
+.vs-input:focus,
+:is(.vs-relation-input-group, .vs-temporal-widget, .vs-url-widget):focus-within
+        > :is(.vs-input, .vs-relation-icon, .vs-temporal-picker, .vs-url-open) {
     border-bottom-color: var(--vs-focus);
     box-shadow: inset 0 -1px 0 var(--vs-focus);
 }
 
 /* Keep the warning local to the edited field, including composite inputs. */
 .vs-field-modified:not([data-widget="one2many"], [data-widget="many2many"])
-        .vs-input:not([type="checkbox"]),
+        :is(.vs-input:not([type="checkbox"]), .vs-relation-icon,
+            .vs-temporal-picker, .vs-url-open),
 .vs-field-modified > .vs-x2many-panel {
     border-bottom-color: var(--vs-warning);
     box-shadow: inset 0 -1px 0 var(--vs-warning);
@@ -2627,7 +2630,8 @@ textarea.vs-input {
     cursor: pointer;
 }
 
-.vs-relation-icon:has(+ .vs-relation-entry:is(:disabled, [readonly])) {
+.vs-relation-icon:has(+ .vs-relation-entry:is(:disabled, [readonly])),
+.vs-url-entry:is(:disabled, [readonly]) + .vs-url-open {
     border-bottom-style: dotted;
 }
 
@@ -6051,7 +6055,10 @@ td > .vs-tree-content {
     font-size: 1.5rem;
 }
 
-.vs-screen:has(> .vs-save-error) .vs-field .vs-input:invalid {
+.vs-screen:has(> .vs-save-error) .vs-field .vs-input:invalid,
+.vs-screen:has(> .vs-save-error) .vs-field
+        :is(.vs-relation-input-group, .vs-temporal-widget, .vs-url-widget):has(> .vs-input:invalid)
+        > :is(.vs-relation-icon, .vs-temporal-picker, .vs-url-open) {
     border-bottom-color: var(--vs-danger);
     box-shadow: inset 0 -2px var(--vs-danger);
 }
