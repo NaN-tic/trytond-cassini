@@ -38,7 +38,7 @@ class TestSwitchCompany(WebTestCase):
                     'company': first.id,
                     })
             for name, model in [('Test Users', 'res.user'),
-                    ('Test Groups', 'res.group')]:
+                    ('Test Groups', 'res.group'), ('Test Parties', 'party.party')]:
                 action, = pool.get('ir.action.act_window').create([{
                             'name': name, 'res_model': model,
                             'domain': '[]', 'context': '{}', 'search_value': '[]',
@@ -149,6 +149,16 @@ class TestSwitchCompany(WebTestCase):
         expect(trigger).to_have_attribute('title', 'All companies')
         with Transaction().start(self.database, 1):
             self.assertIsNone(User(1).company)
+        page.set_viewport_size({'width': 1280, 'height': 800})
+        if not users.is_visible():
+            menu.click()
+        page.get_by_role('button', name='Test Parties', exact=True).click()
+        page.locator('.vs-row').first.dblclick()
+        page.locator('[data-field="lang"] .vs-company-values').click()
+        dialog = page.get_by_role('dialog', name='Company values')
+        expect(dialog).to_contain_text('Second Company')
+        expect(dialog).not_to_contain_text('First Company')
+        dialog.get_by_role('button', name='OK').click()
         trigger.click()
         target.click()
         expect(trigger).to_have_attribute('title', 'Second Company')
