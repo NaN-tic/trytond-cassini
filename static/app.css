@@ -1854,10 +1854,6 @@ button.vs-menu-group:focus-visible {
     background: var(--vs-row-hover);
 }
 
-.vs-mobile-record-counter {
-    display: none;
-}
-
 .vs-page-navigation {
     display: inline-flex;
     margin-left: auto;
@@ -6262,16 +6258,37 @@ td > .vs-tree-content {
     }
 
     .vs-active-panel > .vs-screen > .vs-toolbar {
-        padding-block: .4rem;
+        padding: .4rem;
     }
 
     .vs-toolbar-actions {
         position: relative;
+        gap: .25rem;
         width: 100%;
         flex-wrap: nowrap;
     }
 
-    .vs-toolbar-actions > :is(.vs-record-navigation, .vs-relation-navigation),
+    .vs-toolbar-actions > :is([data-shortcut-action="switch"], .vs-record-controls, .vs-list-layout) {
+        order: -1;
+    }
+
+    .vs-toolbar-actions > :is(.vs-record-navigation, .vs-relation-navigation) {
+        min-width: 0;
+        margin-inline: auto;
+    }
+
+    .vs-toolbar-actions .vs-relation-navigation-position {
+        display: block;
+        white-space: normal;
+        text-align: center;
+        overflow-wrap: anywhere;
+        min-width: 0;
+        padding: 0;
+        border: 0;
+        background: transparent;
+    }
+
+    .vs-toolbar-actions > :is(.vs-record-navigation, .vs-relation-navigation) > button,
     .vs-record-controls > :disabled,
     .vs-record-controls:not(:has(:enabled)),
     .vs-toolbar:not(:has(.vs-mobile-search[aria-expanded="true"])) > .vs-search-toolbar,
@@ -6283,11 +6300,6 @@ td > .vs-tree-content {
     .vs-toolbar-actions > :is(.vs-mobile-search, .vs-mobile-tools) {
         display: inline-grid;
         place-items: center;
-    }
-
-    .vs-toolbar-actions > .vs-mobile-search,
-    .vs-record-controls + .vs-mobile-tools {
-        margin-left: auto;
     }
 
     :is(.vs-toolbar-actions, .vs-x2many-toolbar) > [aria-expanded="true"] {
@@ -6387,16 +6399,8 @@ td > .vs-tree-content {
         flex: 0 0 100%;
     }
 
-    .vs-search-navigation > .vs-page-navigation {
-        margin-left: 0;
-    }
-
-    .vs-mobile-record-counter {
-        display: inline-flex;
-        margin-inline: auto;
-        align-items: center;
-        color: var(--vs-muted);
-        font-size: .75rem;
+    .vs-search-navigation:not(:has(.vs-page-navigation > button:enabled)) {
+        display: none;
     }
 
     .vs-search-query-group {

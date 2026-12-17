@@ -15,7 +15,7 @@ from dominate.tags import (
     h2, h3, h4, header, hr, iframe, img, input_, label, legend, li, nav,
     option, p,
     section, select, span, strong, summary, table, tbody, td, th, thead,
-    textarea, tfoot, tr, ul)
+    textarea, tfoot, tr, ul, wbr)
 from dominate.util import container, escape, raw
 from trytond.modules.xgettext import _
 from trytond.pool import Pool
@@ -662,12 +662,6 @@ class ViewRenderer:
                     _('Delete the %(count)s selected records?') % {
                         'count': selected_count})),
             )
-        mobile_counter = None
-        if show_search:
-            with span(
-                    id='toolbar-counter-' + tab['id'],
-                    cls='vs-mobile-record-counter') as mobile_counter:
-                self.record_counter(tab, record_status, exact_count)
         with div(
                 id='toolbar-' + tab['id'],
                 cls='vs-toolbar') as toolbar:
@@ -1261,7 +1255,7 @@ class ViewRenderer:
 
 
             if state_only:
-                return window_heading, toolbar_actions, mobile_counter
+                return window_heading, toolbar_actions
 
             domains = decode_value(tab.get('domain_tabs', []))
             domain_counts = decode_value(tab.get('domain_counts', []))
@@ -1318,12 +1312,13 @@ class ViewRenderer:
                     self.form_children(
                         parameters, root, renderer, context, record)
                 toolbar.add(parameters)
-            toolbar.add(self.search_toolbar(tab, mobile_counter, view))
+            toolbar.add(self.search_toolbar(tab, view))
         return toolbar
 
     def record_counter(self, tab, record_status, exact_count):
         CountRecords = self.pool.get('cassini.count.records')
-        span(record_status, title=exact_count)
+        position, total = record_status.split('/', 1)
+        span(position + '/', wbr(), total, title=exact_count)
         if tab.get('count_limited'):
             button(
                 '+1k',
@@ -1335,7 +1330,7 @@ class ViewRenderer:
                 hx_target='#toolbar-' + tab['id'],
                 hx_swap='outerHTML')
 
-    def search_toolbar(self, tab, mobile_counter, view):
+    def search_toolbar(self, tab, view):
         Search = self.pool.get('cassini.search')
         SearchDraft = self.pool.get('cassini.search.draft')
         ToggleActive = self.pool.get('cassini.toggle.active')
@@ -1463,7 +1458,6 @@ class ViewRenderer:
                         hx_swap='outerHTML'):
                     icon('archive' if active_only else 'unarchive')
             with div(cls='vs-search-navigation') as navigation:
-                navigation.add(mobile_counter)
                 pagination = self.search_pagination(tab)
                 navigation.add(pagination)
         return search_toolbar

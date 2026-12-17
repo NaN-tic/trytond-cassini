@@ -91,30 +91,23 @@ class TestRecordCount(WebTestCase):
         self.assertEqual(
             page_count.get_attribute('hx-post'), count.get_attribute('hx-post'))
 
-        mobile = page.locator('.vs-mobile-record-counter')
-        expect(mobile).to_be_hidden()
         page.set_viewport_size({'width': 359, 'height': 754})
-        page.locator('.vs-mobile-search').click()
-        expect(mobile).to_have_text('1001@2000/+1k')
+        expect(position).to_have_text('1001@2000/+1k')
+        expect(position).to_be_in_viewport(ratio=1)
+        search = page.locator('.vs-mobile-search')
+        search.click()
         query = page.locator('.vs-search-input').bounding_box()
-        counter = mobile.bounding_box()
         pager = page.locator('.vs-page-navigation').bounding_box()
         self.assertGreater(pager['y'], query['y'] + query['height'])
-        navigation = page.locator('.vs-search-navigation').bounding_box()
-        self.assertAlmostEqual(
-            counter['x'] + counter['width'] / 2,
-            (navigation['x'] + pager['x']) / 2, delta=1)
-        self.assertAlmostEqual(
-            pager['x'] + pager['width'],
-            navigation['x'] + navigation['width'], delta=1)
-        self.assertAlmostEqual(
-            counter['y'] + counter['height'] / 2,
-            pager['y'] + pager['height'] / 2, delta=1)
+        self.assertLess(position.bounding_box()['y'], query['y'])
+        expect(page.locator('.vs-mobile-tools')).to_be_in_viewport(ratio=1)
         with page.expect_response(
                 lambda response: response.url.endswith('/records/count')):
-            mobile.get_by_role('button', name='+1k').click()
-        expect(mobile).to_have_text('1001@2000/11.75k')
-        expect(mobile).to_be_visible()
+            count.click()
+        expect(position).to_have_text('1001@2000/11.75k')
+        page.set_viewport_size({'width': 320, 'height': 640})
+        expect(position).to_be_in_viewport(ratio=1)
+        expect(page.locator('.vs-mobile-tools')).to_be_in_viewport(ratio=1)
         page.set_viewport_size({'width': 1280, 'height': 800})
         expect(position.locator(
                 ':scope > span')).to_have_text('1001@2000/11.75k')

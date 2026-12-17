@@ -74,7 +74,11 @@ class TestMobileToolbar(WebTestCase):
         self.assertGreater(
             buttons.nth(2).bounding_box()['x'], notes['x'] + notes['width'])
         page.set_viewport_size({'width': 359, 'height': 754})
-        expect(navigation).to_be_hidden()
+        expect(navigation.locator('button').first).to_be_hidden()
+        counter = navigation.locator('.vs-record-navigation-position')
+        expect(counter).to_be_in_viewport()
+        self.assertGreater(counter.bounding_box()['x'], layout.bounding_box()['x'])
+        self.assertLess(counter.bounding_box()['x'], search.bounding_box()['x'])
         expect(actions.locator('[data-shortcut-action=switch]')).to_be_visible()
         expect(actions.locator('[data-shortcut-action=new]')).to_be_visible()
         expect(actions.locator('[data-shortcut-action=reload]')).to_be_visible()
@@ -85,11 +89,8 @@ class TestMobileToolbar(WebTestCase):
         expect(bar.locator('.vs-search-input')).to_be_focused()
         expect(bar.locator('.vs-bookmark-popup')).to_be_visible()
         expect(bar.locator('.vs-page-navigation')).to_be_hidden()
-        counter = bar.locator('.vs-mobile-record-counter').bounding_box()
-        navigation = bar.locator('.vs-search-navigation').bounding_box()
-        self.assertAlmostEqual(
-            counter['x'] + counter['width'] / 2,
-            navigation['x'] + navigation['width'] / 2, delta=1)
+        expect(bar.locator('.vs-search-navigation')).to_be_hidden()
+        expect(counter).to_be_visible()
         search.click()
         expect(bar).to_be_hidden()
         expect(popup).to_be_hidden()
@@ -265,12 +266,14 @@ class TestMobileToolbar(WebTestCase):
                 lambda r: r.url.endswith('/record/next')):
             self.assertEqual(swipe(-110, target=name, start=351), '-110px')
         expect(name).to_have_value('Mobile Beta')
+        expect(counter).to_have_text('2/2')
         expect(screen).to_have_attribute('data-tab', active_tab)
         expect(page).to_have_url(url)
         with page.expect_response(
                 lambda r: r.url.endswith('/record/previous')):
             self.assertEqual(swipe(110, start=8), '110px')
         expect(name).to_have_value('Mobile Alpha')
+        expect(counter).to_have_text('1/2')
         expect(screen).to_have_attribute('data-tab', active_tab)
         expect(page).to_have_url(url)
         expect(search).to_have_count(0)
