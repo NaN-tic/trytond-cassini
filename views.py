@@ -1238,7 +1238,8 @@ class ViewRenderer:
                                                 'vs-popup-item-icon'),
                                             role='menuitem'):
                                         icon('export')
-                                        span(export['name'])
+                                        span(export.get('name') or '%s #%s' % (
+                                                _('Export'), export['id']))
                                 if not items and not exports:
                                     span(
                                         _('No actions'),
