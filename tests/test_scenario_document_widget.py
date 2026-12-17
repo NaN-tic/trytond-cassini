@@ -58,9 +58,12 @@ class TestDocumentWidget(WebTestCase):
                             'string="Change the character value"/>'
                             '<field name="boolean_value" invisible="1"/>'
                             '</group>'
+                            '<group id="preview" colspan="2" yexpand="1" yfill="1">'
                             '<field name="document_value" '
                             'widget="document" '
                             'filename="document_filename" height="320"/>'
+                            '<field name="document_filename" invisible="1"/>'
+                            '</group>'
                             '<field name="binary_value" '
                             'widget="document" '
                             'filename="binary_filename" height="240"/>'
@@ -125,6 +128,9 @@ class TestDocumentWidget(WebTestCase):
         html_document = page.locator('[data-field="document_value"]')
         html_frame = html_document.locator('iframe.vs-document-content')
         expect(html_frame).to_have_css('height', '320px')
+        preview = page.locator('.vs-group', has=html_document)
+        self.assertAlmostEqual(html_frame.bounding_box()['width'],
+            preview.bounding_box()['width'], delta=1)
         expect(html_frame).to_have_attribute('sandbox', '')
         expect(html_frame).to_have_attribute('style', 'height:320px')
         expect(html_document.locator('.vs-binary-widget')).to_have_count(0)

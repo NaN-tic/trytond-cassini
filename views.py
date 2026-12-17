@@ -3005,6 +3005,14 @@ class ViewRenderer:
                 grid_row += 1
             attributes['_grid_column'] = '%d / %d' % (
                 grid_column, grid_column + colspan)
+            # A document and its hidden filename share a preview group.
+            # Span even unused grid tracks so their gaps take no space.
+            if (node.tag == 'group' and attributes.get('widget') == 'document'
+                    and attributes.get('xexpand', '1') != '0'
+                    and 'colspan' not in attributes
+                    and all(item is child or item.get('invisible') == '1'
+                        for item in node)):
+                attributes['_grid_column'] = '1 / -1'
             attributes['_grid_row'] = '%d / %d' % (
                 grid_row, grid_row + 1)
             grid_column += colspan
