@@ -662,8 +662,8 @@
                 "input, textarea, select, [contenteditable=true]")) {
             return;
         }
-        if (forceModal && modalScreen &&
-                form.contains(document.activeElement)) {
+        // The user may already be editing by the time initial focus runs.
+        if (modalScreen && form.contains(document.activeElement)) {
             return;
         }
         const controls = Array.from(form.querySelectorAll(
