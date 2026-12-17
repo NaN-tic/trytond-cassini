@@ -1336,6 +1336,71 @@ class ViewRenderer:
                 hx_target='#toolbar-' + tab['id'],
                 hx_swap='outerHTML')
 
+    def search_controls(self, tab, view, submit, draft_url, *, popup=False):
+        definitions = search_field_definitions(view)
+        search_filters = decode_value(tab.get('search_filters', {}))
+        date_format_ = date_format(decode_value(tab.get('search_context', {})))
+        with details(cls='vs-popup vs-filter-popup'):
+            with summary(
+                    cls='vs-icon-button',
+                    title=_('Filters'), aria_label=_('Filters')):
+                filter_icon()
+            with div(
+                    cls='vs-popup-menu vs-filter-menu',
+                    role='dialog', aria_label=_('Filters')):
+                with form(
+                        cls='vs-filter-form',
+                        **submit):
+                    for name, definition in definitions.items():
+                        if ('.' in name
+                                or definition.get('searchable') is False
+                                or definition.get('type') in {
+                                    'binary', 'image', 'document',
+                                    'dict', 'one2many', 'many2many'}):
+                            continue
+                        if definition.get('type') in {'selection', 'multiselection'}:
+                            definition['selection'] = search_selection(
+                                self.pool.get(tab['model']), definition)
+                        self.search_filter_control(
+                            name, definition,
+                            search_filters.get(name, {}), date_format_)
+                    with div(cls='vs-dialog-actions'):
+                        button(
+                            _('Find'), type='submit',
+                            cls='vs-button vs-button-primary')
+        query_group = div(cls='vs-search-query-group')
+        search_form = form(
+            cls='vs-search-form vs-relation-search-form' if popup else 'vs-search-form',
+            # The focused input is preserved across submitted searches.
+            hx_vals=json.dumps({'applied': tab.get('search', '')}),
+            **submit)
+        query_group.add(search_form)
+        with search_form:
+            input_(
+                type='search', name='query',
+                id='search-input-' + tab['id'],
+                value=tab.get(
+                    'search_draft', tab.get('search', '')),
+                placeholder=_('Search'),
+                autocomplete='off',
+                cls='vs-search-input',
+                data_search_autocomplete='true',
+                aria_autocomplete='list',
+                aria_controls='search-completion-' + tab['id'],
+                aria_expanded='false',
+                hx_trigger='input changed delay:350ms, cassini-flush',
+                hx_post=draft_url,
+                hx_target='#search-completion-' + tab['id'],
+                hx_swap='outerHTML',
+                hx_sync='this:replace',
+                autofocus=popup or None, hx_preserve=None if popup else 'true')
+            self.search_completion(tab, view)
+            with button(
+                    type='submit', cls='vs-icon-button',
+                    title=_('Search'), aria_label=_('Search')):
+                icon('search')
+        return query_group
+
     def search_toolbar(self, tab, view):
         Search = self.pool.get('cassini.search')
         SearchDraft = self.pool.get('cassini.search.draft')
@@ -1344,9 +1409,6 @@ class ViewRenderer:
             'cassini.apply.search.bookmark')
         ViewSearch = self.pool.get('ir.ui.view_search')
 
-        definitions = search_field_definitions(view)
-        search_filters = decode_value(tab.get('search_filters', {}))
-        date_format_ = date_format(decode_value(tab.get('search_context', {})))
         search_domain = decode_value(tab.get('search_domain', []))
         bookmarks = ViewSearch.get().get(tab['model'], [])
         bookmark_id = int(tab.get('search_bookmark') or 0)
@@ -1363,70 +1425,11 @@ class ViewRenderer:
 
         with div(id='search-toolbar-' + tab['id'],
                 cls='vs-search-toolbar') as search_toolbar:
-            with details(cls='vs-popup vs-filter-popup'):
-                with summary(
-                        cls='vs-icon-button',
-                        title=_('Filters'), aria_label=_('Filters')):
-                    filter_icon()
-                with div(
-                        cls='vs-popup-menu vs-filter-menu',
-                        role='dialog', aria_label=_('Filters')):
-                    with form(
-                            cls='vs-filter-form',
-                            hx_post=Search.url(tab=tab['id']),
-                            hx_target='#screen-' + tab['id'],
-                            hx_swap='outerHTML'):
-                        for name, definition in definitions.items():
-                            if ('.' in name
-                                    or definition.get('searchable') is False
-                                    or definition.get('type') in {
-                                        'binary', 'image', 'document',
-                                        'dict', 'one2many', 'many2many'}):
-                                continue
-                            if definition.get('type') in {'selection', 'multiselection'}:
-                                definition['selection'] = search_selection(
-                                    self.pool.get(tab['model']), definition)
-                            self.search_filter_control(
-                                name, definition,
-                                search_filters.get(name, {}), date_format_)
-                        with div(cls='vs-dialog-actions'):
-                            button(
-                                _('Find'), type='submit',
-                                cls='vs-button vs-button-primary')
-            query_group = div(cls='vs-search-query-group')
-            search_toolbar.add(query_group)
-            search_form = form(
-                cls='vs-search-form',
-                # The focused input is preserved across submitted searches.
-                hx_vals=json.dumps({'applied': tab.get('search', '')}),
-                hx_post=Search.url(tab=tab['id']),
-                hx_target='#screen-' + tab['id'],
-                hx_swap='outerHTML')
-            query_group.add(search_form)
-            with search_form:
-                input_(
-                    type='search', name='query',
-                    id='search-input-' + tab['id'],
-                    value=tab.get(
-                        'search_draft', tab.get('search', '')),
-                    placeholder=_('Search'),
-                    autocomplete='off',
-                    cls='vs-search-input',
-                    data_search_autocomplete='true',
-                    aria_autocomplete='list',
-                    aria_controls='search-completion-' + tab['id'],
-                    aria_expanded='false',
-                    hx_trigger='input changed delay:350ms, cassini-flush',
-                    hx_post=SearchDraft.url(tab=tab['id']),
-                    hx_target='#search-completion-' + tab['id'],
-                    hx_swap='outerHTML',
-                    hx_sync='this:replace',
-                    hx_preserve='true')
-                self.search_completion(tab, view)
-                with button(
-                        type='submit', cls='vs-icon-button',
-                        title=_('Search'), aria_label=_('Search')):
-                    icon('search')
+            query_group = self.search_controls(tab, view, {
+                    'hx_post': Search.url(tab=tab['id']),
+                    'hx_target': '#screen-' + tab['id'],
+                    'hx_swap': 'outerHTML',
+                    }, SearchDraft.url(tab=tab['id']))
             bookmark_control = self.search_bookmark_control(
                 tab, current_bookmark)
             query_group.add(bookmark_control)

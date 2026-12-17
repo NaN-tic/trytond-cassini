@@ -4999,6 +4999,18 @@ class NotebookPage(CassiniEndpoint):
         return html_response(page, {'HX-Reswap': 'outerHTML'})
 
 
+def search_filters(request):
+    filter_values = {}
+    for key, value in (request.form.items() if request else []):
+        if not key.startswith('filter__'):
+            continue
+        parts = key.split('__', 2)
+        if len(parts) == 3:
+            _prefix, name, mode = parts
+            filter_values.setdefault(name, {})[mode] = value
+    return filter_values
+
+
 class Search(CassiniEndpoint):
     'Search Cassini View'
     __name__ = 'cassini.search'
@@ -5009,15 +5021,7 @@ class Search(CassiniEndpoint):
 
     @handle_endpoint_errors
     def render(self):
-        filter_values = {}
-        request = current_request()
-        for key, value in (request.form.items() if request else []):
-            if not key.startswith('filter__'):
-                continue
-            parts = key.split('__', 2)
-            if len(parts) == 3:
-                _prefix, name, mode = parts
-                filter_values.setdefault(name, {})[mode] = value
+        filter_values = search_filters(current_request())
         if filter_values:
             self.engine.advanced_search(
                 self.tab, filter_values)
@@ -6161,6 +6165,7 @@ class RelationSearch(CassiniEndpoint):
     record = fields.Char('Record')
     field = fields.Char('Field')
     query = fields.Char('Query')
+    completion = fields.Boolean('Completion')
     value = fields.Char('Value')
     operation = fields.Char('Operation')
     column = fields.Char('Column')
@@ -6312,40 +6317,6 @@ class RelationSearch(CassiniEndpoint):
             tab = self.engine.interface.get_tab(self.tab)
             return screen_and_close_modal_response(self.engine, tab)
 
-        query = (self.query or '').strip()
-        existing = set()
-        if field._type in {'one2many', 'many2many'}:
-            values = decode_value(stored.get('values', {}))
-            existing = {
-                item.get('id') if isinstance(item, dict) else int(item)
-                for item in (values.get(self.field) or [])
-                if (isinstance(item, dict) and item.get('id'))
-                or str(item).lstrip('-').isdigit()}
-        if choosing:
-            domain = [('id', 'in', sorted(existing))]
-        else:
-            domain = renderer.relation_domain(definition)
-            if existing:
-                domain = [domain, ('id', 'not in', sorted(existing))]
-        if query:
-            record_ids = [
-                value['id']
-                for value in Relation.autocomplete(query, domain, 100)
-                if value.get('id')]
-            records = Relation.browse(record_ids)
-        else:
-            records = Relation.search(domain, limit=100)
-        selected = []
-        if choosing:
-            selection = set(stored.get('x2many', {}).get(
-                self.field, {}).get('selected', []))
-            if not query and len(records) == 100:
-                missing = existing.intersection(map(int, selection))
-                missing.difference_update(r.id for r in records)
-                if missing:
-                    records = list(records) + list(Relation.search([
-                                ('id', 'in', sorted(missing))]))
-            selected = [str(r.id) for r in records if str(r.id) in selection]
         context = {}
         screen_width = tab.get('screen_width')
         if screen_width:
@@ -6371,6 +6342,58 @@ class RelationSearch(CassiniEndpoint):
         with Transaction().set_context(context):
             tree_view = Relation.fields_view_get(
                 view_id=tree_view_id, view_type='tree')
+        query = (self.query or '').strip()
+        search = {
+            'id': 'relation-' + self.tab,
+            'model': definition['relation'],
+            'search': query,
+            'search_context': tab.get('search_context', {}),
+            'context': tab.get('context', {}),
+            }
+        picker = ViewRenderer(None)
+        if self.completion:
+            return html_response(picker.search_completion(search, tree_view))
+        filters = search_filters(request)
+        existing = set()
+        if field._type in {'one2many', 'many2many'}:
+            values = decode_value(stored.get('values', {}))
+            existing = {
+                item.get('id') if isinstance(item, dict) else int(item)
+                for item in (values.get(self.field) or [])
+                if (isinstance(item, dict) and item.get('id'))
+                or str(item).lstrip('-').isdigit()}
+        if choosing:
+            domain = [('id', 'in', sorted(existing))]
+        else:
+            domain = renderer.relation_domain(definition)
+            if existing:
+                domain = [domain, ('id', 'not in', sorted(existing))]
+        if filters:
+            criteria = self.engine.apply_filters(search, tree_view, filters)
+            query = search['search']
+            records = Relation.search([domain, criteria], limit=100)
+        elif ':' in query:
+            criteria = self.engine._search_domain(search, tree_view)
+            records = Relation.search([domain, criteria], limit=100)
+        elif query:
+            record_ids = [
+                value['id']
+                for value in Relation.autocomplete(query, domain, 100)
+                if value.get('id')]
+            records = Relation.browse(record_ids)
+        else:
+            records = Relation.search(domain, limit=100)
+        selected = []
+        if choosing:
+            selection = set(stored.get('x2many', {}).get(
+                self.field, {}).get('selected', []))
+            if not query and len(records) == 100:
+                missing = existing.intersection(map(int, selection))
+                missing.difference_update(r.id for r in records)
+                if missing:
+                    records = list(records) + list(Relation.search([
+                                ('id', 'in', sorted(missing))]))
+            selected = [str(r.id) for r in records if str(r.id) in selection]
         read_fields = WidgetRenderer.tree_read_fields(tree_view, Relation)
         rows = Relation.read(
             [record.id for record in records], read_fields) if records else []
@@ -6461,21 +6484,11 @@ class RelationSearch(CassiniEndpoint):
                         or definition['relation']},
                     id='relation-search-title')
                 with div(cls='vs-search-toolbar'):
-                    with form(
-                            cls='vs-search-form vs-relation-search-form',
-                            hx_get=RelationSearch.url(**search_args),
-                            hx_target=modal_target,
-                            hx_swap='innerHTML'):
-                        input_(
-                            type='search', name='query',
-                            value=query, autofocus=True,
-                            autocomplete='off', cls='vs-search-input',
-                            placeholder=_('Search records'))
-                        with button(
-                                type='submit',
-                                cls='vs-icon-button',
-                                title=_('Search'), aria_label=_('Search')):
-                            icon('search')
+                    picker.search_controls(search, tree_view, {
+                            'hx_post': RelationSearch.url(**search_args),
+                            'hx_target': modal_target,
+                            'hx_swap': 'innerHTML',
+                            }, RelationSearch.url(completion=True, **search_args), popup=True)
                     list_layout_picker({'model': definition['relation']},
                         tree_view, 'search')
                 with form(
@@ -6508,7 +6521,7 @@ class RelationSearch(CassiniEndpoint):
                             },
                         }
                     selection_form.add(
-                        ViewRenderer(None).tree(tree_tab, tree_view))
+                        picker.tree(tree_tab, tree_view))
                     with div(cls='vs-dialog-actions'):
                         button(
                             _('Cancel'), type='button', cls='vs-button',

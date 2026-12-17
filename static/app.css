@@ -2719,15 +2719,41 @@ textarea.vs-input {
     width: min(76rem, 100%);
 }
 
-.vs-relation-search-form {
-    display: flex;
-    gap: .45rem;
-    margin: 0;
+.vs-relation-search-dialog .vs-list-layout {
+    order: 2;
 }
 
-.vs-relation-search-form .vs-search-input {
+.vs-relation-search-dialog .vs-search-toolbar {
+    position: relative;
+    width: 100%;
     min-width: 0;
-    flex: 1;
+    margin: 0;
+    padding-inline: 0;
+}
+
+.vs-relation-search-dialog .vs-filter-popup {
+    position: static;
+}
+
+.vs-relation-search-dialog .vs-filter-menu {
+    top: 100%;
+    min-width: 0;
+    max-width: 100%;
+}
+
+@media (max-width: 640px) {
+    .vs-relation-search-dialog .vs-filter-field {
+        grid-template-columns: minmax(0, 1fr);
+        gap: .15rem;
+    }
+
+    .vs-relation-search-dialog .vs-filter-field > span {
+        text-align: left;
+    }
+}
+
+.vs-relation-search-form .vs-icon-button {
+    border-radius: 0 .5rem .5rem 0;
 }
 
 .vs-relation-selection-form .vs-table-wrap {
@@ -6940,10 +6966,6 @@ td > .vs-tree-content {
     .vs-app:not(.vs-panel-none) .vs-header > .vs-tabs,
     .vs-header > .vs-tabs:not(:has(.vs-tab)) {
         display: none;
-    }
-
-    .vs-filter-form {
-        grid-template-columns: 1fr;
     }
 
     /* The open section fills the space above one row of touch targets. */
