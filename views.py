@@ -2111,7 +2111,7 @@ class ViewRenderer:
                                                 'arrow-down'
                                                 if column_sort == 'ASC'
                                                 else 'arrow-up',
-                                                cls='vs-sort-indicator')
+                                                cls='vs-icon vs-sort-indicator')
                                 span(
                                     '', cls='vs-column-resizer',
                                     role='separator',
