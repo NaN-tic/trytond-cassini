@@ -1952,7 +1952,7 @@
         // Filter field names locally while typing. After a colon only the
         // parser can supply completions (including reformatted dates).
         const fieldPrefix = query && !query.includes(":");
-        let matches = completion.dataset.query === input.value ?
+        let matches = completion.dataset.query === input.value.trim() ?
             Number(completion.dataset.matchCount || 0) : 0;
         let visible = 0;
         for (const option of completion.querySelectorAll(
@@ -4966,7 +4966,8 @@
                     input.setSelectionRange(end, end);
                 }
                 input.dispatchEvent(new Event("input", {bubbles: true}));
-                closeSearchCompletion(input);
+                // A field name starts the next completion (its values).
+                if (!input.value.endsWith(": ")) closeSearchCompletion(input);
             }
             return;
         }

@@ -30,7 +30,8 @@ from .search import (
     COMMON_SEARCH_FIELDS as SEARCH_COMMON_SEARCH_FIELDS,
     convert_value, date_format, domain_defaults, format_timedelta, format_value,
     parse_date, parse_timedelta, quote, search_domain_parser, to_local_datetime,
-    search_field_definitions, time_format, to_server_datetime)
+    search_field_definitions, search_selection, time_format, to_server_datetime,
+    valid_selection)
 from werkzeug.wrappers import Response
 from werkzeug.utils import secure_filename
 
@@ -2158,9 +2159,21 @@ class CassiniEngine:
             search_filters[name] = cleaned
             if cleaned.get('value'):
                 raw_value = cleaned['value']
-                domain.extend(self._search_leaf(
-                        name, definition, raw_value))
-                labels.append('%s: %s' % (title, raw_value))
+                if definition.get('type') in {'selection', 'multiselection'}:
+                    definition['selection'] = search_selection(
+                        self.pool.get(tab['model']), definition)
+                    value = next((key for key, _label in valid_selection(definition)
+                            if str(key) == raw_value), raw_value)
+                    if definition['type'] == 'multiselection':
+                        domain.append((name, 'in', [value]))
+                    else:
+                        domain.append((name, '=', value))
+                    labels.append('%s: %s' % (quote(title),
+                            format_value(definition, value, {})))
+                else:
+                    domain.extend(self._search_leaf(
+                            name, definition, raw_value))
+                    labels.append('%s: %s' % (title, raw_value))
             if cleaned.get('from'):
                 raw_value = cleaned['from']
                 domain.extend(self._search_leaf(
@@ -2746,18 +2759,6 @@ class CassiniEngine:
                 value = Decimal(raw_value)
             except InvalidOperation:
                 return [('id', '=', None)]
-        elif type_ in {'selection', 'multiselection'}:
-            selection = definition.get('selection') or []
-            if isinstance(selection, (list, tuple)):
-                for entry in selection:
-                    if (not isinstance(entry, (list, tuple))
-                            or len(entry) != 2):
-                        continue
-                    key, title = entry
-                    if (str(title).casefold() == raw_value.casefold()
-                            or str(key) == raw_value):
-                        value = key
-                        break
         return [(name, operator, value)]
 
     def new_record(self, tab_id):
