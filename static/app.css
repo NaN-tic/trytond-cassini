@@ -2662,7 +2662,17 @@ textarea.vs-input {
     box-shadow: var(--vs-shadow);
 }
 
-[data-x2many-add-widget] .vs-relation-completion {
+.vs-field-compact > .vs-relation {
+    flex: 1;
+    min-width: 0;
+}
+
+.vs-field-compact .vs-relation-entry {
+    min-width: 0;
+}
+
+[data-x2many-add-widget] .vs-relation-completion,
+.vs-field-compact > .vs-relation > .vs-relation-completion {
     position: fixed;
     inset: var(--choices-top) auto auto var(--choices-left);
     min-width: var(--choices-input);

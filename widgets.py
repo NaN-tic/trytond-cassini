@@ -2217,6 +2217,17 @@ class WidgetRenderer:
 
         values = current_row['values'] if current_row else {}
         record_id = current_row['id'] if current_row else None
+        # Draft rows omit the inverse field from the write payload. Domains
+        # for autocomplete and search still need the parent in their context.
+        if (current_row and not record_id and self.record.get('id')
+                and definition.get('type') == 'one2many'):
+            inverse = definition.get('relation_field') or self.Model._fields[name].field
+            field = self.pool.get(definition['relation'])._fields.get(inverse)
+            if field and field._type == 'many2one':
+                values = {**values, inverse: self.record['id']}
+            elif field and field._type == 'reference':
+                values = {**values, inverse: '%s,%s' % (
+                        self.Model.__name__, self.record['id'])}
         item = current_row['key'] if current_row else 'empty'
         parent_key = self.record.get('relation_key', self.record['key'])
         dom_key = self.record.get('dom_key', self.record['key'])
