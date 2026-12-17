@@ -111,11 +111,12 @@ class TestMultipleTabs(WebTestCase):
             'background-color', 'rgb(223, 223, 223)')
         first_tab = page.locator('.vs-tab-title').nth(0)
         first_url = first_tab.get_attribute('hx-post')
+        first_location = re.compile(re.escape(first_url) + '#model=res.group$')
         with page.expect_response(
-                lambda response: response.url.endswith(first_url)):
+                lambda response: response.url.endswith(first_url)) as activation:
             first_tab.click()
-        expect(page).to_have_url(
-            re.compile('%s$' % re.escape(first_url)))
+        self.assertNotIn('#', activation.value.request.headers['hx-current-url'])
+        expect(page).to_have_url(first_location)
         expect(page.locator(
                 '[data-field="name"] input')).to_have_value(
                     'First unsaved tab')
@@ -151,7 +152,7 @@ class TestMultipleTabs(WebTestCase):
             expect(page.locator('.vs-header')).to_be_visible()
             expect(page.locator('.vs-tab')).to_have_count(1)
             expect(first_name).to_have_value('First unsaved tab')
-            expect(page).to_have_url(re.compile(re.escape(first_url) + '$'))
+            expect(page).to_have_url(first_location)
 
         menu.click()
         expect(page.locator('.vs-tab')).to_have_count(2)
@@ -319,7 +320,7 @@ class TestMultipleTabs(WebTestCase):
         tabs.locator('.vs-tab-title').first.click()
         expect(first_name).to_be_visible()
         page.go_back()
-        expect(page).to_have_url(re.compile(re.escape(last_url) + '$'))
+        expect(page).to_have_url(re.compile(re.escape(last_url) + '#model=res.group'))
         expect(tabs.locator('.vs-tab')).to_have_count(6)
         expect(header).to_be_in_viewport()
         expect(panel_button).to_be_in_viewport()

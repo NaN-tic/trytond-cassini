@@ -29,9 +29,11 @@ class TestConversationNavigation(ChatTestCase):
                         'priority': 1,
                         'data': '<tree><field name="content"/></tree>',
                         }])
+            cls.conversation_ids = {}
             for title in ('First conversation', 'Second conversation'):
                 conversation = Conversation(identifier=title.split()[0], title=title)
                 conversation.save()
+                cls.conversation_ids[title] = conversation.id
                 conversation.add_message(
                     {'content': cls.question, 'metadata': {}}, 'user')
                 conversation.add_message(
@@ -77,7 +79,7 @@ class TestConversationNavigation(ChatTestCase):
             return node && node.scrollTop > 0 &&
                 node.scrollHeight - node.clientHeight - node.scrollTop <= 1;
         }'''
-        url = page.url
+        url = page.url.split('#')[0]
         panel_handle = panel.element_handle()
         panel.get_by_role('checkbox', name='Select all records').check()
         expect(panel.locator('.vs-row-selected')).to_have_count(2)
@@ -93,7 +95,8 @@ class TestConversationNavigation(ChatTestCase):
             expect(row.get_by_role('checkbox', name='Select record')).to_be_checked()
             expect(panel.locator('.vs-window-heading')).to_have_attribute(
                 'data-selected-count', '1')
-            self.assertEqual(page.url, url)
+            expect(page).to_have_url(
+                f'{url}#model=nantic.chat.conversation&id={self.conversation_ids[title]}')
             page.wait_for_function(at_end, timeout=3000)
             # A late chart or diagram must not leave the end off-screen.
             chat.locator('.vs-chat-assistant').evaluate(
@@ -112,7 +115,13 @@ class TestConversationNavigation(ChatTestCase):
             else:
                 page.wait_for_function(at_end, timeout=3000)
 
+        # The fragment describes the selection and must never drive it.
+        page.evaluate('''history.replaceState(history.state, "",
+            "#model=res.user&id=1")''')
         page.reload(wait_until='domcontentloaded')
+        second_id = self.conversation_ids['Second conversation']
+        expect(page).to_have_url(
+            f'{url}#model=nantic.chat.conversation&id={second_id}')
         expect(panel.locator('.vs-row-selected')).to_have_count(1)
         expect(panel.locator('.vs-row-current')).to_contain_text(
             'Second conversation')
