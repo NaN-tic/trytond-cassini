@@ -3088,6 +3088,10 @@ textarea.vs-input {
     overflow-wrap: break-word;
 }
 
+.vs-group > .vs-button-group > .vs-record-button {
+    flex-basis: max-content;
+}
+
 .vs-group.vs-expandable {
     display: block;
 }
