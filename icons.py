@@ -6,6 +6,8 @@ from dominate.util import raw
 
 from trytond.pool import Pool
 
+from .state import CLIENT_VERSION
+
 
 ICON_ROOT = '/cassini-icons/tryton-'
 SAO_ICON_PATH = os.path.abspath(os.path.join(
@@ -26,7 +28,7 @@ def icon(name, label=None, cls='vs-icon', icon_ids=None):
                 icon_id = icon_ids.get(icon_name) or icon_ids.get(name)
                 if icon_id:
                     source = Pool().get('cassini.menu.icon').url(
-                        icon_id=icon_id)
+                        icon_id=icon_id, v=CLIENT_VERSION)
             else:
                 Icon = Pool().get('ir.ui.icon')
                 icons = Icon.search([('name', '=', icon_name)], limit=1)
