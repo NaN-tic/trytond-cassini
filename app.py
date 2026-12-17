@@ -432,15 +432,12 @@ def screen_response(engine, tab, all_out_of_band=False):
 def toolbar_state_fragments(interface, tab, *, view=None, root=None):
     if tab.get('relation_modal'):
         return []
-    heading, actions, counter = ViewRenderer(interface).toolbar(
+    heading, actions = ViewRenderer(interface).toolbar(
         tab, state_only=True, view=view, root=root)
-    fragments = [
+    return [
         Fragment('toolbar-heading-state-' + tab['id'], heading),
         Fragment('toolbar-actions-state-' + tab['id'], actions),
         ]
-    if counter is not None:
-        fragments.append(Fragment('toolbar-counter-' + tab['id'], counter))
-    return fragments
 
 
 def tree_selection_fragments(interface, tab):
