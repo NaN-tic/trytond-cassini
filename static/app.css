@@ -2875,6 +2875,33 @@ textarea.vs-input {
     overflow: auto;
 }
 
+@media (min-width: 992px) {
+    .vs-page:has(> [data-widget="document"]) > .vs-group:has(> .vs-field > .vs-one2many-panel) {
+        align-self: stretch;
+        grid-template-rows: auto minmax(0, 1fr);
+        grid-auto-rows: auto;
+    }
+
+    .vs-page:has(> [data-widget="document"]) > .vs-group
+            > .vs-field:has(> .vs-one2many-panel > .vs-x2many-content > .vs-x2many-form) {
+        align-self: stretch;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .vs-page:has(> [data-widget="document"]) .vs-one2many-panel:has(> .vs-x2many-content > .vs-x2many-form) {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .vs-page:has(> [data-widget="document"]) .vs-x2many-content:has(> .vs-x2many-form) {
+        flex: 1;
+        max-height: none;
+    }
+}
+
 .vs-x2many-table {
     width: 100%;
     border-collapse: collapse;
