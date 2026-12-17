@@ -363,10 +363,22 @@ class TestPartyEmbeddedEditing(WebTestCase):
             Contact = Pool().get('party.contact_mechanism')
             original, = Contact.search([('value', '=', 'edited@example.test')])
             contact_id = original.id
+        # Focus the email as soon as the dialog opens, before the scheduled
+        # initial focus has a chance to move to the first editable field.
+        page.evaluate('''() => {
+            document.addEventListener('htmx:load', function focusEmail(event) {
+                const email = event.target.querySelector(
+                    '.vs-relation-record-dialog [data-field="email"] input');
+                if (!email) return;
+                document.removeEventListener('htmx:load', focusEmail);
+                email.focus();
+            });
+        }''')
         contact_values.nth(1).dblclick()
-        with page.expect_response(
-                lambda response: response.url.endswith('/field/email')):
-            email.fill('popup@example.test')
+        expect(dialog.locator('.vs-screen')).to_have_attribute('data-initial-focus', 'false')
+        expect(email).to_be_focused()
+        email.fill('popup@example.test')
+        email.blur()
         dialog.get_by_role('button', name='OK', exact=True).click()
         expect(dialog).to_have_count(0)
         expect(contact_values.nth(1)).to_have_value('popup@example.test')
@@ -403,9 +415,8 @@ class TestPartyEmbeddedEditing(WebTestCase):
 
         # Accepting an edit while moving to a sibling must also be reversible.
         contact_values.nth(1).dblclick()
-        with page.expect_response(
-                lambda response: response.url.endswith('/field/email')):
-            email.fill('discard@example.test')
+        email.fill('discard@example.test')
+        email.blur()
         dialog.get_by_role('button', name='Next', exact=True).click()
         page.get_by_role('alertdialog').get_by_role(
             'button', name='Save and continue', exact=True).click()
