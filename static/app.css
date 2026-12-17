@@ -6461,8 +6461,14 @@ td > .vs-tree-content {
             [data-x2many-action="next"], :disabled),
     .vs-x2many-toolbar:not(:has(.vs-relation-search[aria-expanded="true"]))
             > :is(.vs-many2many-entry, [data-x2many-add], .vs-x2many-badge),
-    .vs-x2many-toolbar > .vs-relation-tools:where(:has(> button:enabled ~ button:enabled)) {
+    .vs-x2many-toolbar > .vs-mobile-tools + .vs-relation-tools:where(:has(> button:enabled ~ button:enabled)) {
         display: none;
+    }
+
+    .vs-x2many-toolbar:not(:has(.vs-relation-search[aria-expanded="true"]))
+            > [data-many2many-add]:enabled {
+        display: inline-grid;
+        order: 2;
     }
 
     .vs-x2many-toolbar:has(.vs-relation-search[aria-expanded="true"]) {
