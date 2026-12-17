@@ -6,7 +6,7 @@ import json
 import mimetypes
 import re
 import uuid
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from functools import wraps
 from time import time_ns
 from types import SimpleNamespace
@@ -1823,8 +1823,12 @@ class Shell(CassiniEndpoint):
                         role='menu',
                         aria_label=_('User and notifications'),
                         data_dismissible_popup='remove'):
-                    notifications = Pool().get(
-                        'res.notification').get()
+                    notifications = Pool().get('res.notification').search_read([
+                            ('user', '=', Transaction().user),
+                            ['OR', ('unread', '=', True),
+                                ('write_date', '>=', datetime.now() - timedelta(days=1))],
+                            ], limit=10, order=[('create_date', 'DESC'), ('id', 'DESC')],
+                        fields_names=['label', 'description', 'icon', 'unread'])
                     if notifications:
                         OpenNotification = Pool().get(
                             'cassini.open.notification')
