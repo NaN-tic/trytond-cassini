@@ -436,6 +436,17 @@ class WidgetRenderer:
                         span(symbol, cls='vs-field-symbol vs-symbol-end')
             else:
                 wrapper.add(control)
+            if (self.endpoint == 'record' and self.root.tag == 'form'
+                    and field and field._type in {'char', 'text'}
+                    and getattr(field, 'translate', False)
+                    and not self.tab.get('relation_draft')):
+                title = _('Translate')
+                with button(type='button', cls='vs-icon-button vs-translate',
+                        title=title, aria_label=title, disabled=not self.record.get('id'),
+                        hx_get=self.pool.get('cassini.translations').url(
+                            tab=self.tab['id'], record=self.record['key'], field=name),
+                        hx_target='#modal'):
+                    icon('translate')
         return wrapper
 
     def get_symbol(self, value, definition, attributes):

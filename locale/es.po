@@ -3915,3 +3915,27 @@ msgstr "Todas las empresas"
 msgctxt "xgettext:x:"
 msgid "Company values"
 msgstr "Valores por empresa"
+
+msgctxt "xgettext:x:"
+msgid "Translate"
+msgstr "Traducir"
+
+msgctxt "xgettext:x:"
+msgid "Edit"
+msgstr "Editar"
+
+msgctxt "xgettext:x:"
+msgid "Fuzzy"
+msgstr "Por revisar"
+
+msgctxt "xgettext:x:"
+msgid "This field is read-only"
+msgstr "Este campo es de solo lectura"
+
+msgctxt "xgettext:x:"
+msgid "Save the record before adding translations."
+msgstr "Guarda el registro antes de añadir traducciones."
+
+msgctxt "xgettext:x:"
+msgid "No other language available."
+msgstr "No hay otro idioma disponible."

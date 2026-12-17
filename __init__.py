@@ -66,6 +66,7 @@ def register():
         app.AttachmentData,
         app.AttachmentPreview,
         app.AttachmentPreviewNavigate,
+        app.Translations,
         app.CompanyValues,
         app.DictKeys,
         app.ReferenceAutocomplete,
