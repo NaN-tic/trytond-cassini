@@ -1756,7 +1756,7 @@ class ViewRenderer:
                         cls='vs-tree-total-page')
         return row
 
-    def tree(self, tab, view, rows=None, root=None):
+    def tree(self, tab, view, rows=None, root=None, *, fixed_rows=None):
         if root is None:
             root = parse_architecture(view)
         relation_origin = tab.get('relation_origin')
@@ -1860,21 +1860,24 @@ class ViewRenderer:
                 node: (key, occurrence)
                 for node, key, occurrence in tree_column_keys(root)}
             stored_widths = {}
-            if tab.get('screen_width'):
+            if fixed_rows is None and tab.get('screen_width'):
                 ViewTreeWidth = self.pool.get('ir.ui.view_tree_width')
                 stored_widths = ViewTreeWidth.get_width(
                     tab['model'], int(tab['screen_width']))
             with table(
-                    cls='vs-table vs-resizable-table%s%s' % (
+                    cls='vs-table%s%s%s' % (
+                        ' vs-resizable-table' if fixed_rows is None else '',
                         ' vs-x2many-table' if relation_origin else '',
                         ' vs-relation-search-table'
                         if relation_search_origin else ''),
-                data_column_model=tab['model'],
-                data_column_resize_url=ResizeTreeColumns.url()) as tree_table:
+                data_column_model=tab['model'] if fixed_rows is None else None,
+                data_column_resize_url=(ResizeTreeColumns.url()
+                    if fixed_rows is None else None)) as tree_table:
                 fixed_widths = bool(columns)
                 with colgroup():
-                    col(cls='vs-drag-column')
-                    col(cls=select_column_class)
+                    if fixed_rows is None:
+                        col(cls='vs-drag-column')
+                        col(cls=select_column_class)
                     for node in columns:
                         name = node.attrib['name']
                         default = node.get('width')
@@ -1911,8 +1914,8 @@ class ViewRenderer:
                     tree_table['style'] = 'width:0px'
                 with thead():
                     with tr():
-                        with th(cls='vs-drag-column'):
-                            with details(
+                        if fixed_rows is None:
+                            with th(cls='vs-drag-column'), details(
                                     cls='vs-popup vs-column-popup',
                                     data_column_popup=tab['id']):
                                 with summary(
@@ -2000,41 +2003,41 @@ class ViewRenderer:
                                         role='menuitem',
                                         data_reset_column_widths='true'):
                                         icon('refresh')
-                        with th(cls=select_column_class):
-                            if (not relation_search_origin
-                                    or relation_search_origin['multiple']):
-                                size = len(tab.get('record_order', []))
-                                if lazy_tree:
-                                    size += (tab['tree_end_offset']
-                                        - tab['tree_next_offset'])
-                                attrs = {}
-                                if relation_search_origin:
-                                    attrs['data_relation_select_all'] = 'true'
-                                else:
-                                    attrs.update(name='selected', value='true',
-                                        hx_trigger='change', hx_include='this',
-                                        hx_target=selection_target,
-                                        hx_swap='outerHTML')
-                                    if relation_origin:
-                                        attrs.update(
-                                            hx_post=X2ManyAction.url(
-                                                tab=tab['id'],
-                                                record=relation_origin['record'],
-                                                field=relation_origin['field'],
-                                                action='select'),
-                                            hx_vals='{"mode":"all"}')
+                            with th(cls=select_column_class):
+                                if (not relation_search_origin
+                                        or relation_search_origin['multiple']):
+                                    size = len(tab.get('record_order', []))
+                                    if lazy_tree:
+                                        size += (tab['tree_end_offset']
+                                            - tab['tree_next_offset'])
+                                    attrs = {}
+                                    if relation_search_origin:
+                                        attrs['data_relation_select_all'] = 'true'
                                     else:
-                                        attrs['hx_post'] = SelectAll.url(
-                                            tab=tab['id'])
-                                input_(type='checkbox',
-                                    checked=bool(size)
-                                    and len(selected_keys) == size or None,
-                                    disabled=not size or None,
-                                    data_partial_selection=(
-                                        'true' if embedded
-                                        and 0 < len(selected_keys) < size
-                                        else None),
-                                    aria_label=_('Select all records'), **attrs)
+                                        attrs.update(name='selected', value='true',
+                                            hx_trigger='change', hx_include='this',
+                                            hx_target=selection_target,
+                                            hx_swap='outerHTML')
+                                        if relation_origin:
+                                            attrs.update(
+                                                hx_post=X2ManyAction.url(
+                                                    tab=tab['id'],
+                                                    record=relation_origin['record'],
+                                                    field=relation_origin['field'],
+                                                    action='select'),
+                                                hx_vals='{"mode":"all"}')
+                                        else:
+                                            attrs['hx_post'] = SelectAll.url(
+                                                tab=tab['id'])
+                                    input_(type='checkbox',
+                                        checked=bool(size)
+                                        and len(selected_keys) == size or None,
+                                        disabled=not size or None,
+                                        data_partial_selection=(
+                                            'true' if embedded
+                                            and 0 < len(selected_keys) < size
+                                            else None),
+                                        aria_label=_('Select all records'), **attrs)
                         for node in columns:
                             name = node.attrib['name']
                             is_field = node.tag == 'field'
@@ -2055,6 +2058,9 @@ class ViewRenderer:
                                 'DESC': 'descending',
                                 }.get(column_sort)
                             with th(aria_sort=column_aria_sort):
+                                if fixed_rows is not None:
+                                    span(column_label, cls='vs-sort-label')
+                                    continue
                                 if not sortable:
                                     with span(cls='vs-column-label',
                                             title=_('This calculated field cannot be sorted.')
@@ -2103,7 +2109,7 @@ class ViewRenderer:
             return tree_table
 
         with div(
-                id='tree-' + tab['id'],
+                id='tree-' + tab['id'] if fixed_rows is None else None,
                 cls='vs-table-wrap',
                 data_editable_tree='true' if editable else None,
                 data_tree_reorder='true' if reorderable else None,
@@ -2127,7 +2133,7 @@ class ViewRenderer:
                         MoveTreeRecord.url(tab=tab['id'])),
                     hx_target=tree_target,
                     hx_swap='outerHTML')
-            if editable and relation_origin:
+            if editable and relation_origin and fixed_rows is None:
                 button(
                     '', type='button', hidden=True,
                     data_editable_tree_new='true',
@@ -2144,7 +2150,7 @@ class ViewRenderer:
                 # Scalar cells only need the formatted text and a fixed class.
                 # Prepare the markup once per column, outside the row loop.
                 scalar_cells = {}
-                if not editable and not view.get('field_childs'):
+                if fixed_rows is None and not editable and not view.get('field_childs'):
                     for node in columns:
                         if (node.tag != 'field' or len(node)
                                 or node.get('icon') or node.get('visual')):
@@ -2205,7 +2211,8 @@ class ViewRenderer:
                             if row_visual in {
                                 'muted', 'success', 'warning', 'danger'}
                             else None)
-                        if relation_search_origin:
+                        selectable = not relation_search_origin and fixed_rows is None
+                        if not selectable:
                             row_open_url = None
                         elif not relation_origin:
                             row_open_url = open_url.replace('__record__', segment)
@@ -2261,11 +2268,11 @@ class ViewRenderer:
                                 data_tree_depth=(
                                     depth if reorderable else None),
                                 data_row_selection_kind=(
-                                    None if relation_search_origin else
+                                    None if not selectable else
                                     'relation' if relation_origin
                                     else 'screen'),
                                 data_row_select_url=(
-                                    None if relation_search_origin else
+                                    None if not selectable else
                                     X2ManyAction.url(
                                         tab=tab['id'],
                                         record=relation_origin['record'],
@@ -2285,63 +2292,64 @@ class ViewRenderer:
                                     tree_target),
                                 **WidgetRenderer.pending_relation_attributes(
                                     record)):
-                            with td(cls='vs-drag-column'):
-                                if reorderable:
-                                    with span(
-                                            cls='vs-tree-drag-handle',
-                                            draggable='true',
-                                            tabindex='0',
-                                            title=_('Reorder'),
-                                            aria_label=_('Reorder'),
-                                            data_tree_drag_handle='true'):
-                                        icon('drag')
-                            with td(cls=select_column_class):
-                                if relation_search_origin:
-                                    input_(
-                                        type=(
-                                            'checkbox'
-                                            if relation_search_origin[
-                                                'multiple'] else 'radio'),
-                                        name='value', value=record['id'],
-                                        checked=key in selected_keys or None,
-                                        aria_label=_(
-                                            'Select %(record)s') % {
-                                            'record': (
-                                                renderer.values.get('rec_name')
-                                                or record['id'])})
-                                elif relation_origin:
-                                    input_(
-                                        type='checkbox', name='selected',
-                                        value='true',
-                                        checked=(
-                                            key in selected_keys)
-                                        or None,
-                                        aria_label=select_label,
-                                        hx_post=X2ManyAction.url(
-                                            tab=tab['id'],
-                                            record=relation_origin['record'],
-                                            field=relation_origin['field'],
-                                            action='select'),
-                                        hx_vals=(
-                                            '{"item":"%s",'
-                                            '"mode":"toggle"}' % key),
-                                        hx_trigger='change',
-                                        hx_target=tree_target,
-                                        hx_swap='outerHTML',
-                                        hx_include='this')
-                                else:
-                                    input_(
-                                        type='checkbox', name='selected',
-                                        value='true',
-                                        checked=key in selected_keys
-                                        or None,
-                                        aria_label=select_label,
-                                        hx_post=record_url.replace(
-                                            '__record__', segment),
-                                        hx_trigger='change',
-                                        hx_target=selection_target,
-                                        hx_swap='outerHTML',
-                                        hx_include='this')
+                            if fixed_rows is None:
+                                with td(cls='vs-drag-column'):
+                                    if reorderable:
+                                        with span(
+                                                cls='vs-tree-drag-handle',
+                                                draggable='true',
+                                                tabindex='0',
+                                                title=_('Reorder'),
+                                                aria_label=_('Reorder'),
+                                                data_tree_drag_handle='true'):
+                                            icon('drag')
+                                with td(cls=select_column_class):
+                                    if relation_search_origin:
+                                        input_(
+                                            type=(
+                                                'checkbox'
+                                                if relation_search_origin[
+                                                    'multiple'] else 'radio'),
+                                            name='value', value=record['id'],
+                                            checked=key in selected_keys or None,
+                                            aria_label=_(
+                                                'Select %(record)s') % {
+                                                'record': (
+                                                    renderer.values.get('rec_name')
+                                                    or record['id'])})
+                                    elif relation_origin:
+                                        input_(
+                                            type='checkbox', name='selected',
+                                            value='true',
+                                            checked=(
+                                                key in selected_keys)
+                                            or None,
+                                            aria_label=select_label,
+                                            hx_post=X2ManyAction.url(
+                                                tab=tab['id'],
+                                                record=relation_origin['record'],
+                                                field=relation_origin['field'],
+                                                action='select'),
+                                            hx_vals=(
+                                                '{"item":"%s",'
+                                                '"mode":"toggle"}' % key),
+                                            hx_trigger='change',
+                                            hx_target=tree_target,
+                                            hx_swap='outerHTML',
+                                            hx_include='this')
+                                    else:
+                                        input_(
+                                            type='checkbox', name='selected',
+                                            value='true',
+                                            checked=key in selected_keys
+                                            or None,
+                                            aria_label=select_label,
+                                            hx_post=record_url.replace(
+                                                '__record__', segment),
+                                            hx_trigger='change',
+                                            hx_target=selection_target,
+                                            hx_swap='outerHTML',
+                                            hx_include='this')
                             cells = []
                             for node in columns:
                                 if node in scalar_cells:
@@ -2364,7 +2372,8 @@ class ViewRenderer:
                                 # Avoid building three Dominate objects for
                                 # every plain cell. Only the fixed wrappers
                                 # are raw. The widget still escapes its value.
-                                if (not editable and not view.get('field_childs')
+                                if (fixed_rows is None and not editable
+                                        and not view.get('field_childs')
                                         and node.tag == 'field' and not len(node)
                                         and not cell_visual and not node.get('icon')
                                         and node.get('widget') not in {
@@ -2437,6 +2446,9 @@ class ViewRenderer:
                                                     node.attrib.get('widget')
                                                     or definition.get(
                                                         'type', 'char'))
+                                                if fixed_rows is not None:
+                                                    content.add(fixed_rows[key][name])
+                                                    continue
                                                 if widget in {
                                                         'callto', 'email',
                                                         'sip', 'url'}:

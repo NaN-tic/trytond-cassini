@@ -5480,6 +5480,11 @@ td > .vs-tree-content {
     box-shadow: 0 25px 80px rgb(0 0 0 / 25%);
 }
 
+/* A related record is opened in the workspace above the company editor. */
+.vs-modal-host:has(> .vs-modal-backdrop > .vs-company-dialog) {
+    z-index: 165;
+}
+
 .vs-modal.vs-company-dialog {
     width: min(42rem, 100%);
     min-width: 0;
@@ -5494,7 +5499,7 @@ td > .vs-tree-content {
     overflow-wrap: anywhere;
 }
 
-.vs-company-dialog th:first-child {
+.vs-company-dialog col:first-child {
     width: 40%;
 }
 
@@ -5503,12 +5508,9 @@ td > .vs-tree-content {
     box-shadow: none;
 }
 
-.vs-company-dialog .vs-table tbody th {
-    position: static;
-    background: transparent;
-    font: inherit;
-    text-transform: none;
-    color: inherit;
+.vs-company-dialog .vs-tree-content > .vs-value {
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 .vs-company-dialog .vs-relation-completion {

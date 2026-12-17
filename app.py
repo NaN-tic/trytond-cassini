@@ -18,8 +18,7 @@ import trytond.config as config
 from dominate.tags import (
     a, article, aside, br, button, details, div, form, h1, h2, h3, h4,
     header, img, input_, kbd, label, li, link, main, meta, nav, option, p,
-    script, section, select, span, strong, summary, table, tbody, td, textarea,
-    th, thead, tr, ul)
+    script, section, select, span, strong, summary, td, textarea, tr, ul)
 from dominate.util import raw
 from lxml import html
 from sql.conditionals import Coalesce, NullIf
@@ -4484,7 +4483,19 @@ class OpenRelationRecord(CassiniEndpoint):
                 'record': self.source_record,
                 'field': self.field,
                 }
-            args = engine, self.tab, self.source_record, self.field
+            source_key = self.source_record
+            if source_key.startswith('company~'):
+                _, source_key, company = source_key.split('~')
+                user = Pool().get('res.user')(Transaction().user)
+                if int(company) not in {c.id for c in user.companies}:
+                    raise ValueError(_('Company not available'))
+                renderer, definition, _attrs = saved_field_source(
+                    engine, self.tab, source_key, self.field)
+                if (not renderer.company_field(renderer.Model, self.field)
+                        or definition.get('relation') != self.model):
+                    raise ValueError(_('Unknown relation field'))
+                origin['endpoint'] = 'company'
+            args = engine, self.tab, source_key, self.field
             source = (relation_input_source(*args)
                 if self.source_record.startswith('child~')
                 else x2many_source(*args, popup=True))
@@ -5725,7 +5736,6 @@ class CompanyValues(CassiniEndpoint):
     record = fields.Char('Record')
     field = fields.Char('Field')
     company = fields.Integer('Company')
-    query = fields.Char('Query')
 
     @handle_endpoint_errors
     def render(self):
@@ -5737,7 +5747,6 @@ class CompanyValues(CassiniEndpoint):
         transaction = Transaction()
         companies = {c.id: c for c in Pool().get('res.user')(transaction.user).companies}
         field = Model._fields[self.field]
-        widget = attributes.get('widget') or field._type
         can_edit = (tab.get('access', {}).get('write')
             and not tab.get('relation_draft')
             and not decode_value(tab.get('context', {})).get('_datetime')
@@ -5751,38 +5760,41 @@ class CompanyValues(CassiniEndpoint):
         if (not changed.issubset(companies)
                 or (self.company and self.company not in companies)):
             raise ValueError(_('Company not available'))
-        rows = []
-        if posting:
-            selected = [companies[key] for key in changed]
-        elif self.company:
+        rows = {}
+        editable = False
+        if self.company:
             selected = [companies[self.company]]
+        elif posting:
+            selected = [companies[key] for key in changed]
         else:
             selected = sorted(companies.values(), key=lambda c: c.rec_name.casefold())
+        if field._type == 'many2one':
+            # Use the relation editor even when the parent uses a select.
+            attributes = dict(attributes, widget='many2one', create='0')
         for company in selected:
             key = str(company.id)
-            field_id = 'company-value-' + key
+            field_id = dom_id('field', self.tab, 'company', key, self.field)
             with transaction.set_context(company=company.id, employee=None,
                     company_filter='one'), check_access():
                 values, = Model.read([stored['id']], [self.field])
                 original = values[self.field]
                 value = decode_value(pending.get(key, original))
-                # Related names and selection labels may vary by company.
-                row = WidgetRenderer(tab, stored, renderer.view,
-                    endpoint='company', root=renderer.root,
-                    render_cache={'model_access': renderer.render_cache.get(
-                            'model_access', {})})
+                record = dict(stored, company=company.id, dom_key='company-' + key)
+                row = WidgetRenderer(tab, record, renderer.view,
+                    endpoint='company', root=renderer.root)
                 row.values.pop(self.field + '.', None)
                 row.values[self.field] = value
                 readonly, required, invisible = row.states(definition, attributes)
-                editable = can_edit and not readonly and not invisible
-                if self.company and not posting:
-                    if not editable or field._type != 'many2one':
+                row.editable = can_edit and not readonly and not invisible
+                if self.company:
+                    if not row.editable or field._type != 'many2one':
                         raise ValueError(_('This field is read-only'))
-                    choices = row.relation_choices(definition, text=self.query, limit=30)
-                    return row.relation_suggestions(
-                        field_id + '-suggestions', choices, open_=True)
-                if posting:
-                    if not editable:
+                    raw_value = (request.form.get('value') if posting
+                        else request.args.get(field_id))
+                    value = int(raw_value) if raw_value else None
+                    row.values[self.field] = value
+                elif posting:
+                    if not row.editable:
                         raise ValueError(_('This field is read-only'))
                     raw_value = (request.form.getlist(field_id)
                         if field._type == 'multiselection'
@@ -5798,15 +5810,21 @@ class CompanyValues(CassiniEndpoint):
                     continue
                 if invisible:
                     continue
-                if not editable:
-                    control = span(row.display(self.field, attributes, text_only=True) or '—')
-                elif widget in row.relation_widgets:
-                    control = self.relation_input(row, definition, company.id,
-                        field_id, value, required)
-                else:
-                    control = row.control(self.field, widget, value, definition,
-                        attributes, field_id, False, required)
-                rows.append((company, control, editable))
+                control = row.render(self.field, attributes, compact=True)
+                if row.editable:
+                    editable = True
+                    control.add(input_(type='hidden', name='changed', value=key,
+                            disabled=not self.company or None))
+                if self.company:
+                    if not posting:
+                        return control
+                    return FragmentResponse.response([
+                            Fragment(field_id, control),
+                            Fragment('relation-modal', div(id='relation-modal',
+                                    cls='vs-nested-modal-host')),
+                            ], all_out_of_band=True)
+                rows[key] = {'company': span(company.rec_name, cls='vs-value'),
+                    self.field: control}
         if posting:
             drafts = stored.setdefault('company_values', {})
             dirty = set(stored.get('dirty', []))
@@ -5821,55 +5839,37 @@ class CompanyValues(CassiniEndpoint):
             self.engine.save()
             return screen_and_close_modal_response(self.engine, tab)
 
+        # A missing backing row still has an effective value. Keep the row
+        # set fixed and let the parent MultiValue setter create it on save.
+        Value = Model.multivalue_model(self.field)
+        tree = ElementTree.Element('tree', editable='1', creatable='0')
+        ElementTree.SubElement(tree, 'field', name='company')
+        ElementTree.SubElement(tree, 'field', name=self.field)
+        view = {'arch': ElementTree.tostring(tree, encoding='unicode'),
+            'fields': {'company': {'string': _('Company'), 'type': 'char'},
+                self.field: definition}}
+        relation = {'type': 'one2many', 'relation': Value.__name__,
+            'views': {'tree': view}}
+        renderer.record = dict(stored, x2many={})
         with div(cls='vs-modal-backdrop') as backdrop:
             with form(cls='vs-modal vs-company-dialog', role='dialog',
                     aria_modal='true', aria_label=_('Company values'),
                     hx_post=type(self).url(tab=self.tab, record=self.record, field=self.field),
                     hx_target='#screen-' + self.tab, hx_swap='outerHTML'):
                 h2(definition['string'])
-                with table(cls='vs-table'):
-                    with thead(), tr():
-                        th(_('Company'), scope='col')
-                        th(definition['string'], scope='col')
-                    with tbody():
-                        for company, control, editable in rows:
-                            with tr():
-                                th(company.rec_name, scope='row')
-                                with td() as cell:
-                                    if editable:
-                                        input_(type='hidden', name='changed',
-                                            value=company.id, disabled=True)
-                                    cell.add(control)
+                renderer.x2many('company_values', 'one2many', [], relation,
+                    {'mode': 'tree'}, 'company-values', not editable, False,
+                    fixed_rows=rows)
                 with div(cls='vs-dialog-actions'):
-                    if any(editable for _, _, editable in rows):
+                    if editable:
                         button(_('Cancel'), type='button', cls='vs-button',
                             data_close_modal='true')
                         button(_('OK'), type='submit', cls='vs-button vs-button-primary')
                     else:
                         button(_('OK'), type='button', cls='vs-button vs-button-primary',
                             data_close_modal='true')
+            div(id='relation-modal', cls='vs-nested-modal-host')
         return backdrop
-
-    def relation_input(self, row, definition, company, field_id, value, required):
-        title = row.relation_title(definition, value) or ''
-        url = type(self).url(tab=self.tab, record=self.record, field=self.field,
-            company=company)
-        with div(cls='vs-relation', data_relation_widget='true') as control:
-            with div(cls='vs-relation-input-group'):
-                input_(type='text', cls='vs-input vs-relation-entry',
-                    name='query', autocomplete='off', required=required or None,
-                    value=title, data_relation_input='true',
-                    data_relation_selected_title=title, data_relation_value=field_id,
-                    hx_get=url, hx_trigger='click, input changed delay:250ms',
-                    hx_target='#' + field_id + '-suggestions', hx_swap='outerHTML',
-                    hx_sync='this:replace')
-                with button(type='button', cls='vs-relation-icon',
-                        data_relation_clear='true', title=_('Clear the field')):
-                    icon('clear')
-            input_(type='hidden', id=field_id, name=field_id,
-                value=value or '', data_relation_hidden='true')
-            div(id=field_id + '-suggestions', cls='vs-relation-completion')
-        return control
 
 
 class DictKeys(CassiniEndpoint):
@@ -5935,6 +5935,38 @@ class DictKeys(CassiniEndpoint):
         return result
 
 
+def relation_picker(method):
+    """Run the standard search and completion in the selected company's context."""
+    @wraps(method)
+    def render(self):
+        if not self.record.startswith('company~'):
+            return method(self)
+        _, key, company = self.record.split('~')
+        company = int(company)
+        renderer, definition, _attributes = saved_field_source(
+            self.engine, self.tab, key, self.field)
+        Model = renderer.Model
+        transaction = Transaction()
+        user = Pool().get('res.user')(transaction.user)
+        if company not in {c.id for c in user.companies}:
+            raise ValueError(_('Company not available'))
+        if (not renderer.company_field(Model, self.field)
+                or definition['type'] != 'many2one'
+                or not Pool().get('ir.model.access').check_relation(
+                    Model.__name__, self.field)):
+            raise ValueError(_('Unknown relation field'))
+        with transaction.set_context(company=company, employee=None,
+                company_filter='one'), check_access():
+            values, = Model.read([renderer.record['id']], [self.field])
+            renderer.values[self.field] = values[self.field]
+            renderer.record = dict(renderer.record, dom_key='company-%d' % company,
+                company=company)
+            renderer.endpoint = 'company'
+            return method(self, (renderer.tab, renderer.record, renderer.view,
+                    renderer, Model, Model._fields[self.field], 'company'))
+    return render
+
+
 class RelationAutocomplete(CassiniEndpoint):
     'Autocomplete a Cassini Relation'
     __name__ = 'cassini.relation.autocomplete'
@@ -5948,11 +5980,12 @@ class RelationAutocomplete(CassiniEndpoint):
     query = fields.Char('Query')
 
     @handle_endpoint_errors
-    def render(self):
+    @relation_picker
+    def render(self, source=None):
         (
             _tab, stored, view, renderer,
             _Parent, field, endpoint,
-            ) = relation_input_source(
+            ) = source or relation_input_source(
                 self.engine, self.tab, self.record, self.field)
         query = (self.query or '').strip()
         definition = view['fields'][self.field]
@@ -6003,7 +6036,7 @@ class RelationAutocomplete(CassiniEndpoint):
                 open_=bool(query),
                 modal_target=(
                     '#relation-modal'
-                    if endpoint == 'preferences' else '#modal'),
+                    if endpoint in {'preferences', 'company'} else '#modal'),
                 input_id=field_id + '-relation-input')
         return renderer.relation_suggestions(
             field_id + '-suggestions',
@@ -6013,11 +6046,11 @@ class RelationAutocomplete(CassiniEndpoint):
             new_url=(
                 Pool().get('cassini.open.relation.new').url(
                     tab=self.tab, record=self.record, field=self.field)
-                if create_allowed and endpoint != 'preferences' else None),
+                if create_allowed and endpoint not in {'preferences', 'company'} else None),
             open_=bool(query),
             modal_target=(
                 '#relation-modal'
-                if endpoint == 'preferences' else '#modal'),
+                if endpoint in {'preferences', 'company'} else '#modal'),
             input_id=field_id + '-input')
 
 
@@ -6093,10 +6126,11 @@ class RelationSearch(CassiniEndpoint):
     visible = fields.Boolean('Visible')
 
     @handle_endpoint_errors
-    def render(self):
+    @relation_picker
+    def render(self, source=None):
         (
             tab, stored, view, renderer, _Parent, field, endpoint,
-            ) = relation_input_source(
+            ) = source or relation_input_source(
                 self.engine, self.tab, self.record, self.field, search=True)
         definition = view['fields'][self.field]
         attributes = field_attributes(view, self.field)
@@ -6122,7 +6156,7 @@ class RelationSearch(CassiniEndpoint):
         if choosing and (readonly or not relation_access['read']
                 or field._type not in {'one2many', 'many2many'}):
             raise ValueError(_('Removing related records is not allowed'))
-        if selected_ids and not choosing and endpoint != 'x2many':
+        if selected_ids and not choosing and endpoint not in {'x2many', 'company'}:
             if readonly or not relation_access['read']:
                 raise ValueError(_('This relation field is read-only'))
             if field._type in {'many2one', 'one2one'}:
@@ -6330,7 +6364,7 @@ class RelationSearch(CassiniEndpoint):
         RelationSearch = Pool().get(
             'cassini.relation.search')
         create_allowed = (
-            not choosing and endpoint != 'preferences'
+            not choosing and endpoint not in {'preferences', 'company'}
             and not (endpoint == 'x2many' and field._type == 'many2many')
             and not readonly
             and relation_access['create']
@@ -6339,10 +6373,10 @@ class RelationSearch(CassiniEndpoint):
             not in {'0', 'false', 'no'})
         modal_target = (
             '#relation-modal'
-            if endpoint == 'preferences' else '#modal')
+            if endpoint in {'preferences', 'company'} else '#modal')
         selection_target = (
             '#relation-modal'
-            if endpoint == 'preferences'
+            if endpoint in {'preferences', 'company'}
             else '#workspace'
             if endpoint == 'wizard'
             else '#screen-' + tab['id'])
@@ -6355,7 +6389,11 @@ class RelationSearch(CassiniEndpoint):
                 else _('%(model)s to remove'))
             search_args['operation'] = self.operation
             confirm = _('Delete') if self.operation == 'delete' else _('Remove')
-        if endpoint == 'x2many':
+        if endpoint == 'company':
+            submit_url = Pool().get('cassini.company.values').url(
+                tab=self.tab, record=stored['key'], field=self.field,
+                company=stored['company'])
+        elif endpoint == 'x2many':
             origin = tab['relation_origin']
             submit_url = Pool().get('cassini.update.x2many.field').url(
                 tab=self.tab, record=origin['record'], field=origin['field'],
@@ -6434,10 +6472,10 @@ class RelationSearch(CassiniEndpoint):
                             _('Cancel'), type='button', cls='vs-button',
                             data_close_relation_modal=(
                                 'true'
-                                if endpoint == 'preferences' else None),
+                                if endpoint in {'preferences', 'company'} else None),
                             data_close_modal=(
                                 'true'
-                                if endpoint != 'preferences' else None))
+                                if endpoint not in {'preferences', 'company'} else None))
                         if create_allowed:
                             button(
                                 _('Create'), type='button',
@@ -7441,6 +7479,7 @@ class ScanCode(CassiniEndpoint):
 
 def save_response(engine, tab_id, record_key=None):
     tab = engine.interface.get_tab(tab_id)
+    origin = (tab or {}).get('relation_origin') or {}
     if tab and tab.get('relation_draft'):
         # The draft is merged into its parent, which remains unsaved.
         engine.save_relation_draft(tab_id)
@@ -7449,7 +7488,6 @@ def save_response(engine, tab_id, record_key=None):
         return_tab = tab.get('return_tab') if modal else None
         if record_key is not None:
             engine.save_record(tab_id, record_key)
-            origin = tab.get('relation_origin') if tab else None
             if origin:
                 parent = engine.interface.get_tab(origin.get('tab'))
                 if parent and parent.get('resource_relation'):
@@ -7460,7 +7498,6 @@ def save_response(engine, tab_id, record_key=None):
             engine.save_records(tab_id)
         if not modal:
             return screen_response(engine, engine.interface.get_tab(tab_id))
-        origin = tab.get('relation_origin') or {}
         if origin.get('endpoint') == 'x2many':
             # Apply a newly created many2one to the same draft as a selection.
             _prefix, parent_key, name, item = origin['record'].split('~')
@@ -7474,7 +7511,8 @@ def save_response(engine, tab_id, record_key=None):
             engine.activate_tab(return_tab)
     return workspace_response(
         engine, {'HX-Push-Url': active_workspace_url(engine)},
-        [Fragment('modal', div(id='modal', cls='vs-modal-host'))],
+        [] if origin.get('endpoint') == 'company' else [
+            Fragment('modal', div(id='modal', cls='vs-modal-host'))],
         all_out_of_band=True)
 
 
