@@ -50,7 +50,7 @@ from .views import (
     parse_architecture, search_placeholder)
 from .website import (
     WORKSPACE_COOKIE, bind_workspace, cassini_session_id, remember_workspace)
-from .widgets import HierarchyWidget, WidgetRenderer, binary_filename, dict_keys, dom_id
+from .widgets import HierarchyWidget, WidgetRenderer, binary_filename, dict_keys, dom_id, list_layout_picker
 
 APP_TYPE = 'cassini'
 STATIC = '/cassini-static'
@@ -6101,6 +6101,8 @@ class RelationSearch(CassiniEndpoint):
                                 cls='vs-icon-button',
                                 title=_('Search'), aria_label=_('Search')):
                             icon('search')
+                    list_layout_picker({'model': definition['relation']},
+                        tree_view, 'search')
                 with form(
                         cls='vs-relation-selection-form',
                         data_relation_operation=self.operation,

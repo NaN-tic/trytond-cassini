@@ -1259,8 +1259,9 @@
         const pickers = changed ? [changed] : app.querySelectorAll(".vs-list-layout select");
         for (const picker of pickers) {
             const panel = picker.closest(".vs-x2many-panel");
-            const table = panel
-                ? panel.querySelector(":scope > .vs-x2many-content > .vs-table-wrap > .vs-table")
+            const dialog = picker.closest(".vs-relation-search-dialog");
+            const table = dialog ? dialog.querySelector(".vs-relation-search-table")
+                : panel ? panel.querySelector(":scope > .vs-x2many-content > .vs-table-wrap > .vs-table")
                 : picker.closest(".vs-screen")?.querySelector(":scope > .vs-table-wrap > .vs-table");
             if (table) applyListLayout(table, picker, picker === changed);
         }
