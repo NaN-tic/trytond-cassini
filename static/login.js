@@ -1,6 +1,11 @@
 (function () {
     "use strict";
 
+    matchMedia("(prefers-color-scheme: dark)").addEventListener("change", event => {
+        document.documentElement.dataset.theme = event.matches ? "dark" : "light";
+        document.documentElement.classList.toggle("dark", event.matches);
+    });
+
     // Tryton decides which challenge comes next. Keep previous answers only
     // for this attempt, never in the response markup or browser history.
     let answers = new FormData();

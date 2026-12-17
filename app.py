@@ -1365,7 +1365,7 @@ class PageLayout(CassiniComponent):
                 name='viewport',
                 content='width=device-width, initial-scale=1, interactive-widget=resizes-content')
             meta(name='color-scheme', content='light dark')
-            if theme == 'system':
+            if login or theme == 'system':
                 script(raw('''if (matchMedia('(prefers-color-scheme: dark)').matches) {
                     document.documentElement.dataset.theme = 'dark';
                     document.documentElement.classList.add('dark');
