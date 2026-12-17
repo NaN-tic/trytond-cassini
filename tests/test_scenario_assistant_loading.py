@@ -1019,8 +1019,17 @@ class TestAssistantLoading(ChatTestCase):
         expect(item).to_be_visible()
         expect(updates).not_to_contain_text('Wizard contextual update')
         item.click()
-        expect(updates.locator('.vs-help-update-content')).to_contain_text(
-            'Artifact update details.')
+        detail = updates.locator('.vs-help-update-content')
+        expect(detail).to_contain_text('Artifact update details.')
+        title = detail.locator('h1').first
+        date = detail.locator('h1 + p').first
+        body = detail.locator('p', has_text='Artifact update details.')
+        expect(title).to_contain_text('Artifact update')
+        size = 'el => parseFloat(getComputedStyle(el).fontSize)'
+        self.assertGreater(title.evaluate(size), body.evaluate(size) * 1.4)
+        self.assertLess(date.evaluate(size), body.evaluate(size))
+        color = 'el => getComputedStyle(el).color'
+        self.assertNotEqual(date.evaluate(color), body.evaluate(color))
         updates.get_by_role('button', name='Back', exact=True).click()
         expect(updates.locator('.vs-help-update-content')).to_have_count(0)
         expect(item).to_have_count(0)
