@@ -2271,6 +2271,25 @@ img:is(.vs-icon, .vs-search-result-icon, .vs-global-search-assistant-tip-icon) {
     min-inline-size: min(12rem, 100%);
 }
 
+.vs-field:has(> .vs-translate), .vs-translation {
+    display: flex;
+    align-items: center;
+    gap: .35rem;
+}
+
+.vs-translation {
+    margin-block: .6rem;
+}
+
+.vs-translation label {
+    white-space: nowrap;
+}
+
+.vs-field:has(> .vs-translate) > .vs-input, .vs-translation .vs-input {
+    min-width: 0;
+    flex: 1;
+}
+
 .vs-field-compact {
     display: inline-flex;
     min-width: 8rem;

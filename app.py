@@ -5628,6 +5628,87 @@ def saved_field_source(engine, tab_id, key, name):
     return renderer, definition, attributes
 
 
+class Translations(CassiniEndpoint):
+    "Read and edit translatable fields in the installed languages"
+    __name__ = 'cassini.translations'
+    _url = '/tab/<string:tab>/record/<string:record>/field/<string:field>/translations'
+
+    tab = fields.Char('Tab')
+    record = fields.Char('Record')
+    field = fields.Char('Field')
+
+    @handle_endpoint_errors
+    def render(self):
+        engine = self.engine
+        renderer, definition, attributes = saved_field_source(
+            engine, self.tab, self.record, self.field)
+        tab, stored, Model = renderer.tab, renderer.record, renderer.Model
+        field = Model._fields[self.field]
+        if (renderer.root.tag != 'form' or tab.get('relation_draft')
+                or tab.get('current_record') != self.record
+                or field._type not in {'char', 'text'}
+                or not getattr(field, 'translate', False)):
+            raise ValueError(_('Unknown field %s') % self.field)
+        if stored.get('dirty'):
+            raise ValueError(_('Save the record before adding translations.'))
+        readonly = (not tab.get('access', {}).get('write')
+            or renderer.states(definition, attributes)[0]
+            or decode_value(tab.get('context', {})).get('_datetime'))
+        request = current_request()
+        with check_access(), Transaction().set_context(decode_value(tab.get('context', {}))):
+            languages = Pool().get('ir.lang').search([('translatable', '=', True)])
+            if not languages:
+                raise ValueError(_('No other language available.'))
+            if request.method == 'POST':
+                if readonly:
+                    raise ValueError(_('This field is read-only'))
+                for lang in languages:
+                    key = 'translation-' + str(lang.id)
+                    if key in request.form:
+                        with Transaction().set_context(
+                                language=lang.code, fuzzy_translation=False):
+                            Model.write([Model(stored['id'])], {
+                                    self.field: request.form[key]})
+            else:
+                return self.dialog(Model, stored['id'], languages,
+                    definition['string'], field._type, readonly)
+        engine._load_form_record(tab, self.record)
+        engine.save()
+        return screen_and_close_modal_response(engine, tab)
+
+    def dialog(self, Model, record_id, languages, title, kind, readonly):
+        def read(language, fuzzy):
+            with Transaction().set_context(language=language, fuzzy_translation=fuzzy):
+                row, = Model.read([record_id], [self.field])
+                return row[self.field] or ''
+
+        with div(cls='vs-modal-backdrop') as backdrop:
+            with form(cls='vs-modal', role='dialog', aria_modal='true',
+                    aria_label=_('Translate'), hx_target='#screen-' + self.tab,
+                    hx_swap='outerHTML', hx_post=type(self).url(
+                        tab=self.tab, record=self.record, field=self.field)):
+                h2(title)
+                for lang in languages:
+                    key = 'translation-' + str(lang.id)
+                    value = read(lang.code, True)
+                    with div(cls='vs-translation'):
+                        label(lang.name, _for=key)
+                        if kind == 'text':
+                            textarea(value, id=key, name=key, cls='vs-input', disabled=True)
+                        else:
+                            input_(value=value, id=key, name=key, cls='vs-input', disabled=True)
+                        with label():
+                            input_(type='checkbox', data_edit_translation=key, disabled=readonly)
+                            span(_('Edit'))
+                        if value != read(lang.code, False):
+                            span(_('Fuzzy'), cls='vs-badge')
+                with div(cls='vs-dialog-actions'):
+                    button(_('Cancel'), type='button', cls='vs-button', data_close_modal='true')
+                    if not readonly:
+                        button(_('OK'), type='submit', cls='vs-button vs-button-primary')
+        return backdrop
+
+
 class CompanyValues(CassiniEndpoint):
     "Display the active user's company-specific values on demand"
     __name__ = 'cassini.company.values'

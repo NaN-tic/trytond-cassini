@@ -13,6 +13,13 @@
         target.addEventListener(type, handler, {...settings, signal: lifetime.signal});
     }
 
+    listen(document, "change", ({target}) => {
+        if (!target.matches("[data-edit-translation]")) return;
+        const input = target.form.elements.namedItem(target.dataset.editTranslation);
+        input.disabled = !target.checked;
+        if (target.checked) input.focus();
+    });
+
     const focusState = {
         id: null,
         start: null,
