@@ -3221,8 +3221,26 @@ class CassiniEngine:
                 names = [name for name in stored.get('dirty', []) if name not in by_company]
                 write_values = self._savable_values(
                     Model, values, baseline, names, x2many=stored.get('x2many'))
+                translations = stored.get('relation_translations', {})
+                for name in translations:
+                    if not write_values.get(name):
+                        write_values.pop(name, None)
                 if write_values:
                     Model.write([Model(record_id)], write_values)
+                for name, rows in translations.items():
+                    Target = Model._fields[name].get_target()
+                    # Ignore children removed after editing their translations.
+                    linked = {str(item.get('id') if isinstance(item, dict) else item)
+                        for item in values.get(name) or []}
+                    for key in linked.intersection(rows):
+                        changes = {}
+                        for field, languages in rows[key].items():
+                            for language, value in languages.items():
+                                changes.setdefault(language, {})[field] = value
+                        for language, updates in changes.items():
+                            with Transaction().set_context(language=language,
+                                    fuzzy_translation=False), check_access():
+                                Target.write([Target(int(key))], updates)
                 if by_company:
                     # Use the model's setters, not the backing SQL table:
                     # some fields share rows or have extra matching keys.
@@ -3376,6 +3394,16 @@ class CassiniEngine:
                     stored['values'].pop(name + '.', None)
                 break
 
+    @staticmethod
+    def stage_relation_translations(tab, source, name, key, updates):
+        # Keep translations out of the child values passed to on_change.
+        drafts = source.setdefault('relation_translations', {})
+        row = drafts.setdefault(name, {}).setdefault(key, {})
+        for field, languages in updates.items():
+            row.setdefault(field, {}).update(languages)
+        source['dirty'] = sorted(set(source.get('dirty', ())) | {name})
+        tab['dirty'] = True
+
     def _apply_relation_draft(self, tab, stored):
         """Merge the child into its parent's draft without writing to Tryton."""
         if not stored.get('new') and not stored.get('dirty'):
@@ -3418,6 +3446,13 @@ class CassiniEngine:
                 raise ValueError(_('Unknown related record'))
             items.append(replacement)
 
+        if stored.get('translations'):
+            self.stage_relation_translations(
+                parent, source, name, key, stored.pop('translations'))
+            if not changes:
+                stored['dirty'] = []
+                tab['dirty'] = False
+                return
         if tab['relation_origin']['record'].startswith('nested~'):
             self._apply_embedded_draft(parent, source, name, items)
         elif not parent.get('resource_relation'):
@@ -3543,6 +3578,8 @@ class CassiniEngine:
             return self.delete_record(tab_id, record_key)
         stored['values'] = stored.get('baseline', {}).copy()
         stored.pop('company_values', None)
+        stored.pop('relation_translations', None)
+        stored.pop('translations', None)
         stored['dirty'] = []
         if tab['view_type'] == 'form':
             self._load_form_record(tab, record_key)
