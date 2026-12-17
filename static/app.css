@@ -3111,7 +3111,6 @@ textarea.vs-input {
 
 .vs-notebook,
 .vs-page,
-.vs-paned,
 .vs-container {
     display: grid;
     grid-template-columns: repeat(12, minmax(0, 1fr));
@@ -3195,16 +3194,112 @@ textarea.vs-input {
     border-top: 1px solid var(--vs-line);
 }
 
-.vs-hpaned {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+.vs-paned {
+    --vs-split: .5;
+    display: flex;
+    min-height: 0;
+    align-self: stretch;
 }
 
 .vs-vpaned {
-    grid-template-columns: minmax(0, 1fr);
+    flex-direction: column;
+    height: clamp(20rem, 60dvh, 52rem);
 }
 
 .vs-paned > .vs-child {
-    grid-column: auto;
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: auto;
+    align-content: start;
+    padding: .25rem;
+}
+
+/* A single editor follows its pane, including when it has a heading. */
+.vs-paned > .vs-child:has(> .vs-field[data-widget="text"]:only-child,
+        > .vs-separator-block:first-child + .vs-field[data-widget="text"]:last-child) {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+
+    & > .vs-field {
+        flex: 1;
+        min-height: 0;
+        align-self: stretch;
+    }
+
+    & > .vs-field > textarea {
+        display: block;
+        height: 100%;
+        min-height: 0;
+        resize: none;
+    }
+}
+
+.vs-child:has(> .vs-paned:only-child) {
+    display: flex;
+    padding: 0;
+}
+
+.vs-child > .vs-paned:only-child {
+    flex: 1;
+    min-width: 0;
+}
+
+.vs-vpaned > .vs-child > .vs-paned:only-child {
+    height: 100%;
+}
+
+.vs-child:first-child:has(+ .vs-pane-handle) {
+    flex-grow: var(--vs-split);
+}
+
+.vs-pane-handle + .vs-child {
+    flex-grow: calc(1 - var(--vs-split));
+}
+
+.vs-pane-handle {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 1.5rem;
+    cursor: ew-resize;
+    touch-action: none;
+    user-select: none;
+    color: #858585;
+    background: linear-gradient(var(--vs-line), var(--vs-line)) center / 2px 100% no-repeat;
+}
+
+.vs-vpaned > .vs-pane-handle {
+    width: auto;
+    height: 1.5rem;
+    cursor: ns-resize;
+    background-size: 100% 2px;
+}
+
+.vs-pane-handle::after {
+    content: "";
+    width: .625rem;
+    height: 2.5rem;
+    border-radius: 1rem;
+    background: radial-gradient(circle, currentColor 1.4px, transparent 1.6px)
+        center / 100% .5rem var(--vs-panel-soft);
+    box-shadow: 0 0 0 1px currentColor;
+}
+
+.vs-vpaned > .vs-pane-handle::after {
+    width: 2.5rem;
+    height: .625rem;
+    background-size: .5rem 100%;
+}
+
+.vs-pane-handle:is(:hover, :focus-visible, :active) {
+    color: var(--vs-primary);
+    background-image: linear-gradient(currentColor, currentColor);
+}
+
+.vs-pane-handle:is(:hover, :focus-visible, :active)::after {
+    color: var(--vs-primary-contrast);
+    background-color: var(--vs-primary);
 }
 
 .vs-form-image {
@@ -6603,7 +6698,7 @@ td > .vs-tree-content {
        mobile records flow in XML order, including nested address forms. */
     .vs-form:is([data-record-key], #preferences-form),
     .vs-form:is([data-record-key], #preferences-form) :is(.vs-group, .vs-group-body, .vs-page,
-            .vs-container, .vs-paned, .vs-x2many-form) {
+            .vs-container, .vs-x2many-form) {
         grid-template-columns: min(33%, 10rem) minmax(0, 1fr) !important;
         gap: .35rem .6rem;
         align-items: center;
@@ -6612,7 +6707,7 @@ td > .vs-tree-content {
 
     .vs-form:is([data-record-key], #preferences-form) > *,
     .vs-form:is([data-record-key], #preferences-form) :is(.vs-group, .vs-group-body, .vs-page,
-            .vs-container, .vs-paned, .vs-x2many-form, .vs-notebook-page-widget) > * {
+            .vs-container, .vs-x2many-form, .vs-notebook-page-widget) > * {
         grid-area: auto / 1 / auto / -1 !important;
         min-width: 0 !important;
         max-width: 100%;

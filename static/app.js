@@ -1137,7 +1137,8 @@
                     !form.closest(".vs-modal-backdrop")) ||
                     !window.getSelection().isCollapsed || event.target.closest(
                         "[contenteditable], [draggable=true], .vs-table-wrap, " +
-                        ".vs-x2many-menu, .vs-local-tabs, .vs-code-widget, .vs-popup-menu")) return;
+                        ".vs-x2many-menu, .vs-local-tabs, .vs-code-widget, .vs-popup-menu, " +
+                        ".vs-pane-handle")) return;
             // Keep nested scroll surfaces native, including at either end.
             for (let node = event.target; node !== form; node = node.parentElement) {
                 if (node.scrollWidth > node.clientWidth &&
@@ -2674,7 +2675,71 @@
         }
     }
 
+    function initializePane(handle) {
+        const pane = handle.parentElement;
+        const horizontal = pane.classList.contains("vs-hpaned");
+        const axis = horizontal ? "clientX" : "clientY";
+        const size = horizontal ? "clientWidth" : "clientHeight";
+        const key = "cassini.pane." + pane.dataset.pane;
+        const direction = horizontal && getComputedStyle(pane).direction === "rtl" ? -1 : 1;
+        let ratio;
+        function setRatio(value, save=false) {
+            ratio = Math.min(.9, Math.max(.1, value));
+            pane.style.setProperty("--vs-split", ratio);
+            handle.setAttribute("aria-valuenow", Math.round(ratio * 100));
+            if (save) {
+                try { sessionStorage.setItem(key, ratio); } catch {}
+            }
+        }
+
+        let saved;
+        try { saved = Number(sessionStorage.getItem(key)); } catch {}
+        const position = pane.dataset.position;
+        const available = pane[size] - handle[size];
+        // Tryton specifies the initial divider position in pixels.
+        if (!saved && position && available <= 0) return;
+        setRatio(saved || (position && Number.isFinite(Number(position))
+            ? Number(position) / available : .5));
+
+        let drag;
+        handle.addEventListener("pointerdown", event => {
+            if (event.button !== 0 || drag) return;
+            event.preventDefault();
+            handle.setPointerCapture(event.pointerId);
+            drag = {id: event.pointerId, start: event[axis], ratio,
+                size: pane[size] - handle[size]};
+        });
+        handle.addEventListener("pointermove", event => {
+            if (drag?.id !== event.pointerId) return;
+            setRatio(drag.ratio + direction * (event[axis] - drag.start) / drag.size);
+        });
+        handle.addEventListener("pointercancel", event => {
+            if (drag?.id !== event.pointerId) return;
+            setRatio(drag.ratio);
+            drag = null;
+        });
+        handle.addEventListener("lostpointercapture", event => {
+            if (drag?.id !== event.pointerId) return;
+            setRatio(ratio, true);
+            drag = null;
+        });
+        handle.addEventListener("dblclick", () => setRatio(.5, true));
+        handle.addEventListener("keydown", event => {
+            const step = direction * (event.shiftKey ? .01 : .05);
+            if (event.key === (horizontal ? "ArrowLeft" : "ArrowUp")) {
+                setRatio(ratio - step, true);
+            } else if (event.key === (horizontal ? "ArrowRight" : "ArrowDown")) {
+                setRatio(ratio + step, true);
+            } else if (event.key === "Home") setRatio(0, true);
+            else if (event.key === "End") setRatio(1, true);
+            else return;
+            event.preventDefault();
+            event.stopPropagation();
+        });
+    }
+
     function initializeDynamicWidgets(root=document) {
+        root.querySelectorAll(".vs-pane-handle:not([aria-valuenow])").forEach(initializePane);
         initializeCharts(root);
         initializeCodeEditors(root);
     }
