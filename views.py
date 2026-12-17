@@ -4035,7 +4035,11 @@ class WorkspaceRenderer:
             letters = unicodedata.normalize('NFD', name)
             return ''.join(c for c in letters if not unicodedata.combining(c)), name
 
+        allowed = {menu.id for menu in Menu.search([
+                    ('id', 'in', [item[0] for item in favorites])])}
         for menu_id, name, icon_name in sorted(favorites, key=alphabetical):
+            if menu_id not in allowed:
+                continue
             action_url = menu_action_url(Menu(menu_id))
             if action_url:
                 favorite = a(

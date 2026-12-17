@@ -32,7 +32,8 @@ from trytond.modules.voyager.voyager import Component, Endpoint
 from trytond.pool import Pool
 from trytond.protocols.wrappers import (
     TRYTON_SESSION_COOKIE, add_auth_cookies, remove_auth_cookies)
-from trytond.transaction import Transaction, check_access, inactive_records
+from trytond.transaction import (
+    Transaction, check_access, inactive_records, without_check_access)
 from werkzeug.utils import redirect
 from werkzeug.wrappers import Response
 
@@ -289,6 +290,8 @@ def relation_source(engine, tab_id, record_key, field_name, *, dictionary=False)
             or field._type not in {
                 'many2one', 'one2one', 'one2many', 'many2many'}):
         raise ValueError(_('Unknown relation field'))
+    if not Pool().get('ir.model.access').check_relation(Parent.__name__, field_name):
+        raise ValueError(_('This relation is not readable'))
     renderer = WidgetRenderer(
         tab, record, view, editable=editable, endpoint=endpoint)
     return tab, record, view, renderer, Parent, field, endpoint
@@ -2280,7 +2283,7 @@ class Sessions(CassiniEndpoint):
                 if tab.get('kind') in {'window', 'dashboard', 'url'}
                 and not tab.get('relation_modal')
                 and not tab.get('resource_relation')
-                and tab['id'] not in opened]
+                and tab['id'] not in opened and engine.can_read_tab(tab)]
             if tabs:
                 sessions.append((workspace, tabs))
 
@@ -4423,10 +4426,11 @@ class TreeRelationNames(CassiniEndpoint):
         login = self.require_user()
         if login:
             return login
-        Model = Pool().get(self.model)
+        Model = self.engine.readable_model(self.model)
         field = Model._fields.get(self.field)
         if (not issubclass(Model, ModelStorage) or not field
-                or field._type not in WidgetRenderer.x2many_widgets):
+                or field._type not in WidgetRenderer.x2many_widgets
+                or not Pool().get('ir.model.access').check_relation(self.model, self.field)):
             raise ValueError(_('Unknown relation field'))
         tab = self.engine.interface.get_tab(self.tab) or {}
         context = decode_value(tab.get('context', {}))
@@ -4544,9 +4548,10 @@ class OpenAction(CassiniEndpoint):
         action = self.action
         if self.origin and self.model and self.record:
             action = engine.action_value(self.action)
-            Model = Pool().get(self.model)
+            Model = engine.readable_model(self.model)
+            origin, = Model.read([self.record], ['rec_name'])
             action['name'] = '%s (%s)' % (
-                action.get('name') or '', Model(self.record).rec_name)
+                action.get('name') or '', origin['rec_name'])
         tab = engine.open_action(action, data)
         if isinstance(tab, Response):
             return tab
@@ -8020,7 +8025,10 @@ class Preferences(CassiniEndpoint):
 
     def apply_preferences(self, engine, values):
         if values:
-            Pool().get('res.user').set_preferences(values)
+            # Tryton's set_preferences RPC restricts updates to the current
+            # user's preference fields, even without res.user write access.
+            with without_check_access():
+                Pool().get('res.user').set_preferences(values)
             from trytond.modules.voyager.voyager import CacheManager
             CacheManager.clear()
             if self.cache:

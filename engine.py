@@ -17,12 +17,13 @@ from sql import Column, For
 from sql.aggregate import Count
 from trytond import backend
 from trytond.model import ChatMixin, ModelSQL, fields
+from trytond.model.exceptions import AccessError
 from trytond.modules.xgettext import _
 from trytond.pool import Pool
 from trytond.pyson import PYSONDecoder, PYSONEncoder
 from trytond.tools import timezone
 from trytond.tools.domain_inversion import eval_domain
-from trytond.transaction import Transaction, check_access
+from trytond.transaction import Transaction, check_access, inactive_records
 
 from . import state
 from .search import (
@@ -159,6 +160,86 @@ class CassiniEngine:
         self.workspace = workspace
         self.interface = InterfaceState(decode_value(values['state']))
         self.initial_tab_strip = self.tab_strip_state()
+        if Transaction().check_access:
+            for tab in list(self.interface.tabs):
+                if not self.can_read_tab(tab):
+                    self.interface.close(tab['id'])
+
+    def readable_model(self, name):
+        Model = self.pool.get(name)
+        if name in {'cassini.workspace', 'www.session'} or 'read' not in Model.__rpc__:
+            raise AccessError(_('This relation is not readable'))
+        self.pool.get('ir.model.access').check(name)
+        return Model
+
+    def _can_read_view(self, Model, fields_):
+        # Reuse Tryton's invalidation on changes to model and field access.
+        name = Model.__name__
+        groups = self.pool.get('res.user').get_groups()
+        cache = Model._fields_view_get_cache
+        key = ('cassini.readable', name, Transaction().user, groups, tuple(fields_))
+        if not cache.get(key):
+            self.pool.get('ir.model.field.access').check(name, fields_)
+            Access = self.pool.get('ir.model.access')
+            for field in fields_:
+                if field in Model._fields and not Access.check_relation(name, field):
+                    return False
+            cache.set(key, True)
+        return True
+
+    def _can_read_records(self, Model, ids):
+        if not self.pool.get('ir.rule').domain_get(Model.__name__):
+            return True
+        # Function-field searchers in record rules may depend on the user.
+        ids = set(ids)
+        with inactive_records():
+            return not ids or Model.search(
+                [('id', 'in', list(ids))], order=[], count=True) == len(ids)
+
+    def can_read_tab(self, tab):
+        # A saved workspace may predate a change to groups, access or rules.
+        kind = tab.get('kind')
+        if kind not in {'window', 'wizard', 'dashboard'}:
+            return True
+        try:
+            context = self.context(decode_value(tab.get('context', {})),
+                decode_value(tab.get('data', {})))
+            with Transaction().set_context(context):
+                if kind == 'dashboard':
+                    Dashboard = self.readable_model('babi.dashboard')
+                    if not (self._can_read_view(Dashboard, ['name', 'view'])
+                            and self._can_read_records(Dashboard, [tab['dashboard']])):
+                        return False
+                    items = list(tab.get('dashboard_items', []))
+                    ids = set()
+                    while items:
+                        item = items.pop()
+                        items.extend(item.get('children', []))
+                        if item.get('widget'):
+                            ids.add(item['widget'])
+                    if not ids:
+                        return True
+                    Widget = self.readable_model('babi.widget')
+                    return (self._can_read_view(Widget, ['chart'])
+                        and self._can_read_records(Widget, ids))
+                if kind == 'wizard':
+                    Wizard = self.pool.get(tab['wizard_name'], type='wizard')
+                    with Transaction().set_context(action_id=tab['action'].get('id')):
+                        Wizard.check_access()
+                    Model = self.pool.get(tab['model'])
+                else:
+                    Model = self.readable_model(tab['model'])
+                form = tab.get('context_form')
+                if form and not self._can_read_view(
+                        self.pool.get(form['model']), form['view']['fields']):
+                    return False
+                if not self._can_read_view(Model, tab.get('view', {}).get('fields', {})):
+                    return False
+                return kind == 'wizard' or self._can_read_records(Model,
+                    (row['id'] for row in tab.get('records', {}).values()
+                        if row.get('id')))
+        except (AccessError, KeyError):
+            return False
 
     def tab_strip_state(self):
         return (self.interface.data['active_tab'], [
@@ -188,6 +269,8 @@ class CassiniEngine:
                 })
         if extra:
             context.update(extra)
+        if Transaction().check_access:
+            context['_check_access'] = True
         return context
 
     def start_user_actions(self, action_ids):
@@ -210,6 +293,9 @@ class CassiniEngine:
                 break
 
     def open_menu(self, menu_id):
+        Menu = self.pool.get('ir.ui.menu')
+        if not Menu.search([('id', '=', int(menu_id))], limit=1):
+            raise ValueError(_('Unknown menu item'))
         ActionKeyword = self.pool.get('ir.action.keyword')
         actions = ActionKeyword.get_keyword(
             'tree_open', ('ir.ui.menu', int(menu_id)))
@@ -222,12 +308,12 @@ class CassiniEngine:
                 })
 
     def open_resource(self, model_name, record_id, title=None):
-        Model = self.pool.get(model_name)
+        Model = self.readable_model(model_name)
         record_id = int(record_id)
-        record = Model(record_id)
+        record, = Model.read([record_id], ['rec_name'])
         action = {
             'id': None,
-            'name': title or record.rec_name,
+            'name': title or record['rec_name'],
             'type': 'ir.action.act_window',
             'res_model': model_name,
             'res_id': record_id,
@@ -689,7 +775,7 @@ class CassiniEngine:
         model_name = values.get('model')
         if not isinstance(model_name, str) or not model_name:
             raise ValueError(_('Invalid shared tab'))
-        self.pool.get(model_name)
+        self.readable_model(model_name)
 
         view_types = values.get('view_types')
         view_ids = values.get('view_ids')
@@ -840,6 +926,7 @@ class CassiniEngine:
 
     def _open_window(
             self, action, data, extra_context, reuse=True, relation=False):
+        self.readable_model(action.get('res_model') or data.get('res_model'))
         base_context = self.context(extra_context, data)
         action_context = evaluate(
             action.get('pyson_context'), base_context, {}) or {}
