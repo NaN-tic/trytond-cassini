@@ -80,6 +80,21 @@ class TestReport(WebTestCase):
         expect(page.locator('.vs-screen')).to_be_visible()
         print_menu = page.locator(
             'details.vs-action-popup', has_text='Graph')
+        graph = print_menu.get_by_role(
+            'menuitem', name='Graph', exact=True, include_hidden=True)
+        expect(graph).to_be_disabled()
+        selected = page.locator('.vs-row input[name="selected"]').first
+        selected.check()
+        expect(graph).to_be_enabled()
+        action_url = graph.get_attribute('hx-post')
+        selected.uncheck()
+        expect(graph).to_be_disabled()
+        response = page.request.post(self.base_url + action_url,
+            headers={'HX-Request': 'true'})
+        self.assertIn('Select a record first', response.text())
+        expect(page.locator('.vs-wizard')).to_have_count(0)
+        selected.check()
+        expect(graph).to_be_enabled()
         print_menu.locator('summary').click()
         expect(print_menu).to_have_attribute('open', '')
         page.locator('.vs-active-panel').click(
