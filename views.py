@@ -48,10 +48,16 @@ def search_placeholder(assistant_available):
 def window_title(label, title):
     # Sao shows the path in either the tab or the toolbar, based on width.
     path, separator, name = title.rpartition(' / ')
-    if separator:
-        label.add(span(path + separator, cls='vs-title-path'))
+    if separator or len(title) > 80:
         label['title'] = title
-    label.add(name)
+    if len(title) > 80 and separator:
+        label.add(span(title[:77] + '...', cls='vs-title-path'))
+        label.add(span(name if len(name) <= 80 else name[:77] + '...',
+                cls='vs-title-short'))
+    else:
+        if separator:
+            label.add(span(path + separator, cls='vs-title-path'))
+        label.add(name if len(name) <= 80 else name[:77] + '...')
 
 
 def help_updates(tab, filter_, *, wizard=None, update=None):
