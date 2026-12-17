@@ -25,7 +25,7 @@ from trytond.transaction import Transaction
 from .engine import (
     RECORD_COUNT_LIMIT, combine_domains, evaluate,
     menu_action_url, search_field_definitions)
-from .icons import filter_icon, icon, toolbox_icon
+from .icons import filter_icon, icon, share_icon, toolbox_icon
 from .search import (
     date_format, search_domain_parser, time_format, to_local_datetime)
 from .state import decode_value
@@ -714,7 +714,7 @@ class ViewRenderer:
                                 data_shortcut_action='share',
                                 data_share_tab=ShareTabLink.url(tab=tab['id']),
                                 data_share_title=tab['title']):
-                            icon('link')
+                            share_icon()
                             span(_('Share tab'))
                         hr(cls='vs-popup-separator')
                         with button(

@@ -158,6 +158,7 @@ class TestURLActionsShare(WebTestCase):
         window_menu = page.locator('details.vs-window-menu')
         share = window_menu.get_by_role('menuitem', name='Share tab')
         expect(share).to_be_visible()
+        expect(share.locator('svg.vs-icon')).to_be_visible()
         self.assertEqual(link_requests, [])
         with page.expect_response('**/tab/*/share') as generated:
             share.click()
