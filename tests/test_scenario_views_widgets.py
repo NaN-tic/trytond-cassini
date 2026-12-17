@@ -477,7 +477,7 @@ class TestViewsWidgets(WebTestCase):
             f'{self.base_url}/{self.database}/cassini/',
             wait_until='domcontentloaded')
         expect(page.locator('link[rel="icon"]')).to_have_attribute(
-            'href', '/cassini-icons/tryton-icon.png')
+            'href', '/cassini-static/cassini-orbit-192.png')
         page.locator('#username').fill(self.user)
         page.get_by_role('button', name='Sign in').click()
         page.locator('#password').fill(self.password)
