@@ -129,6 +129,14 @@ class TestEditableTree(WebTestCase):
         beta = page.locator(
             '.vs-row', has=page.locator(
                 'input[value="Editable Beta"]'))
+        dialog = page.locator('.vs-relation-search-dialog')
+        for action in ('add', 'remove'):
+            alpha.locator(f'[data-tree-relation-action="{action}"]').click()
+            expect(dialog).to_be_visible()
+            dialog.locator('[data-relation-search-row]').first.click()
+            dialog.locator('[data-relation-search-confirm]').click()
+            expect(dialog).to_be_hidden()
+        expect(alpha.locator('[data-tree-relation-action="remove"]')).to_have_count(0)
         alpha_name = alpha.locator('[data-field="name"] input')
         alpha_name.press('Control+A')
         with page.expect_response(
