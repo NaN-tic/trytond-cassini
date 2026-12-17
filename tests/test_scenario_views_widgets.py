@@ -986,6 +986,16 @@ class TestViewsWidgets(WebTestCase):
         self.assertLessEqual(abs(
             link_content['buttonCenter']
             - link_content['contentCenter']), 1)
+        for name in ('date', 'datetime', 'time', 'email', 'callto', 'url'):
+            field = page.locator(f'[data-field="{name}_value"]')
+            entry = field.locator('.vs-input')
+            accessory = field.locator('.vs-temporal-picker, .vs-url-open')
+            entry.focus()
+            expect(entry).to_have_css('border-bottom-color', 'rgb(51, 122, 183)')
+            for prop in ('border-bottom', 'box-shadow'):
+                style = entry.evaluate(
+                    '(el, prop) => getComputedStyle(el).getPropertyValue(prop)', prop)
+                expect(accessory).to_have_css(prop, style)
         date_input = page.locator(
             '[data-field="date_value"] [data-temporal-input]')
         expect(date_input).to_have_attribute('type', 'text')
@@ -996,6 +1006,8 @@ class TestViewsWidgets(WebTestCase):
             date_input.fill('3/4/25')
             date_input.blur()
         expect(date_input).to_have_value('03/04/2025')
+        expect(page.locator('[data-field="date_value"] .vs-temporal-picker')
+            ).to_have_css('border-bottom-color', 'rgb(215, 156, 54)')
         with page.expect_response(
                 lambda response: '/field/date_value' in response.url):
             date_input.fill('0101')
@@ -1534,6 +1546,13 @@ class TestViewsWidgets(WebTestCase):
         relation = page.locator(
             '[data-field="many2one_value"] [data-relation-input]')
         relation.click()
+        expect(relation).to_have_css('border-bottom-color', 'rgb(51, 122, 183)')
+        icons = page.locator('[data-field="many2one_value"] .vs-relation-icon')
+        expect(icons).to_have_count(2)
+        for prop in ('border-bottom', 'box-shadow'):
+            style = relation.evaluate('(el, prop) => getComputedStyle(el).getPropertyValue(prop)', prop)
+            for icon in icons.all():
+                expect(icon).to_have_css(prop, style)
         page.emulate_media(reduced_motion='no-preference')
         page.evaluate('''() => {
             window.completionOpenings = 0;
