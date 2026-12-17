@@ -320,7 +320,9 @@ class WidgetRenderer:
         if (self.record.get('new') or not self.record.get('id')
                 or name not in self.record.get('dirty', ())):
             return False
-        if name in self.record.get('company_values', {}):
+        if (name in self.record.get('company_values', {})
+                or name in self.record.get('translations', {})
+                or name in self.record.get('relation_translations', {})):
             return True
         baseline = self.record.get('baseline', {})
         return (name not in baseline
@@ -442,18 +444,26 @@ class WidgetRenderer:
                         span(symbol, cls='vs-field-symbol vs-symbol-end')
             else:
                 wrapper.add(control)
-            if (self.endpoint == 'record' and self.root.tag == 'form'
-                    and field and field._type in {'char', 'text'}
-                    and getattr(field, 'translate', False)
-                    and not self.tab.get('relation_draft')):
+            if (field and field._type in {'char', 'text'}
+                    and getattr(field, 'translate', False) and self.can_translate()):
                 title = _('Translate')
                 with button(type='button', cls='vs-icon-button vs-translate',
                         title=title, aria_label=title, disabled=not self.record.get('id'),
                         hx_get=self.pool.get('cassini.translations').url(
-                            tab=self.tab['id'], record=self.record['key'], field=name),
+                            tab=self.tab['id'], record=self.relation_source_key(), field=name),
                         hx_target='#modal'):
                     icon('translate')
         return wrapper
+
+    def can_translate(self):
+        if self.root.tag != 'form' or self.endpoint not in {'record', 'x2many'}:
+            return False
+        if self.endpoint == 'record' and not self.tab.get('relation_draft'):
+            return True
+        # A child translation needs a saved parent to own the draft.
+        return (self.tab.get('kind') == 'window'
+            and self.tab['relation_origin']['record'].isdigit()
+            and not (self.endpoint == 'x2many' and self.tab.get('relation_draft')))
 
     def get_symbol(self, value, definition, attributes):
         """Return the symbol and position defined for a numeric field."""
@@ -908,8 +918,9 @@ class WidgetRenderer:
             height = attributes.get('height')
             if str(height).isdigit():
                 common['style'] = 'height:%spx;min-height:0' % height
+            # The HTML parser consumes one leading newline in a textarea.
             return textarea(
-                stringify(value), rows=6 if widget == 'dict' else 5, **common)
+                '\n' + stringify(value), rows=6 if widget == 'dict' else 5, **common)
 
         if widget == 'chart':
             try:
