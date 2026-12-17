@@ -3792,18 +3792,19 @@
         chatScroll = null;
     });
 
-    // Mobile Safari can shrink and pan the visual viewport for the keyboard.
-    function fitHelpViewport() {
+    // On iOS browser controls and the keyboard can shrink and pan the
+    // visual viewport independently of the fixed layout viewport.
+    function fitMobileViewport() {
         const viewport = window.visualViewport;
-        if (!viewport || !compactLayout.matches || viewport.scale !== 1) return;
-        const app = document.querySelector("#cassini.vs-panel-help");
-        if (!app) return;
-        app.style.setProperty("--help-top", viewport.offsetTop + "px");
-        app.style.setProperty("--help-height", viewport.height + "px");
+        if (!viewport || viewport.scale !== 1) return;
+        const style = document.documentElement.style;
+        style.setProperty("--vs-viewport-top", viewport.offsetTop + "px");
+        style.setProperty("--vs-viewport-height", viewport.height + "px");
     }
     if (window.visualViewport) {
-        listen(window.visualViewport, "resize", fitHelpViewport);
-        listen(window.visualViewport, "scroll", fitHelpViewport);
+        listen(window.visualViewport, "resize", fitMobileViewport);
+        listen(window.visualViewport, "scroll", fitMobileViewport);
+        fitMobileViewport();
     }
 
     // Measure wrapped lines at the available width, without a scrollbar
@@ -3826,7 +3827,6 @@
         if (!panel) {
             return;
         }
-        fitHelpViewport();
         const chat = panel.querySelector("#assistant-chat");
         if (!chat || chat.dataset.initialized) return;
         chat.dataset.initialized = "true";

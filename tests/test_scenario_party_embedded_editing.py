@@ -327,7 +327,33 @@ class TestPartyEmbeddedEditing(WebTestCase):
             '.vs-relation-navigation-position')).to_have_text('2 / 3')
         dialog.get_by_role('button', name='Next', exact=True).click()
         expect(email).to_have_value('second@example.test')
-        dialog.get_by_role('button', name='Cancel', exact=True).click()
+
+        # On iOS the browser controls and keyboard can shrink and pan
+        # the visible area without resizing the layout viewport.
+        desktop = page.viewport_size
+        page.set_viewport_size({'width': 390, 'height': 844})
+        cancel = dialog.get_by_role('button', name='Cancel', exact=True)
+        for top, height in ((0, 670), (70, 315), (0, 650)):
+            page.evaluate('''([top, height]) => {
+                Object.defineProperties(visualViewport, {
+                    offsetTop: {value: top, configurable: true},
+                    height: {value: height, configurable: true},
+                });
+                visualViewport.dispatchEvent(new Event('resize'));
+            }''', [top, height])
+            dialog.evaluate('node => node.scrollTop = node.scrollHeight')
+            self.assertGreaterEqual(dialog.bounding_box()['y'], top)
+            for button in (cancel, dialog.get_by_role('button', name='OK', exact=True)):
+                box = button.bounding_box()
+                self.assertGreaterEqual(box['y'], top)
+                self.assertLessEqual(box['y'] + box['height'], top + height)
+        cancel.click()
+        page.evaluate('''() => {
+            delete visualViewport.offsetTop;
+            delete visualViewport.height;
+            visualViewport.dispatchEvent(new Event('resize'));
+        }''')
+        page.set_viewport_size(desktop)
         expect(dialog).to_have_count(0)
         expect(contact_values).to_have_count(3)
 
