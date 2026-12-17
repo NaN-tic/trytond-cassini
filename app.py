@@ -3760,7 +3760,7 @@ class MenuIcon(CassiniEndpoint):
             return Response('', status=404)
         return Response(Icon(self.icon_id).icon, content_type='image/svg+xml',
             headers={
-                'Cache-Control': 'private, max-age=300',
+                'Cache-Control': 'private, max-age=86400',
                 'Content-Security-Policy': "default-src 'none'; sandbox",
                 'X-Content-Type-Options': 'nosniff',
                 })
