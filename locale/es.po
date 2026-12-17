@@ -3903,3 +3903,7 @@ msgstr "La empresa no está disponible"
 msgctxt "xgettext:x:"
 msgid "Changing company will close all open tabs."
 msgstr "Al cambiar de empresa se cerrarán todas las pestañas abiertas."
+
+msgctxt "xgettext:x:"
+msgid "This calculated field cannot be sorted."
+msgstr "Este campo calculado no se puede ordenar."
