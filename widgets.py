@@ -776,11 +776,7 @@ class WidgetRenderer:
             with div(cls='vs-x2many-toolbar vs-dict-toolbar'):
                 span(attributes.get('string') or definition['string'])
                 if not readonly and str(attributes.get('create', 1)) != '0':
-                    source = self.record['key']
-                    if self.endpoint == 'x2many':
-                        origin = self.tab['relation_origin']
-                        source = 'child~%s~%s~%s' % (
-                            origin['record'], origin['field'], source)
+                    source = self.relation_source_key()
                     url = self.pool.get('cassini.dict.keys').url(
                         tab=self.tab['id'], record=source, field=name)
                     suggestions = field_id + '-suggestions'
@@ -1038,11 +1034,7 @@ class WidgetRenderer:
             return control
 
         if widget in self.relation_widgets:
-            source_key = self.record['key']
-            if self.endpoint == 'x2many':
-                origin = self.tab['relation_origin']
-                source_key = 'child~%s~%s~%s' % (
-                    origin['record'], origin['field'], source_key)
+            source_key = self.relation_source_key()
             relation_value = value
             if isinstance(relation_value, (list, tuple)):
                 relation_value = (
@@ -2464,6 +2456,13 @@ class WidgetRenderer:
             aria_valuetext=text or None, title=text or None,
             style=f'--vs-progress-width:{width:f}%')
 
+    def relation_source_key(self):
+        key = self.record['key']
+        if self.endpoint == 'x2many':
+            origin = self.tab['relation_origin']
+            return 'child~%s~%s~%s' % (origin['record'], origin['field'], key)
+        return key
+
     def tree_relation_actions(self, name, definition, attributes):
         readonly, _required, invisible = self.states(definition, attributes)
         if (not self.editable or readonly or invisible
@@ -2480,7 +2479,7 @@ class WidgetRenderer:
                 continue
             with button(type='button', cls='vs-relation-icon',
                     title=title, aria_label=title, data_tree_relation_action=action,
-                    hx_get=Search.url(tab=self.tab['id'], record=self.record['key'],
+                    hx_get=Search.url(tab=self.tab['id'], record=self.relation_source_key(),
                         field=name, operation='remove' if action == 'remove' else ''),
                     hx_target='#modal', hx_swap='innerHTML'):
                 icon(action)
