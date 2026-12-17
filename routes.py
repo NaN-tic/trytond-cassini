@@ -128,6 +128,23 @@ def version(request, database_name):
             })
 
 
+def login_user_id(pool):
+    # Voyager needs a preferences context even before Tryton authentication.
+    # This user is never bound to the browser's session.
+    User = pool.get('res.user')
+    configured = config.getint('voyager', 'user_id')
+    if configured and User.search([
+                ('id', '=', configured), ('active', '=', True)], limit=1):
+        return configured
+    if 'administrator' not in User._fields:
+        return pool.get('ir.model.data').get_id('res', 'user_admin')
+    # Since Tryton 8.2 administrators are ordinary records without an XML ID.
+    users = User.search([
+            ('administrator', '=', True), ('active', '=', True), ('id', '>', 0),
+            ], order=[('id', 'ASC')], limit=1)
+    return users[0].id if users else None
+
+
 @app.route(
     '/<database_name>/cassini/',
     defaults={'path': None}, methods=['GET', 'POST'])
@@ -140,8 +157,11 @@ def version(request, database_name):
 def web(request, pool, path):
     Site = pool.get('www.site')
     started = perf_counter()
+    user_id = cassini_user_id(request) or login_user_id(pool)
+    if not user_id:
+        return Response(status=503)
     response = Site.dispatch(
-        'cassini', None, request, 1,
+        'cassini', None, request, user_id,
         f'/{Transaction().database.name}/cassini')
     duration = (perf_counter() - started) * 1000
     response.headers['X-Cassini-Version'] = CLIENT_VERSION
