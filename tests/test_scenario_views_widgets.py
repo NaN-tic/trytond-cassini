@@ -1193,9 +1193,9 @@ class TestViewsWidgets(WebTestCase):
                 })''')
         self.assertLessEqual(
             max(character_centers) - min(character_centers), 2)
-        boolean_box = page.locator(
-            '[data-field="boolean_value"] '
-            'input[type="checkbox"]').bounding_box()
+        boolean = page.locator('[data-field="boolean_value"] input[type="checkbox"]')
+        expect(boolean).to_have_css('cursor', 'pointer')
+        boolean_box = boolean.bounding_box()
         self.assertLessEqual(boolean_box['width'], 20)
         self.assertLessEqual(boolean_box['height'], 20)
         form_button = page.get_by_role(
