@@ -2889,10 +2889,25 @@
         const response = await fetch(url, {redirect: "error", cache: "no-store"});
         if (!response.ok) return;
         const options = await response.json();
-        if (!options || options.pushEnabled === "true" ||
-                document.querySelector(".vs-push-offer")) return;
+        if (!options || document.querySelector(".vs-push-offer")) return;
         const key = pushPreference(options);
-        try { if (localStorage.getItem(key)) return; } catch {}
+        let preference;
+        try { preference = localStorage.getItem(key); } catch {}
+        if (preference === "1") return;
+        // A Tryton session can outlive the browser subscription or vice versa.
+        // Restore only this account's previously granted device opt-in.
+        const enabled = options.pushEnabled === "true";
+        if (Notification.permission === "granted" &&
+                (enabled || preference === "enabled")) {
+            const registration = await navigator.serviceWorker.getRegistration(options.pushScope);
+            const subscription = registration?.scope === new URL(options.pushScope, location.href).href
+                && await registration.pushManager.getSubscription();
+            if (enabled && subscription) return;
+            const restore = document.createElement("button");
+            Object.assign(restore.dataset, options, {pushEnabled: "false"});
+            if (await changePushSubscription(restore, true)) return;
+        }
+        options.pushEnabled = "false";
         const dialog = document.createElement("dialog");
         dialog.className = "vs-push-offer";
         const enable = document.createElement("button");
@@ -2920,7 +2935,7 @@
 
     listen(window, "appinstalled", () => offerPush().catch(() => {}));
 
-    async function changePushSubscription(button) {
+    async function changePushSubscription(button, restoring = false) {
         const {pushScope: scope, pushKey: key, pushEnabled} = button.dataset;
         const enable = pushEnabled !== "true";
         button.disabled = true;
@@ -2930,7 +2945,8 @@
                 showClientNotice(tr("This browser does not support push notifications."), true);
                 return;
             }
-            if (enable && await Notification.requestPermission() !== "granted") {
+            if (enable && Notification.permission !== "granted" &&
+                    await Notification.requestPermission() !== "granted") {
                 showClientNotice(tr("Notification permission was denied."), true);
                 return;
             }
@@ -2966,16 +2982,17 @@
             if (result.status !== 204) throw new Error("Push subscription");
             try {
                 const key = pushPreference(button.dataset);
-                if (enable) localStorage.removeItem(key);
+                if (enable) localStorage.setItem(key, "enabled");
                 else localStorage.setItem(key, "1");
             } catch {}
             button.dataset.pushEnabled = String(enable);
             button.textContent = enable ? tr("Disable notifications on this device")
                 : tr("Enable notifications on this device");
-            showClientNotice(enable ? tr("Notifications enabled on this device.")
+            if (!restoring) showClientNotice(enable ? tr("Notifications enabled on this device.")
                 : tr("Notifications disabled on this device."));
+            return true;
         } catch {
-            showClientNotice(tr("Could not change push notifications."), true);
+            if (!restoring) showClientNotice(tr("Could not change push notifications."), true);
         } finally {
             button.disabled = false;
         }
@@ -6603,7 +6620,9 @@
         }
         initializeShell();
         if (!resuming && (navigator.standalone ||
-                matchMedia("(display-mode: standalone)").matches)) {
+                matchMedia("(display-mode: standalone), (display-mode: minimal-ui)").matches ||
+                matchMedia("(pointer: coarse)").matches ||
+                window.Notification?.permission === "granted")) {
             offerPush().catch(() => {});
         }
         const notification = location.hash.match(/^#notification-(\d+)$/);
