@@ -7,7 +7,7 @@ from trytond.modules.voyager.voyager import (
     CACHE_ENABLED, CACHE_TIMEOUT, VoyagerCache)
 from trytond.pool import Pool, PoolMeta
 from trytond.protocols.wrappers import remove_auth_cookies
-from trytond.transaction import Transaction
+from trytond.transaction import Transaction, check_access
 from werkzeug.utils import redirect
 from werkzeug.wrappers import Response
 
@@ -226,6 +226,9 @@ class Site(metaclass=PoolMeta):
                     response.delete_cookie('session_id', path='/')
                     return response
                 request.environ['cassini.www_session'] = session
+                # Voyager switches to the session user, but unlike Tryton's
+                # RPC dispatcher it does not enable ORM access checks.
+                context = check_access()
             elif request.path in public_paths or request.path.startswith(
                     prefix + '/login/share/'):
                 Lang = Pool().get('ir.lang')

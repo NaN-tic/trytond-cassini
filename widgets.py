@@ -1190,7 +1190,7 @@ class WidgetRenderer:
             title = ''
             if model and record_id.isdigit():
                 try:
-                    title = self.pool.get(model)(int(record_id)).rec_name
+                    title = self.relation_title({'relation': model}, record_id)
                 except KeyError:
                     pass
             suggestions_id = field_id + '-suggestions'
@@ -1794,25 +1794,22 @@ class WidgetRenderer:
         OpenRelationRecord = self.pool.get(
             'cassini.open.relation.record')
         relation = definition.get('relation')
+        relation_access = self.model_access(relation) if relation else {}
+        if not relation_access.get('read'):
+            return div(id=field_id + '-input', cls='vs-hidden')
         depth = self.tab.get('_x2many_form_depth', 0)
         record_key = self.record['key']
         if depth:
             # Nested panels have independent navigation but no draft editor.
             readonly = True
             record_key = self.record['relation_key']
-            if (depth >= 2 or self.tab.get('kind') not in {'window', 'wizard'}
-                    or not relation or not self.model_access(relation)['read']):
+            if depth >= 2 or self.tab.get('kind') not in {'window', 'wizard'}:
                 with div(id=field_id + '-input', cls='vs-x2many-panel') as control:
                     with div(cls='vs-x2many-menu'):
                         label(attributes.get('string') or definition.get('string')
                             or name, cls='vs-x2many-string')
                         span(str(len(value or [])), cls='vs-x2many-badge')
                 return control
-        relation_access = {
-            'read': False, 'write': False,
-            'create': False, 'delete': False}
-        if relation:
-            relation_access.update(self.model_access(relation))
         modal_target = (
             '#relation-modal'
             if self.endpoint == 'preferences' else '#modal')
@@ -2395,7 +2392,8 @@ class WidgetRenderer:
             cache = self.render_cache.setdefault('relation_titles', {})
             key = relation, int(record_id)
             if key not in cache:
-                cache[key] = self.pool.get(relation)(key[1]).rec_name
+                cache[key] = self.related_names(
+                    self.pool.get(relation), [key[1]]).get(key[1], '')
             return cache[key]
         except Exception:
             return ''
@@ -2552,14 +2550,13 @@ class WidgetRenderer:
                 if related:
                     value = related.get('rec_name', value)
                 else:
-                    Relation = self.pool.get(definition['relation'])
-                    value = Relation(int(value)).rec_name
+                    value = self.relation_title(definition, value)
             except Exception:
                 pass
         elif widget == 'reference' and value:
             try:
                 model, record_id = value.split(',', 1)
-                value = self.pool.get(model)(int(record_id)).rec_name
+                value = self.relation_title({'relation': model}, record_id)
                 relation, relation_value = model, record_id
             except Exception:
                 pass
