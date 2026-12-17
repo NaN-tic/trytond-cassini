@@ -2053,7 +2053,7 @@ class WidgetRenderer:
                                 hx_target='#workspace',
                                 hx_swap='outerHTML'):
                             icon('open')
-                    if can_delete:
+                    if can_delete and widget != 'many2many':
                         with button(
                                 type='button',
                                 cls='vs-icon-button vs-mobile-tools',
