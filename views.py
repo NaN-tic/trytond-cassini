@@ -2509,8 +2509,7 @@ class ViewRenderer:
                                                 else:
                                                     renderer.display(
                                                         name, node.attrib)
-                                                    if (editable and not embedded
-                                                            and widget == 'many2many'):
+                                                    if editable and widget == 'many2many':
                                                         renderer.tree_relation_actions(
                                                             name, definition, node.attrib)
                                                 for affix in node:
