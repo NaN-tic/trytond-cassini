@@ -18,6 +18,10 @@ class TestProductNavigation(WebTestCase):
         super().setUpClass()
         with Transaction().start(cls.database, 1) as transaction:
             pool = Pool()
+            Lang = pool.get('ir.lang')
+            ca, = Lang.search([('code', '=', 'ca')])
+            Lang.write([ca], {'translatable': True})
+            cls.catalan = ca.id
             unit = pool.get('ir.model.data').get_id('product', 'uom_unit')
             category, = pool.get('product.category').create([{'name': 'Footwear'}])
             with set_company(create_company()):
@@ -28,7 +32,8 @@ class TestProductNavigation(WebTestCase):
                             'type': 'goods',
                             'list_price': Decimal('45.50'),
                             'products': [('create', [
-                                        {'cost_price': Decimal('12.50')}
+                                        {'cost_price': Decimal('12.50'),
+                                            'description': 'First line\nSecond line'}
                                         for _ in range(count)])],
                             } for name, count in [
                             ('Assorted sizes', 48), ('Basic item', 1),
@@ -48,6 +53,10 @@ class TestProductNavigation(WebTestCase):
                         'order': '[["name", "ASC"]]',
                         'act_window_views': [('create', [{
                                         'sequence': 1, 'view': view.id,
+                                        }, {
+                                        'sequence': 2,
+                                        'view': pool.get('ir.model.data').get_id(
+                                            'product', 'template_view_form'),
                                         }])],
                         }])
             pool.get('ir.ui.menu').create([{
@@ -85,6 +94,59 @@ class TestProductNavigation(WebTestCase):
         page.reload()
         expect(values).to_have_text(expected)
         expect(rows.nth(1)).to_contain_text('12.50')
+
+        # Translate the existing variant in the template's embedded form.
+        rows.nth(1).dblclick()
+        variants = page.locator('[data-field="products"]')
+        description = variants.locator('[data-field="description"]')
+        expect(description.locator('textarea')).to_have_value('First line\nSecond line')
+        translate = description.locator('.vs-translate')
+        translate.click()
+        dialog = page.get_by_role('dialog', name='Translate', exact=True)
+        key = f'translation-{self.catalan}'
+        entry = dialog.locator(f'textarea#{key}')
+        expect(entry).to_be_disabled()
+        dialog.locator(f'[data-edit-translation="{key}"]').check()
+        translated = '\nPrimera línia\n\n  Segona línia & <text>\n'
+        entry.fill(translated)
+        dialog.get_by_role('button', name='OK').click()
+        expect(dialog).to_have_count(0)
+        with Transaction().start(self.database, 1, context={'language': 'ca'}):
+            Product = Pool().get('product.product')
+            variant, = Product.search([('template.name', '=', 'Basic item')])
+            self.assertEqual(variant.description, 'First line\nSecond line')
+        page.reload()
+        translate.click()
+        expect(entry).to_have_value(translated)
+        dialog.get_by_role('button', name='Cancel').click()
+        with page.expect_response('**/save'):
+            page.get_by_role('button', name='Save', exact=True).click()
+        with Transaction().start(self.database, 1, context={'language': 'ca'}):
+            self.assertEqual(Product(variant.id).description, translated)
+        page.reload()
+        expect(description.locator('textarea')).to_have_value('First line\nSecond line')
+        translate.click()
+        expect(entry).to_have_value(translated)
+        dialog.get_by_role('button', name='Cancel').click()
+
+        variants.get_by_role('button', name='Open', exact=True).first.click()
+        popup = page.locator('.vs-relation-record-dialog')
+        popup.locator('[data-field="description"] .vs-translate').click()
+        expect(entry).to_have_value(translated)
+        dialog.locator(f'[data-edit-translation="{key}"]').check()
+        entry.fill('Discard this translation')
+        dialog.get_by_role('button', name='OK').click()
+        expect(dialog).to_have_count(0)
+        popup.get_by_role('button', name='OK', exact=True).click()
+        expect(popup).to_have_count(0)
+        translate.click()
+        expect(entry).to_have_value('Discard this translation')
+        dialog.get_by_role('button', name='Cancel').click()
+        page.get_by_role('button', name='Reload/Undo', exact=True).click()
+        page.get_by_role('button', name='Discard', exact=True).click()
+        translate.click()
+        expect(entry).to_have_value(translated)
+        dialog.get_by_role('button', name='Cancel').click()
 
         # A category opens a different tree of the same model. Simulate
         # widths saved with less horizontal space on the same display.

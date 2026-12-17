@@ -5658,18 +5658,46 @@ class Translations(CassiniEndpoint):
     @handle_endpoint_errors
     def render(self):
         engine = self.engine
-        renderer, definition, attributes = saved_field_source(
-            engine, self.tab, self.record, self.field)
-        tab, stored, Model = renderer.tab, renderer.record, renderer.Model
-        field = Model._fields[self.field]
-        if (renderer.root.tag != 'form' or tab.get('relation_draft')
-                or tab.get('current_record') != self.record
-                or field._type not in {'char', 'text'}
+        tab = engine.interface.get_tab(self.tab)
+        embedded = self.record.startswith('child~')
+        popup = tab and tab.get('relation_draft')
+        pending = {}
+        if embedded:
+            if self.record.count('~') != 3:
+                raise ValueError(_('Unknown related record'))
+            _prefix, key, relation, item = self.record.split('~')
+            parent, info, attrs = saved_field_source(engine, self.tab, key, relation)
+            modes, state = parent.x2many_state(parent.record, relation, info['type'], attrs)
+            if (state.get('current') not in {None, item}
+                    or state.get('view', modes[0]) != 'form' or parent.root.tag != 'form'):
+                raise ValueError(_('Unknown related record'))
+            renderer = embedded_form_renderer(engine, self.tab, key, relation, item)
+            definition = renderer.view['fields'].get(self.field)
+            attributes = field_attributes(renderer.view, self.field)
+            if (not renderer.record.get('id') or not definition or not attributes
+                    or renderer.states(definition, attributes)[2]):
+                raise ValueError(_('Unknown field %s') % self.field)
+            source = parent.record
+        else:
+            key = self.record
+            renderer, definition, attributes = saved_field_source(
+                engine, self.tab, key, self.field)
+        stored, Model = renderer.record, renderer.Model
+        field = Model._fields.get(self.field)
+        if (not renderer.can_translate() or tab.get('current_record') != key
+                or not field or field._type not in {'char', 'text'}
                 or not getattr(field, 'translate', False)):
             raise ValueError(_('Unknown field %s') % self.field)
-        if stored.get('dirty'):
+        if popup:
+            _parent, source, relation, _items = engine._relation_draft_source(tab)
+            item = key
+        if embedded or popup:
+            pending = dict(source.get('relation_translations', {}).get(
+                relation, {}).get(item, {}).get(self.field, {}))
+            pending.update(stored.get('translations', {}).get(self.field, {}))
+        if set(stored.get('dirty', ())).difference(stored.get('translations', {})):
             raise ValueError(_('Save the record before adding translations.'))
-        readonly = (not tab.get('access', {}).get('write')
+        readonly = (not renderer.editable or not tab.get('access', {}).get('write')
             or renderer.states(definition, attributes)[0]
             or decode_value(tab.get('context', {})).get('_datetime'))
         request = current_request()
@@ -5680,22 +5708,36 @@ class Translations(CassiniEndpoint):
             if request.method == 'POST':
                 if readonly:
                     raise ValueError(_('This field is read-only'))
+                updates = {}
                 for lang in languages:
-                    key = 'translation-' + str(lang.id)
-                    if key in request.form:
+                    name = 'translation-' + str(lang.id)
+                    if name in request.form:
+                        updates[lang.code] = request.form[name]
+                if embedded and updates:
+                    engine.stage_relation_translations(
+                        tab, source, relation, item, {self.field: updates})
+                elif popup and updates:
+                    drafts = stored.setdefault('translations', {})
+                    drafts.setdefault(self.field, {}).update(updates)
+                    stored['dirty'] = sorted(set(stored.get('dirty', ())) | {self.field})
+                    tab['dirty'] = True
+                else:
+                    for language, value in updates.items():
                         with Transaction().set_context(
-                                language=lang.code, fuzzy_translation=False):
-                            Model.write([Model(stored['id'])], {
-                                    self.field: request.form[key]})
+                                language=language, fuzzy_translation=False):
+                            Model.write([Model(stored['id'])], {self.field: value})
             else:
                 return self.dialog(Model, stored['id'], languages,
-                    definition['string'], field._type, readonly)
-        engine._load_form_record(tab, self.record)
+                    definition['string'], field._type, readonly, pending)
+        if not embedded and not popup:
+            engine._load_form_record(tab, self.record)
         engine.save()
         return screen_and_close_modal_response(engine, tab)
 
-    def dialog(self, Model, record_id, languages, title, kind, readonly):
+    def dialog(self, Model, record_id, languages, title, kind, readonly, pending):
         def read(language, fuzzy):
+            if language in pending:
+                return pending[language]
             with Transaction().set_context(language=language, fuzzy_translation=fuzzy):
                 row, = Model.read([record_id], [self.field])
                 return row[self.field] or ''
@@ -5712,7 +5754,7 @@ class Translations(CassiniEndpoint):
                     with div(cls='vs-translation'):
                         label(lang.name, _for=key)
                         if kind == 'text':
-                            textarea(value, id=key, name=key, cls='vs-input', disabled=True)
+                            textarea('\n' + value, id=key, name=key, cls='vs-input', disabled=True)
                         else:
                             input_(value=value, id=key, name=key, cls='vs-input', disabled=True)
                         with label():
