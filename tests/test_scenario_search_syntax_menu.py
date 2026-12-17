@@ -59,9 +59,72 @@ class TestSearchSyntaxMenu(WebTestCase):
                         'action': str(action),
                         'parent': section.id,
                         }])
+            Widget = pool.get('cassini.test.widget')
+            Widget.create([
+                    {'char_value': 'Both', 'selection_value': 'marked',
+                        'multiselection_value': ('first', 'second')},
+                    {'char_value': 'One', 'selection_value': 'draft',
+                        'multiselection_value': ('first',)},
+                    ])
+            choices, = View.create([{
+                        'model': Widget.__name__, 'type': 'tree',
+                        'data': '<tree><field name="char_value"/>'
+                            '<field name="selection_value"/>'
+                            '<field name="multiselection_value"/></tree>',
+                        }])
+            choice_action, = ActionWindow.create([{
+                        'name': 'Search Choices', 'res_model': Widget.__name__,
+                        'domain': '[]', 'context': '{}', 'search_value': '[]',
+                        }])
+            ActionWindowView.create([{
+                        'sequence': 1, 'view': choices.id,
+                        'act_window': choice_action.id}])
+            Menu.create([{'name': 'Search Choices', 'action': str(choice_action)}])
             Group.fields_view_get(view_id=view.id, view_type='tree')
             Group.view_toolbar_get()
             transaction.commit()
+
+    @browser()
+    def test_selection(self, page: Page):
+        self.login(page)
+        page.locator('[data-panel-option="menu"]').click()
+        page.get_by_role('button', name='Search Choices', exact=True).click()
+        search = page.locator('.vs-active-panel .vs-search-input')
+        completion = page.locator('.vs-search-completion')
+        table = page.locator('.vs-table tbody')
+        filters = page.locator('.vs-filter-popup')
+        for field, title, key, label in [
+                ('selection_value', 'Selection', 'marked', 'Marked'),
+                ('multiselection_value', 'Multi-selection', 'second', 'Second')]:
+            search.fill(title[:3])
+            completion.get_by_role('option', name=title + ':', exact=True).click()
+            query = f'{title}: {label}'
+            option = completion.get_by_role('option', name=query, exact=True)
+            expect(option).to_be_visible()
+            search.fill(query[:-2])
+            option.click()
+            expect(search).to_have_value(query)
+            expect(completion).to_be_hidden()
+            with page.expect_response('**/search'):
+                search.press('Enter')
+            expect(table.get_by_text('Both', exact=True)).to_be_visible()
+            expect(table.get_by_text('One', exact=True)).to_have_count(0)
+            search.fill('')
+            with page.expect_response('**/search'):
+                search.press('Enter')
+            expect(table.get_by_text('One', exact=True)).to_be_visible()
+            filters.locator('summary').click()
+            filters.locator(f'[name="filter__{field}__value"]').select_option(key)
+            with page.expect_response('**/search'):
+                filters.get_by_role('button', name='Find').click()
+            expect(search).to_have_value(query)
+            expect(table.get_by_text('Both', exact=True)).to_be_visible()
+            expect(table.get_by_text('One', exact=True)).to_have_count(0)
+
+        search.fill('Multi-selection: First;')
+        completion.get_by_role(
+            'option', name='Multi-selection: First;Second', exact=True).click()
+        expect(search).to_have_value('Multi-selection: First;Second')
 
     @browser()
     def test(self, page: Page):
