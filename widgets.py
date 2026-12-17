@@ -320,6 +320,8 @@ class WidgetRenderer:
         if (self.record.get('new') or not self.record.get('id')
                 or name not in self.record.get('dirty', ())):
             return False
+        if name in self.record.get('company_values', {}):
+            return True
         baseline = self.record.get('baseline', {})
         return (name not in baseline
             or self.values.get(name) != decode_value(baseline[name]))
@@ -334,14 +336,12 @@ class WidgetRenderer:
             and 'company' in Model.multivalue_model(name)._fields)
 
     def company_button(self, name):
-        title = _('Company values')
-        with button(type='button', cls='vs-icon-button vs-company-values',
-                title=title, aria_label=title, disabled=not self.record.get('id'),
-                hx_get=self.pool.get('cassini.company.values').url(
-                    tab=self.tab['id'], record=self.record['key'], field=name),
-                hx_target='#modal') as trigger:
-            icon('search')
-        return trigger
+        return button(_('(multiple values)'), type='button',
+            cls='vs-link vs-company-values', aria_haspopup='dialog',
+            disabled=not self.record.get('id'),
+            hx_get=self.pool.get('cassini.company.values').url(
+                tab=self.tab['id'], record=self.record['key'], field=name),
+            hx_target='#modal')
 
     def render(self, name, attributes=None, compact=False):
         attributes = dict(attributes or {})
@@ -689,6 +689,9 @@ class WidgetRenderer:
             'cls': 'vs-input',
             'hx_preserve': 'true',
             }
+        if self.endpoint == 'company':
+            values['name'] = field_id
+            values.pop('hx_preserve')
         values.update(self.htmx(name, field_id, widget))
         return values
 
@@ -2400,6 +2403,8 @@ class WidgetRenderer:
                     role='option',
                     data_relation_choice=record_id,
                     data_relation_title=title)
+            if not search_url:
+                return suggestions
             with div(cls='vs-relation-completion-actions'):
                 button(
                     _('Search…'), type='button',

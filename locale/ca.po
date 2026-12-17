@@ -3932,3 +3932,11 @@ msgstr "Desa el registre abans d’afegir-hi traduccions."
 msgctxt "xgettext:x:"
 msgid "No other language available."
 msgstr "No hi ha cap altre idioma disponible."
+
+msgctxt "xgettext:x:"
+msgid "(multiple values)"
+msgstr "(múltiples valors)"
+
+msgctxt "xgettext:x:"
+msgid "Company"
+msgstr "Empresa"
