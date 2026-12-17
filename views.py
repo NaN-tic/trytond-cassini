@@ -3377,11 +3377,26 @@ class ViewRenderer:
                 with div(
                         cls='vs-paned vs-' + child.tag,
                         style=layout_style,
+                        data_pane=dom_id(tab['id'], tab['model'], attributes['id']),
                         data_position=attributes.get('position')) as paned:
                     self.form_children(
                         paned, child, renderer, tab, record, child_path,
                         state_readonly, columns)
                 parent.add(paned)
+            elif child.tag == 'child' and node.tag in {'hpaned', 'vpaned'}:
+                if index == 1 and len(node) == 2:
+                    parent.add(span(
+                        cls='vs-pane-handle', role='separator', tabindex='0',
+                        aria_label=_('Resize'), aria_valuemin=10, aria_valuemax=90,
+                        aria_orientation=(
+                            'vertical' if node.tag == 'hpaned' else 'horizontal')))
+                child_columns = attributes.get('col', 4)
+                with div(cls='vs-container vs-child',
+                        style=self.form_grid_style(child, child_columns)) as pane:
+                    self.form_children(
+                        pane, child, renderer, tab, record, child_path,
+                        state_readonly, child_columns)
+                parent.add(pane)
             elif child.tag == 'separator':
                 with div(
                         cls='vs-separator-block',

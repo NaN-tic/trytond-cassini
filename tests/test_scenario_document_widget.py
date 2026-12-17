@@ -27,7 +27,21 @@ class TestDocumentWidget(WebTestCase):
             Widget.create([{
                         'binary_value': b'%PDF-1.4\n%%EOF',
                         'binary_filename': 'preview.pdf',
-                        'char_value': 'Document Widget',
+                        'char_value': 'Comandes web',
+                        'email_value': 'equip@example.org',
+                        'one2many_value': [('create', [
+                                {'name': 'Revisar els requisits'},
+                                {'name': 'Preparar les dades de prova'},
+                                {'name': 'Validar el circuit de vendes'},
+                                {'name': 'Formar els usuaris'},
+                                ])],
+                        'text_value': 'Centralitzar les comandes de les botigues al Tryton.\n\n'
+                            'Cada comanda ha de conservar la referència original i el canal '
+                            'de venda per facilitar el seguiment dels enviaments.',
+                        'html_value': '17 de desembre\n'
+                            'Hem validat el primer lot de comandes.\n\n'
+                            '16 de desembre\n'
+                            'S’ha acordat el format de les referències amb l’equip de vendes.',
                         'boolean_value': True,
                         'document_value': (
                             b'<html><body>Cassini document preview</body>'
@@ -102,6 +116,41 @@ class TestDocumentWidget(WebTestCase):
                         'name': 'Cassini Document Widget',
                         'action': str(action),
                         }])
+            split, = View.create([{
+                        'model': 'cassini.test.widget', 'type': 'form',
+                        'data': (
+                            '<form>'
+                            '<hpaned id="project" position="480">'
+                            '<child id="overview">'
+                            '<separator string="Projecte" id="project_title" colspan="4"/>'
+                            '<label name="char_value" string="Nom"/>'
+                            '<field name="char_value" colspan="3"/>'
+                            '<label name="email_value" string="Contacte"/>'
+                            '<field name="email_value" colspan="3"/>'
+                            '<separator string="Tasques" id="tasks" colspan="4"/>'
+                            '<field name="one2many_value" string="Planificació" '
+                            'readonly="1" colspan="4"/>'
+                            '</child>'
+                            '<child id="detail">'
+                            '<vpaned id="notes">'
+                            '<child id="description">'
+                            '<separator string="Descripció" id="description_title" colspan="4"/>'
+                            '<field name="text_value" colspan="4"/>'
+                            '</child>'
+                            '<child id="log">'
+                            '<separator string="Notes de seguiment" id="log_title" colspan="4"/>'
+                            '<field name="html_value" colspan="4"/>'
+                            '</child>'
+                            '</vpaned>'
+                            '</child>'
+                            '</hpaned>'
+                            '</form>'),
+                        }])
+            layout, = ActionWindow.create([{
+                        'name': 'Projectes', 'res_model': 'cassini.test.widget',
+                        'act_window_views': [('create', [{'sequence': 1, 'view': split.id}])],
+                        }])
+            Menu.create([{'name': 'Projectes', 'action': str(layout)}])
             transaction.commit()
 
     @browser()
@@ -114,7 +163,7 @@ class TestDocumentWidget(WebTestCase):
                 'button', name='Cassini Document Widget', exact=True).click()
 
         number = page.locator('[data-field="char_value"] input')
-        expect(number).to_have_value('Document Widget')
+        expect(number).to_have_value('Comandes web')
         width, content = number.evaluate(
             'input => [input.clientWidth, input.scrollWidth]')
         self.assertGreater(width, 0)
@@ -204,3 +253,56 @@ class TestDocumentWidget(WebTestCase):
             box = control.bounding_box()
             self.assertGreaterEqual(box['x'], 0)
             self.assertLessEqual(box['x'] + box['width'], 390)
+
+        page.set_viewport_size({'width': 1230, 'height': 820})
+        page.emulate_media(reduced_motion='reduce')
+        menu = page.locator('[data-panel-option="menu"]')
+        menu.click()
+        page.get_by_role('button', name='Projectes', exact=True).click()
+        horizontal = page.locator('.vs-hpaned > .vs-pane-handle')
+        vertical = page.locator('.vs-vpaned > .vs-pane-handle')
+        expect(horizontal).to_have_css('cursor', 'ew-resize')
+        expect(vertical).to_have_css('cursor', 'ns-resize')
+        left = page.locator('.vs-hpaned > .vs-child').first
+        top = page.locator('.vs-vpaned > .vs-child').first
+        self.assertAlmostEqual(left.bounding_box()['width'], 480, delta=5)
+        menu.click()
+        expect(menu).to_have_attribute('aria-pressed', 'false')
+        width = left.bounding_box()['width']
+        height = top.bounding_box()['height']
+        editor = top.locator('textarea')
+        editor_height = editor.bounding_box()['height']
+        expect(vertical).to_have_css('color', 'rgb(133, 133, 133)')
+        horizontal.hover()
+        expect(horizontal).to_have_css('color', 'rgb(51, 122, 183)')
+        for handle, dx, dy in ((horizontal, 110, 0), (vertical, 0, -55)):
+            handle.hover()
+            x, y = handle.evaluate('''node => {
+                const r = node.getBoundingClientRect();
+                return [r.x + r.width / 2, r.y + r.height / 2];
+            }''')
+            page.mouse.down()
+            page.mouse.move(x + dx, y + dy, steps=6)
+            page.mouse.up()
+        self.assertAlmostEqual(left.bounding_box()['width'], width + 110, delta=2)
+        self.assertAlmostEqual(top.bounding_box()['height'], height - 55, delta=2)
+        self.assertAlmostEqual(editor.bounding_box()['height'], editor_height - 55, delta=2)
+        page.reload(wait_until='domcontentloaded')
+        expect(vertical).to_be_visible()
+        self.assertAlmostEqual(left.bounding_box()['width'], width + 110, delta=2)
+        self.assertAlmostEqual(top.bounding_box()['height'], height - 55, delta=2)
+        page.get_by_role('button', name='User menu').click()
+        page.get_by_role('menuitem', name='Switch light/dark mode').click()
+        expect(page.locator('html')).to_have_attribute('data-theme', 'dark')
+        vertical.hover()
+        expect(horizontal).to_have_css('color', 'rgb(133, 133, 133)')
+        expect(vertical).to_have_css('color', 'rgb(128, 191, 242)')
+        vertical.press('ArrowDown')
+        self.assertGreater(top.bounding_box()['height'], height - 55)
+        horizontal.dblclick()
+        expect(horizontal).to_have_attribute('aria-valuenow', '50')
+        page.set_viewport_size({'width': 390, 'height': 820})
+        expect(horizontal).to_be_in_viewport()
+        expect(vertical).to_be_in_viewport()
+        self.assertLess(horizontal.bounding_box()['x'] + horizontal.bounding_box()['width'],
+            vertical.bounding_box()['x'] + 1)
