@@ -5389,6 +5389,11 @@ td > .vs-tree-content {
     width: 40%;
 }
 
+.vs-company-dialog .vs-table tbody :is(th, td) {
+    border-bottom: 0;
+    box-shadow: none;
+}
+
 .vs-company-dialog .vs-table tbody th {
     position: static;
     background: transparent;
