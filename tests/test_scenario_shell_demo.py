@@ -238,7 +238,7 @@ class TestShellDemo(WebTestCase):
 
         icon_path = f'/{self.database}/cassini/menu/icon/{self.settings_icon}'
         with page.expect_response(
-                lambda response: response.url == self.base_url + icon_path
+                lambda response: response.url.split('?')[0] == self.base_url + icon_path
                 ) as resource:
             menu_panel.click()
         self.assertEqual(resource.value.status, 200)
