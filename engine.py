@@ -2757,7 +2757,10 @@ class CassiniEngine:
         parent = self.interface.get_tab(origin.get('tab'))
         if not parent or parent.get('kind') != 'window':
             return None, None
-        stored = parent.get('records', {}).get(origin.get('record'))
+        if origin.get('record', '').startswith('nested~'):
+            parent, stored, _, _ = self._relation_draft_source(tab)
+        else:
+            stored = parent.get('records', {}).get(origin.get('record'))
         if not stored:
             return None, None
         return tab.get('relation_parent_field'), self.relation_parent(parent, stored)
@@ -2790,7 +2793,8 @@ class CassiniEngine:
                     if item.get('id') and item.get('values'):
                         item = dict(
                             {'id': item['id']},
-                            **decode_value(item['values']))
+                            **self._record_values(field.get_target(),
+                                decode_value(item['values'])))
                     else:
                         item = decode_value(item)
                     item.pop('__key__', None)
@@ -3087,7 +3091,7 @@ class CassiniEngine:
                         item_values = item['values']
                         operations.append((
                                 'write', [item['id']], self._savable_values(
-                                    Target, item_values, {},
+                                    Target, item_values, item.get('baseline', {}),
                                     item_values.keys())))
                 value = operations
             result[name] = value
@@ -3237,7 +3241,15 @@ class CassiniEngine:
     def _relation_draft_source(self, tab):
         origin = tab['relation_origin']
         parent = self._tab(origin['tab'])
-        if parent['kind'] == 'wizard':
+        if origin['record'].startswith('nested~'):
+            from .app import field_attributes, x2many_source
+            parent, source, view, renderer, _, field, _ = x2many_source(
+                self, parent['id'], origin['record'], origin['field'], popup=True)
+            if (not renderer.editable or field._type != 'one2many'
+                    or renderer.states(view['fields'][origin['field']],
+                        field_attributes(view, origin['field']))[0]):
+                raise ValueError(_('This relation field is read-only'))
+        elif parent['kind'] == 'wizard':
             source = parent
         else:
             source = parent['records'].get(origin['record'])
@@ -3282,13 +3294,17 @@ class CassiniEngine:
             if WidgetRenderer.x2many_item_key(item, index) != key:
                 continue
             if not stored.get('new'):
-                draft = item.get('values', {}) if isinstance(item, dict) else {}
+                existing = item if isinstance(item, dict) else {}
+                draft = existing.get('values', {})
                 for field in stored['dirty']:
                     draft.pop(field, None)
                 draft.update(changes)
                 replacement = (
-                    {'id': stored['id'], 'values': draft}
+                    dict(existing, id=stored['id'], values=draft)
                     if draft else stored['id'])
+                if draft and stored.get('relation_baseline'):
+                    replacement.setdefault('baseline', {}).update(
+                        stored['relation_baseline'])
             items[index] = replacement
             break
         else:
@@ -3296,7 +3312,9 @@ class CassiniEngine:
                 raise ValueError(_('Unknown related record'))
             items.append(replacement)
 
-        if not parent.get('resource_relation'):
+        if tab['relation_origin']['record'].startswith('nested~'):
+            self._apply_embedded_draft(parent, source, name, items)
+        elif not parent.get('resource_relation'):
             Parent = self.pool.get(parent['model'])
             # Tryton expects plain child values for on_change. Keep the
             # IDs, draft keys and sparse writes in the workspace afterwards.
@@ -3310,6 +3328,31 @@ class CassiniEngine:
         state.update(current=key, selected=[key])
         stored['dirty'] = []
         tab['dirty'] = False
+
+    def _apply_embedded_draft(self, parent, source, name, items):
+        # Recompute the embedded form before merging it into the outer
+        # draft. Keep the sparse line edits separate from on_change data.
+        Model = self.pool.get(parent['model'])
+        values = decode_value(source['values'])
+        record = Model(source['id'], **self._record_values(Model, values))
+        before = encode_value(record._default_values)
+        setattr(record, name, self._record_values(Model, {name: items})[name])
+        record.on_change({name})
+        dependent = self._dependent_fields(parent['view'], {name})
+        if dependent:
+            record.on_change_with(dependent)
+        changes = self._record_changes(record, before)
+        changes[name] = items
+        baseline = decode_value(source.get('baseline') or values)
+        # Existing children are already linked. Only write the edits.
+        previous = [item['id'] if isinstance(item, dict) else item
+            for item in baseline.get(name) or [] if not isinstance(item, dict)
+            or item.get('id')]
+        origin = dict(parent['relation_origin'], tab=parent['id'], item=source['key'])
+        self._apply_relation_draft(dict(parent, relation_origin=origin),
+            dict(source, values=encode_value(dict(values, **changes)),
+                dirty=list(changes), baseline=encode_value(baseline),
+                relation_baseline={name: previous}))
 
     def save_relation_draft(self, tab_id):
         tab = self._tab(tab_id, kind='window')

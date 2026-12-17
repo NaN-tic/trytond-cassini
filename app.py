@@ -338,7 +338,7 @@ def relation_input_source(
         renderer.Model, field, 'x2many')
 
 
-def x2many_source(engine, tab_id, record_key, field_name):
+def x2many_source(engine, tab_id, record_key, field_name, *, popup=False):
     if not record_key.startswith('nested~'):
         return relation_source(engine, tab_id, record_key, field_name)
 
@@ -351,7 +351,8 @@ def x2many_source(engine, tab_id, record_key, field_name):
             or not definition.get('relation')
             or not renderer.model_access(definition['relation'])['read']):
         raise ValueError(_('Unknown relation field'))
-    renderer.editable = False
+    if not popup or field._type != 'one2many':
+        renderer.editable = False
     return (renderer.tab, renderer.record, renderer.view, renderer,
         renderer.Model, field, 'nested')
 
@@ -4477,12 +4478,11 @@ class OpenRelationRecord(CassiniEndpoint):
                 'record': self.source_record,
                 'field': self.field,
                 }
-            source = (relation_input_source
-                if self.source_record.startswith('child~') else x2many_source)
-            (
-                _tab, stored, view, renderer,
-                _Parent, field, _endpoint,
-                ) = source(engine, self.tab, self.source_record, self.field)
+            args = engine, self.tab, self.source_record, self.field
+            source = (relation_input_source(*args)
+                if self.source_record.startswith('child~')
+                else x2many_source(*args, popup=True))
+            (_tab, stored, view, renderer, _Parent, field, _endpoint) = source
             if field._type == 'one2many':
                 definition = view['fields'][self.field]
                 if definition['relation'] != self.model:
