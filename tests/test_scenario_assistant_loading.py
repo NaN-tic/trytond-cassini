@@ -1117,10 +1117,22 @@ class TestAssistantLoading(ChatTestCase):
         wizard_help = wizard_dialog.get_by_role(
             'button', name='Help', exact=True)
         expect(wizard_help).to_be_visible()
+        def left_of(first, second):
+            left = first.bounding_box()
+            right = second.bounding_box()
+            self.assertLessEqual(left['x'] + left['width'], right['x'])
+
+        left_of(wizard_help, wizard_dialog.locator('.vs-wizard-header h2'))
         wizard_help.click()
         wizard_dialog = page.get_by_role(
             'dialog', name='Cassini Help Wizard')
-        expect(wizard_dialog.locator('.vs-wizard-help')).to_be_visible()
+        help_panel = wizard_dialog.locator('.vs-wizard-help')
+        expect(help_panel).to_be_visible()
+        left_of(help_panel, wizard_dialog.locator('.vs-wizard > .vs-wizard-content'))
+        expect(help_panel).to_have_css('border-right-style', 'solid')
+        updates = help_panel.get_by_role('tab', name='Updates', exact=True)
+        docs = help_panel.get_by_role('tab', name='Documentation', exact=True)
+        expect(updates).to_have_attribute('aria-selected', 'true')
         expect(wizard_dialog.get_by_role(
             'button', name='Help', exact=True)).to_have_attribute(
                 'aria-pressed', 'true')
@@ -1147,7 +1159,8 @@ class TestAssistantLoading(ChatTestCase):
                 '.vs-wizard-help')).to_be_visible()
         viewport = page.viewport_size
         page.set_viewport_size({'width': 390, 'height': 780})
-        wizard_dialog.get_by_role('button', name='Documentation', exact=True).click()
+        docs.click()
+        expect(docs).to_have_attribute('aria-selected', 'true')
         result = wizard_dialog.locator('.vs-help-document-result')
         expect(result).to_contain_text('Wizard instructions')
         result.click()
@@ -1156,7 +1169,8 @@ class TestAssistantLoading(ChatTestCase):
         self.assertTrue(wizard_dialog.evaluate('el => el.scrollWidth <= el.clientWidth'))
         wizard_dialog.get_by_role('button', name='Back', exact=True).click()
         expect(result).to_be_visible()
-        wizard_dialog.get_by_role('button', name='Updates', exact=True).click()
+        updates.click()
+        expect(updates).to_have_attribute('aria-selected', 'true')
         expect(contextual_update).to_be_visible()
         page.set_viewport_size(viewport)
         page.get_by_role(
