@@ -1173,8 +1173,9 @@ class WidgetRenderer:
                             icon('open')
                     completion = str(attributes.get(
                         'completion', '1')).lower() not in {'0', 'false', 'no'}
-                    # A POST would collect every row's query from the dialog form.
-                    lookup = 'hx_get' if self.endpoint == 'company' else 'hx_post'
+                    # A POST collects all inputs named query in a dialog form.
+                    lookup = ('hx_get' if self.endpoint in {'company', 'wizard'}
+                        else 'hx_post')
                     input_(
                         id=field_id + '-input',
                         type='text',
