@@ -813,6 +813,17 @@
         return datePart + "T" + timePart;
     }
 
+    // Native date/time inputs build expensive browser controls, even when
+    // transparent. Activate a tree picker before the pointer clicks it.
+    function activateTemporalPicker(event) {
+        const picker = event.target;
+        if (picker.type === "button" && picker.dataset?.temporalPickerInput) {
+            picker.type = picker.dataset.temporalPickerInput;
+        }
+    }
+    listen(document, "pointerover", activateTemporalPicker, true);
+    listen(document, "pointerdown", activateTemporalPicker, true);
+
     function setTemporalValue(input, date) {
         input.value = date ? temporalFormat(date, input.dataset.temporalFormat) : "";
         input.dataset.temporalValue = date ? temporalISO(

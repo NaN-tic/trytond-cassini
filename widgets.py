@@ -177,7 +177,7 @@ class HierarchyWidget:
 
 def temporal_input(
         widget, local_value, date_format_, time_format_, common, title,
-        readonly=False):
+        readonly=False, *, lazy_picker=False):
     if widget == 'date':
         format_ = date_format_
         input_type = 'date'
@@ -217,10 +217,11 @@ def temporal_input(
                         title=title):
                     icon('date')
                 input_(
-                    type=input_type, value=picker_value,
+                    type='button' if lazy_picker else input_type,
+                    value=picker_value,
                     tabindex='-1', aria_hidden='true',
                     cls='vs-temporal-picker-input',
-                    data_temporal_picker_input='true')
+                    data_temporal_picker_input=input_type)
     return control
 
 
@@ -636,8 +637,16 @@ class WidgetRenderer:
             UpdateField = self.pool.get('cassini.update.field')
             record = (
                 'context' if self.endpoint == 'context' else self.record['key'])
-            url = UpdateField.url(
-                tab=self.tab['id'], record=record, field=name)
+            if self.endpoint == 'record' and self.root.tag == 'tree':
+                key = ('field_url', self.tab['id'], name)
+                if key not in self.render_cache:
+                    self.render_cache[key] = UpdateField.url(
+                        tab=self.tab['id'], record='__record__', field=name)
+                url = self.render_cache[key].replace(
+                    '/record/__record__/', f'/record/{record}/')
+            else:
+                url = UpdateField.url(
+                    tab=self.tab['id'], record=record, field=name)
         else:
             return {}
 
@@ -731,12 +740,19 @@ class WidgetRenderer:
         values.update(self.htmx(name, field_id, widget))
         return values
 
-    def temporal_control(
-            self, widget, value, definition, common, readonly):
+    @cached_property
+    def temporal_context(self):
+        if self.format_context is not None:
+            return self.format_context
         context = dict(
             self.pool.get('res.user').get_preferences(context_only=True))
         context.update(Transaction().context)
         context.update(decode_value(self.tab.get('context', {})))
+        return context
+
+    def temporal_control(
+            self, widget, value, definition, common, readonly):
+        context = self.temporal_context
         date_format_ = date_format(context)
         time_format_ = self.evaluate(
             definition.get('format'), '%H:%M:%S') or '%H:%M:%S'
@@ -751,7 +767,8 @@ class WidgetRenderer:
             common['hx_vals'] = json.dumps({'temporal_part': widget})
         return temporal_input(
             widget, value, date_format_, time_format_, common,
-            definition.get('string') or '', readonly)
+            definition.get('string') or '', readonly,
+            lazy_picker=self.root.tag == 'tree')
 
     def url_control(
             self, widget, value, definition, attributes, common, readonly,
@@ -2673,13 +2690,7 @@ class WidgetRenderer:
                 return value or ''
             return div(value or '', cls='vs-value vs-html')
         elif widget in self.date_widgets and value:
-            context = self.format_context
-            if context is None:
-                context = dict(
-                    self.pool.get('res.user').get_preferences(
-                        context_only=True))
-                context.update(Transaction().context)
-                context.update(decode_value(self.tab.get('context', {})))
+            context = self.temporal_context
             if isinstance(value, datetime):
                 value = to_local_datetime(value, context)
             date_format_ = date_format(context)
