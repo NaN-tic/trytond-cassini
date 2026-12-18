@@ -64,6 +64,8 @@ class TestAssistantLoading(ChatTestCase):
                             '- Reply\n- Archive',
                             '# Conversation lines',
                             'Browse {model:nantic.chat.conversation.line}.',
+                            '# Wizard instructions',
+                            'Select a site in {model:www.uri.builder.ask}.',
                             ], 1)])
             conversation = Conversation(
                 identifier='12345678-1234-1234-1234-123456789012',
@@ -1143,6 +1145,20 @@ class TestAssistantLoading(ChatTestCase):
         expect(page.get_by_role(
             'dialog', name='Cassini Help Wizard').locator(
                 '.vs-wizard-help')).to_be_visible()
+        viewport = page.viewport_size
+        page.set_viewport_size({'width': 390, 'height': 780})
+        wizard_dialog.get_by_role('button', name='Documentation', exact=True).click()
+        result = wizard_dialog.locator('.vs-help-document-result')
+        expect(result).to_contain_text('Wizard instructions')
+        result.click()
+        expect(wizard_dialog.locator('.vs-help-document-content')).to_contain_text(
+            'Select a site')
+        self.assertTrue(wizard_dialog.evaluate('el => el.scrollWidth <= el.clientWidth'))
+        wizard_dialog.get_by_role('button', name='Back', exact=True).click()
+        expect(result).to_be_visible()
+        wizard_dialog.get_by_role('button', name='Updates', exact=True).click()
+        expect(contextual_update).to_be_visible()
+        page.set_viewport_size(viewport)
         page.get_by_role(
             'dialog', name='Cassini Help Wizard').get_by_role(
                 'button', name='Cancel', exact=True).click()
