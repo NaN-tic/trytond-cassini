@@ -30,6 +30,7 @@ class TestWorkingShift(WebTestCase):
             Shift = pool.get('working_shift')
             transaction.commit()
 
+        page.set_viewport_size({'width': 390, 'height': 780})
         self.login(page)
         wizard = page.locator('.vs-wizard')
         done = wizard.get_by_role('button', name='Done', exact=True)
@@ -44,7 +45,20 @@ class TestWorkingShift(WebTestCase):
 
         page.locator('[data-panel-option="menu"]').click()
         page.get_by_role('button', name='Expand Working Shifts').click()
-        page.get_by_role('button', name='Start/End', exact=True).click()
+        start_end = page.get_by_role('button', name='Start/End', exact=True)
+        expect(start_end).to_be_visible()
+        page.get_by_role('button', name='Working Shifts', exact=True).last.click()
+        expect(page.locator('.vs-tab-active')).to_be_visible()
+        page.locator('[data-panel-option="menu"]').click()
+        start_end.click()
+        expect(wizard).to_be_visible()
+        # The menu may still be selected when HTMX inserts the workspace.
+        page.locator('#cassini').evaluate('''app => {
+            app.classList.replace('vs-panel-none', 'vs-panel-menu');
+            app.dataset.panel = 'menu';
+        }''')
+        expect(wizard).to_be_visible()
+        expect(page.locator('#main-menu')).to_be_hidden()
         end = wizard.locator('[name="end"]')
         expect(end).not_to_have_value('')
         # A rejected step must leave the wizard open for correction.
