@@ -1231,12 +1231,14 @@ def handle_endpoint_errors(method):
         request = current_request()
         try:
             accepted = request and request.headers.get('X-Cassini-Warnings')
-            if accepted:
+            if accepted and self.session.system_user:
                 Warning = Pool().get('res.user.warning')
-                for entry in accepted.split(','):
-                    # The name is URL-encoded, including any literal colon.
-                    Warning.skip(unquote(entry.removeprefix('always:')),
-                        always=entry.startswith('always:'))
+                # Match the skip RPC, which only acts for the current user.
+                # Restore access checks before retrying the operation.
+                with without_check_access():
+                    for entry in accepted.split(','):
+                        name = unquote(entry.removeprefix('always:'))
+                        Warning.skip(name, always=entry.startswith('always:'))
             return method(self, *args, **kwargs)
         except UserWarning as exception:
             # Retry from the original state, including any earlier warnings.
