@@ -3594,6 +3594,18 @@ msgid "Show/Hide legend"
 msgstr "Mostra/amaga la llegenda"
 
 msgctxt "xgettext:x:"
+msgid "Do you want to receive Tryton notifications on this device?"
+msgstr "Vols rebre notificacions de Tryton en aquest dispositiu?"
+
+msgctxt "xgettext:x:"
+msgid "Not now"
+msgstr "Ara no"
+
+msgctxt "xgettext:x:"
+msgid "To receive notifications, allow them in your browser or device settings."
+msgstr "Per rebre notificacions, permet-les a la configuració del navegador o del dispositiu."
+
+msgctxt "xgettext:x:"
 msgid "Enable notifications on this device"
 msgstr "Activa les notificacions en aquest dispositiu"
 

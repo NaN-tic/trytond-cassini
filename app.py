@@ -2077,6 +2077,8 @@ class Shell(CassiniEndpoint):
                 data_theme=shell_state.get('theme', 'system'),
                 data_panel=panel_state,
                 data_shell_url=type(self).url(),
+                data_push_url=(self.web_prefix() + '/push/device'
+                    if optional_model('notification.web.subscription') else None),
                 data_bus_url=bus_url(), data_server_channel=SERVER_CHANNEL,
                 data_menu_width=shell_state['menu_width'],
                 data_help_width=shell_state['help_width'],

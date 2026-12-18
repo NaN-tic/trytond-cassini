@@ -7448,10 +7448,22 @@ td > .vs-tree-content {
     justify-content: center;
     gap: .75rem;
     margin: auto;
-    max-width: 95vw;
-    padding: 1rem;
+    max-width: min(95vw, 30rem);
+    padding: 1.25rem;
+    border: 1px solid var(--vs-line);
     border-radius: .6rem;
-    color-scheme: light dark;
+    background: var(--vs-panel);
+    color: var(--vs-ink);
+    text-align: center;
+}
+
+.vs-push-offer p {
+    width: 100%;
+    margin: 0 0 .25rem;
+}
+
+.vs-push-offer::backdrop {
+    background: rgb(0 0 0 / 45%);
 }
 
 @keyframes vs-unfold {

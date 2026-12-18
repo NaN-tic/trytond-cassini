@@ -4,6 +4,12 @@ from trytond.modules.xgettext import _
 def javascript_translations():
     """Return strings needed by the static client-side behaviour."""
     return {
+        'Do you want to receive Tryton notifications on this device?': _(
+            'Do you want to receive Tryton notifications on this device?'),
+        'Not now': _(
+            'Not now'),
+        'To receive notifications, allow them in your browser or device settings.': _(
+            'To receive notifications, allow them in your browser or device settings.'),
         'Enable notifications on this device': _(
             'Enable notifications on this device'),
         'Disable notifications on this device': _(
