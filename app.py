@@ -7638,9 +7638,28 @@ class RevertRecord(CassiniEndpoint):
 
     @handle_endpoint_errors
     def render(self):
-        self.engine.revert_record(self.tab, self.record)
-        tab = self.engine.interface.get_tab(self.tab)
-        return screen_response(self.engine, tab)
+        engine = self.engine
+        tab = engine.revert_record(self.tab, self.record)
+        # Discarding an existing row leaves the order and lazy loader intact.
+        # New rows are removed, and hierarchical edits can change the branches.
+        if (tab.get('view_type') != 'tree' or self.record not in tab['records']
+                or tab.get('relation_modal') or tab.get('resource_relation')
+                or tab.get('view', {}).get('field_childs')):
+            return screen_response(engine, tab)
+        renderer = ViewRenderer(engine.interface)
+        view = decode_value(tab['view'])
+        row = renderer.tree(tab, view, rows=[(self.record, 0, False)],
+            replace_rows=True)
+        fragments = tree_selection_fragments(engine.interface, tab)
+        # A discarded editor must be replaced even when it still has focus.
+        markup = normalize_htmx_markup(row.render(pretty=False))
+        fragments.append(Fragment('', '<template>%s</template>'
+                % markup.replace(' hx-preserve="true"', '')))
+        if engine.initial_tab_strip != engine.tab_strip_state():
+            fragments.append(Fragment('workspace-tabs',
+                    WorkspaceRenderer(engine.interface).tabs()))
+        return FragmentResponse.response(fragments, all_out_of_band=True,
+            headers={'HX-Reswap': 'none'})
 
 
 class DuplicateRecord(CassiniEndpoint):
