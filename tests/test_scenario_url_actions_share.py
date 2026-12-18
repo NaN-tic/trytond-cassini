@@ -91,16 +91,20 @@ class TestURLActionsShare(WebTestCase):
                     {'name': 'CassiniShareTarget'},
                     {'name': 'CassiniShareOther'},
                     ])
-            administrator = User(1)
             recipient, = User.create([{
                         'name': 'Cassini Share Recipient',
                         'login': 'cassini-share-recipient',
                         'password': cls.password,
-                        'groups': [('add', [
-                                    group.id
-                                    for group in administrator.groups])],
+                        'groups': [],
                         }])
             cls.recipient = recipient.login
+            # The recipient has no direct access to ir.ui.view_search.
+            pool.get('ir.ui.view_search').create([{
+                        'name': name, 'user': user, 'model': 'res.group',
+                        'domain': '[["name", "=", "CassiniShareOther"]]',
+                        } for name, user in [
+                            ('Private search', 1), ('Recipient search', recipient.id),
+                            ('Shared search', None)]])
             transaction.commit()
 
     @browser()
@@ -243,6 +247,11 @@ class TestURLActionsShare(WebTestCase):
         expect(recipient_rows).to_contain_text('CassiniShareTarget')
         expect(recipient_page.get_by_text(
                 'CassiniShareOther', exact=True)).to_have_count(0)
+        bookmarks = recipient_page.locator('.vs-bookmark-popup')
+        bookmarks.locator('summary').click()
+        expect(bookmarks).to_contain_text('Recipient search')
+        expect(bookmarks).to_contain_text('Shared search')
+        expect(bookmarks).not_to_contain_text('Private search')
         recipient_context.close()
 
         page.evaluate('''() => {
