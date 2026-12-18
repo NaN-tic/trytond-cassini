@@ -237,7 +237,7 @@ class WidgetRenderer:
     numeric_widgets = {'integer', 'float', 'numeric'}
     date_widgets = {'date', 'datetime', 'timestamp', 'time'}
     debounced_widgets = text_widgets | textarea_widgets | numeric_widgets
-    preserved_widgets = debounced_widgets | date_widgets
+    preserved_widgets = debounced_widgets | date_widgets | {'reference'}
     relation_widgets = {'many2one', 'one2one'}
     x2many_widgets = {'one2many', 'many2many'}
     binary_widgets = {'binary', 'image', 'document'}
@@ -1205,25 +1205,27 @@ class WidgetRenderer:
                 'cassini.reference.autocomplete')
             with div(cls='vs-reference', data_reference_widget='true') as control:
                 with select(
-                        name='model', cls='vs-input vs-reference-model',
+                        cls='vs-input vs-reference-model',
                         disabled=readonly or None,
                         aria_label=definition.get('string') or name,
                         data_reference_model='true'):
                     option('', value='', selected=not model or None)
                     for choice, label_ in self.selection(definition):
+                        if not choice:
+                            continue
                         option(label_, value=choice,
                             selected=choice == model or None)
                 input_(
-                    type='text', name='query', value=title,
+                    type='text', value=title,
                     autocomplete='off', disabled=readonly or None,
                     cls='vs-input vs-reference-entry',
                     data_reference_input='true',
                     hx_post=ReferenceAutocomplete.url(
-                        tab=self.tab['id'], record=self.record['key'],
+                        tab=self.tab['id'], record=self.relation_source_key(),
                         field=name),
                     hx_trigger='input changed delay:250ms',
                     hx_target='#' + suggestions_id, hx_swap='outerHTML',
-                    hx_sync='this:replace', hx_include='closest .vs-reference')
+                    hx_sync='this:replace')
                 hidden = dict(common)
                 hidden['id'] = field_id + '-value'
                 input_(type='hidden', value=stringify(value),

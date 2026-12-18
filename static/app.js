@@ -71,9 +71,14 @@
         const input = widget?.querySelector("[data-reference-input]");
         const hidden = widget?.querySelector("[data-reference-hidden]");
         if (!hidden) return;
+        htmx.trigger(input, "htmx:abort");
+        widget.querySelector(".vs-relation-completion").replaceChildren();
         input.value = "";
-        hidden.value = "";
-        htmx.trigger(hidden, "change");
+        if (hidden.value) {
+            hidden.value = "";
+            htmx.trigger(hidden, "change");
+        }
+        if (model.value) input.focus();
     });
 
     listen(document, "click", event => {
@@ -6033,6 +6038,16 @@
             event.detail.headers["HX-Current-URL"] = location.href.split("#")[0];
         }
         const log = event.detail.elt;
+        if (log.matches("[data-reference-input]")) {
+            const widget = log.closest("[data-reference-widget]");
+            const model = widget.querySelector("[data-reference-model]").value;
+            if (!model) {
+                event.preventDefault();
+                return;
+            }
+            event.detail.parameters.model = model;
+            event.detail.parameters.query = log.value;
+        }
         if (log.matches("[data-toggle-theme]")) {
             const theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
             event.detail.parameters.theme = theme;

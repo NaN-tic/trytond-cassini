@@ -40,6 +40,7 @@ class TestViewsWidgets(WebTestCase):
                     {'name': 'Widget Group One'},
                     {'name': 'Widget Group Two'},
                     ])
+            cls.second_group_id = second_group.id
             third_group, = Group.create([{'name': 'Widget Group Zero'}])
             Group.create([{
                         'name': (
@@ -959,10 +960,28 @@ class TestViewsWidgets(WebTestCase):
             'button', name='Clear', exact=True)).to_be_visible()
         expect(binary.locator('[data-binary-select]')).to_have_count(0)
         reference = page.locator('[data-field="reference_value"]')
-        expect(reference.locator('[data-reference-model]')).to_have_value(
-            'res.group')
-        expect(reference.locator('[data-reference-input]')).to_have_value(
-            'Widget Group One')
+        model = reference.locator('[data-reference-model]')
+        entry = reference.locator('[data-reference-input]')
+        value = reference.locator('[data-reference-hidden]')
+        expect(model.locator('option')).to_have_count(2)
+        expect(model).to_have_value('res.group')
+        expect(entry).to_have_value('Widget Group One')
+        with page.expect_response(
+                lambda response: response.url.endswith('/field/reference_value')):
+            model.select_option('')
+        expect(value).to_have_value('')
+        expect(entry).to_have_value('')
+        model.select_option('res.group')
+        entry.fill('Widget Group Two')
+        with page.expect_response(
+                lambda response: response.url.endswith('/field/reference_value')):
+            reference.get_by_role('option', name='Widget Group Two').click()
+        expect(model).to_have_value('res.group')
+        expect(value).to_have_value('res.group,%s' % self.second_group_id)
+        expect(entry).to_have_value('Widget Group Two')
+        page.reload()
+        expect(model).to_have_value('res.group')
+        expect(entry).to_have_value('Widget Group Two')
         form_link = page.locator(
             '.vs-link-button', has_text='Cassini Widget Link')
         expect(form_link).to_be_visible()
