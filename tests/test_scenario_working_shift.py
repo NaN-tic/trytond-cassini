@@ -47,10 +47,19 @@ class TestWorkingShift(WebTestCase):
         page.get_by_role('button', name='Start/End', exact=True).click()
         end = wizard.locator('[name="end"]')
         expect(end).not_to_have_value('')
-        # Avoid ending the shift in the same second it started.
+        # A rejected step must leave the wizard open for correction.
+        format_ = end.get_attribute('data-temporal-format')
+        with page.expect_response('**/wizard/field/end'):
+            end.fill((start - timedelta(hours=1)).strftime(format_))
+            end.press('Tab')
+        done.click()
+        alert = page.get_by_role('alertdialog', name='Error')
+        expect(alert).to_contain_text('Working Shift')
+        alert.get_by_role('button', name='Close').click()
+        expect(wizard).to_be_visible()
         finish = start + timedelta(hours=1)
         with page.expect_response('**/wizard/field/end'):
-            end.fill(finish.strftime(end.get_attribute('data-temporal-format')))
+            end.fill(finish.strftime(format_))
             end.press('Tab')
         done.click()
         expect(wizard).to_have_count(0)

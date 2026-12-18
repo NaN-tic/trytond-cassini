@@ -5551,7 +5551,7 @@ td > .vs-tree-content {
 
 .vs-confirm-host {
     position: fixed;
-    z-index: 160;
+    z-index: 240;
     inset: 0;
 }
 
