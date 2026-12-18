@@ -2356,6 +2356,16 @@ html.vs-accesskeys .vs-standalone-label[data-accesskey]::after {
     color: var(--vs-ink);
 }
 
+/* Chromium may use a light popup behind a transparent select. */
+[data-theme="dark"] select:not([multiple]) option {
+    background-color: var(--vs-panel);
+    color: var(--vs-ink);
+}
+
+[data-theme="dark"] select:not([multiple]) option:disabled {
+    color: var(--vs-muted);
+}
+
 input.vs-input[type="checkbox"]:enabled {
     cursor: pointer;
 }
