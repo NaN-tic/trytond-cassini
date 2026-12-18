@@ -2212,7 +2212,9 @@ class WidgetRenderer:
                         'screen_width': self.tab.get('screen_width'),
                         'focus_record': state.get('_focus_record'),
                         'relation_origin': {
-                            'parent_eval': self.parent_eval(name, definition),
+                            # Fixed rows have no inverse field on the parent.
+                            'parent_eval': (self.parent_eval(name, definition)
+                                if fixed_rows is None else {}),
                             'record': record_key,
                             'field': name,
                             'target': target,
