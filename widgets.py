@@ -374,7 +374,8 @@ class WidgetRenderer:
         field_id = dom_id(
             'field', self.tab['id'],
             self.record.get('dom_key', self.record['key']), name)
-        if (self.root.tag == 'tree' and widget in {'date', 'time'}
+        if (widget in {'date', 'time'}
+                and (self.root.tag == 'tree' or widget == 'time')
                 and definition.get('type') in {'datetime', 'timestamp'}):
             field_id += '-part-' + widget
         style = attributes.get('_layout_style')

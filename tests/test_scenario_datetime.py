@@ -42,15 +42,23 @@ class TestDateTime(WebTestCase):
                                     {'view': view.id, 'sequence': 2}])],
                         }])
             pool.get('ir.ui.menu').create([{'name': 'Clock', 'action': str(action)}])
-            split, = pool.get('ir.ui.view').create([{
+            split, split_form = pool.get('ir.ui.view').create([{
                         'model': Widget.__name__, 'type': 'tree',
                         'data': ('<tree editable="1">'
                             '<field name="datetime_value" widget="date"/>'
                             '<field name="datetime_value" widget="time"/></tree>'),
+                        }, {
+                        'model': Widget.__name__, 'type': 'form',
+                        'data': ('<form><group id="timestamp">'
+                            '<field name="datetime_value" widget="date"/>'
+                            '<field name="datetime_value" widget="time"/>'
+                            '</group></form>'),
                         }])
             action, = pool.get('ir.action.act_window').create([{
                         'name': 'Split clock', 'res_model': Widget.__name__,
-                        'act_window_views': [('create', [{'view': split.id}])],
+                        'act_window_views': [('create', [
+                                    {'view': split.id, 'sequence': 1},
+                                    {'view': split_form.id, 'sequence': 2}])],
                         }])
             pool.get('ir.ui.menu').create([{'name': 'Split clock', 'action': str(action)}])
             transaction.commit()
@@ -118,3 +126,20 @@ class TestDateTime(WebTestCase):
             day.fill('')
             day.blur()
         expect(clock).to_have_value('')
+
+        page.get_by_role('button', name='Reload/Undo', exact=True).click()
+        page.get_by_role('button', name='Discard', exact=True).click()
+        expect(clock).to_have_value('14:30:00')
+        page.get_by_role('button', name='Switch view', exact=True).click()
+        page.set_viewport_size({'width': 390, 'height': 780})
+        form = page.locator('.vs-screen[data-view="form"]')
+        day = form.locator('[data-temporal-kind="date"]')
+        clock = form.locator('[data-temporal-kind="time"]')
+        expect(clock).to_have_value('14:30:00')
+        with page.expect_response('**/field/datetime_value'):
+            form.locator('[data-temporal-picker-input="date"]').fill('2026-01-21')
+        expect(day).to_be_visible()
+        expect(clock).to_be_visible()
+        expect(day).to_have_value('01/21/2026')
+        expect(clock).to_have_value('14:30:00')
+        self.assertNotEqual(day.get_attribute('id'), clock.get_attribute('id'))
