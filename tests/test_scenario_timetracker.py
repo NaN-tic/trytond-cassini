@@ -89,3 +89,30 @@ class TestTimeTracker(WebTestCase):
             self.assertEqual(line.start, datetime(2026, 12, 10, 9, 23, 45))
             self.assertEqual(line.end, datetime(2026, 12, 14, 13, 15))
             self.assertEqual(line.duration, line.end - line.start)
+
+        with Transaction().start(self.database, 1) as transaction:
+            Line = Pool().get('timesheet.line')
+            Line.create([{
+                        'company': company.id, 'employee': employee.id,
+                        'work': work.id, 'date': datetime(2026, 12, 10).date(),
+                        'start': datetime(2026, 12, 10, 9),
+                        'end': datetime(2026, 12, 10, 10),
+                        }])
+            transaction.commit()
+        reload_button = page.get_by_role('button', name='Reload/Undo', exact=True)
+        expect(page.get_by_role('button', name='Save', exact=True)).to_be_disabled()
+        reload_button.click()
+        expect(clock).to_have_count(2)
+        other = clock.last.element_handle()
+        original = clock.first.input_value()
+        with page.expect_response('**/field/end'):
+            clock.first.fill('18:30')
+            clock.first.press('Tab')
+        expect(clock.first).to_have_value('18:30:00')
+        reload_button.click()
+        discard = page.get_by_role('button', name='Discard', exact=True)
+        expect(discard).to_be_visible()
+        discard.click()
+        expect(clock.first).to_have_value(original)
+        expect(page.get_by_role('button', name='Save', exact=True)).to_be_disabled()
+        self.assertTrue(other.evaluate('input => input.isConnected'))
