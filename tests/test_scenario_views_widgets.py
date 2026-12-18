@@ -894,6 +894,16 @@ class TestViewsWidgets(WebTestCase):
         expect(model.locator('option')).to_have_count(2)
         expect(model).to_have_value('res.group')
         expect(entry).to_have_value('Widget Group One')
+        desktop = page.viewport_size
+        for viewport in ({'width': 360, 'height': 740}, desktop):
+            page.set_viewport_size(viewport)
+            expect(entry).to_be_visible()
+            self.assertTrue(reference.evaluate('''field => {
+                const model = field.querySelector('[data-reference-model]').getBoundingClientRect();
+                const group = field.querySelector('.vs-relation-input-group').getBoundingClientRect();
+                return model.right <= group.left && model.bottom > group.top &&
+                    group.bottom > model.top && group.right <= field.getBoundingClientRect().right + 1;
+            }'''))
         with page.expect_response(
                 lambda response: response.url.endswith('/field/reference_value')):
             model.select_option('')
