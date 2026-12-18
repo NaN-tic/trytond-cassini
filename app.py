@@ -4501,6 +4501,7 @@ class OpenRelationRecord(CassiniEndpoint):
                 definition = view['fields'][self.field]
                 if definition['relation'] != self.model:
                     raise ValueError(_('Unknown relation field'))
+                origin['parent_eval'] = renderer.parent_eval(self.field, definition)
                 origin['parent_field'] = (
                     definition.get('relation_field') or field.field)
                 origin['exclude_fields'] = renderer.relation_excluded_fields(
@@ -6660,6 +6661,7 @@ class OpenRelationNew(CassiniEndpoint):
         related['exclude_fields'] = renderer.relation_excluded_fields(
             definition, field)
         related['relation_origin'] = {
+            'parent_eval': renderer.parent_eval(self.field, definition),
             'tab': self.tab,
             'record': self.record,
             'field': self.field,
@@ -7157,6 +7159,7 @@ class UpdateX2ManyField(CassiniEndpoint):
         relation_tab.update({
                 'model': relation,
                 'relation_origin': {
+                    'parent_eval': renderer.parent_eval(self.field, definition),
                     'record': self.record,
                     'field': self.field,
                     'target': '#' + dom_id(

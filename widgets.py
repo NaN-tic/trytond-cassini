@@ -277,7 +277,7 @@ class WidgetRenderer:
                         'ir.model.access').get_access(sorted(missing_models)))
 
     @cached_property
-    def state_context(self):
+    def record_context(self):
         # Plain tree cells have no PYSON to evaluate.
         context = {}
         for name, value in self.values.items():
@@ -306,6 +306,21 @@ class WidgetRenderer:
         if record_id is None and self.record.get('new'):
             record_id = -1
         context['id'] = record_id
+        origin = self.tab.get('relation_origin') or {}
+        context.update(origin.get('parent_eval', {}))
+        return context
+
+    def parent_eval(self, name, definition):
+        # Like Sao's EvalEnvironment, expose the live parent values (including
+        # drafts) under the inverse field, without merging session defaults.
+        if definition.get('type') != 'one2many':
+            return {}
+        inverse = definition.get('relation_field') or self.Model._fields[name].field
+        return {'_parent_' + inverse: self.record_context} if inverse else {}
+
+    @cached_property
+    def state_context(self):
+        context = self.record_context.copy()
         transaction_context = dict(Transaction().context)
         if self.endpoint == 'context' or self.tab.get('context_form'):
             transaction_context.update(decode_value(self.tab.get('context', {})))
@@ -2168,6 +2183,7 @@ class WidgetRenderer:
                         'screen_width': self.tab.get('screen_width'),
                         'focus_record': state.get('_focus_record'),
                         'relation_origin': {
+                            'parent_eval': self.parent_eval(name, definition),
                             'record': record_key,
                             'field': name,
                             'target': target,
@@ -2251,6 +2267,7 @@ class WidgetRenderer:
                 'exclude_fields': self.relation_excluded_fields(
                     definition, self.Model._fields.get(name)),
                 'relation_origin': {
+                    'parent_eval': self.parent_eval(name, definition),
                     'record': parent_key,
                     'field': name,
                     'target': '#' + dom_id(
@@ -2351,6 +2368,8 @@ class WidgetRenderer:
                         value = value[0] if value else None
                     context[name] = value
                 context['id'] = self.record.get('id')
+                origin = self.tab.get('relation_origin') or {}
+                context.update(origin.get('parent_eval', {}))
                 transaction_context = dict(Transaction().context)
                 context['context'] = transaction_context
                 context.update(transaction_context)
