@@ -273,7 +273,8 @@ class TestConversationNavigation(ChatTestCase):
         events = tabs.get_by_role('tab', name='Conversations')
         expect(records).to_have_attribute('aria-selected', 'true')
         labels = logs.locator('.vs-log-details label')
-        self.assertEqual(labels.nth(0).bounding_box()['y'], labels.nth(1).bounding_box()['y'])
+        self.assertTrue(labels.evaluate_all(
+            '([model, id]) => model.offsetTop === id.offsetTop'))
         events.click()
         expect(events).to_have_attribute('aria-selected', 'true')
         conversations = logs.get_by_role('tabpanel', name='Conversations')
@@ -282,7 +283,10 @@ class TestConversationNavigation(ChatTestCase):
         for size in (desktop, {'width': 390, 'height': 780}):
             page.set_viewport_size(size)
             expect(close).to_be_in_viewport(ratio=.99)
-            self.assertLess(close.bounding_box()['x'] - logs.bounding_box()['x'], 40)
+            gap = close.evaluate('''button =>
+                button.parentElement.getBoundingClientRect().right
+                - button.getBoundingClientRect().right''')
+            self.assertAlmostEqual(gap, 0, delta=2)
             self.assertTrue(conversations.evaluate('el => el.scrollHeight > el.clientHeight'))
             conversations.evaluate('el => el.scrollTop = el.scrollHeight')
             expect(close).to_be_in_viewport(ratio=.99)
