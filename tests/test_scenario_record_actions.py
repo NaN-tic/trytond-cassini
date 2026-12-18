@@ -58,8 +58,8 @@ class TestRecordActions(WebTestCase):
                         'resource': str(group),
                         'user': 1,
                         'event': 'button',
-                        'target': cls.log_action,
-                        }])
+                        'target': cls.log_action if not i else f'action_{i}',
+                        } for i in range(40)])
             Attachment.create([{
                         'name': 'cassini-action.txt',
                         'type': 'data',
@@ -209,6 +209,17 @@ class TestRecordActions(WebTestCase):
         page.set_viewport_size({'width': 390, 'height': 780})
         expect(logs.locator('.vs-table')).to_have_attribute('data-layout', 'cards')
         self.assertTrue(logs.evaluate('el => el.scrollWidth <= el.clientWidth'))
+        close = logs.get_by_role('button', name='Close', exact=True)
+        for height in (780, 360):
+            page.set_viewport_size({'width': 390, 'height': height})
+            expect(close).to_be_in_viewport(ratio=.99)
+            self.assertTrue(logs.evaluate('el => el.scrollHeight <= el.clientHeight'))
+            listing = logs.locator('.vs-screen > .vs-table-wrap')
+            self.assertTrue(listing.evaluate('''el => {
+                el.scrollTop = el.scrollHeight;
+                return el.clientHeight > 0 && el.scrollTop > 0;
+            }'''))
+            expect(close).to_be_in_viewport(ratio=.99)
         page.set_viewport_size(viewport)
         expect(tabs).to_have_count(tab_count)
         logs.get_by_role('button', name='Close').click()
