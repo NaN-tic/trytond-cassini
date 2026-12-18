@@ -592,6 +592,20 @@ class ViewRenderer:
 
         def action_definitions(category):
             items = []
+            for action in toolbar_data.get(category, []):
+                external = action.get('type') == 'ir.action.url'
+                items.append({
+                        'title': action['name'],
+                        'icon': action.get('icon'),
+                        'disabled': not has_selection,
+                        'href': external and has_selection,
+                        'url': (
+                            None if not has_selection else
+                            action['url'] if external
+                            else RunToolbarAction.url(
+                                tab=tab['id'], action=action['id'])),
+                        })
+            action_count = len(items)
             for node in view_buttons:
                 attributes = dict(node.attrib)
                 if attributes.get('keyword', 'action') != category:
@@ -624,20 +638,7 @@ class ViewRenderer:
                             kind=attributes.get('type', 'class'),
                             record=current),
                         })
-            for action in toolbar_data.get(category, []):
-                external = action.get('type') == 'ir.action.url'
-                items.append({
-                        'title': action['name'],
-                        'icon': action.get('icon'),
-                        'disabled': not has_selection,
-                        'href': external and has_selection,
-                        'url': (
-                            None if not has_selection else
-                            action['url'] if external
-                            else RunToolbarAction.url(
-                                tab=tab['id'], action=action['id'])),
-                        })
-            return items
+            return items, action_count
 
         controls = (
             ('create', _('New'), NewRecord.url(tab=tab['id']),
@@ -1176,7 +1177,7 @@ class ViewRenderer:
                             ('action', 'launch', _('Action')),
                             ('relate', 'link', _('Relate')),
                             ('print', 'print', _('Print'))):
-                        items = action_definitions(category)
+                        items, action_count = action_definitions(category)
                         with details(
                                 cls='vs-popup vs-action-popup',
                                 data_action_category=category):
@@ -1190,7 +1191,9 @@ class ViewRenderer:
                                     aria_hidden='true')
                             with div(cls='vs-popup-menu', role='menu'):
                                 if items:
-                                    for item in items:
+                                    for index, item in enumerate(items):
+                                        if action_count and index == action_count:
+                                            hr(cls='vs-popup-separator')
                                         if item.get('href'):
                                             with a(
                                                     href=item['url'],
