@@ -1809,6 +1809,7 @@ button.vs-menu-group:focus-visible {
     border-radius: 0;
 }
 
+.vs-search-query-group > .vs-bookmark-popup:disabled,
 .vs-search-query-group > .vs-popup:last-child > summary {
     border-radius: 0 .5rem .5rem 0;
 }
