@@ -3270,14 +3270,18 @@ class CassiniEngine:
                 form = parent['context_form']
                 relation_field = self.pool.get(form['model'])._fields[field_name]
                 relation_value = record_id
-                if relation_field._type == 'many2many':
+                if relation_field._type == 'reference':
+                    relation_value = '%s,%s' % (tab['model'], record_id)
+                elif relation_field._type == 'many2many':
                     values = decode_value(form['record']['values'])
                     relation_value = [*(values.get(field_name) or []), record_id]
                 self.update_context_field(parent['id'], field_name, relation_value)
             elif (parent and Parent and field_name in Parent._fields
                     and parent.get('kind') == 'wizard'):
                 relation_field = Parent._fields[field_name]
-                if relation_field._type in {'many2one', 'one2one'}:
+                if relation_field._type == 'reference':
+                    relation_value = '%s,%s' % (tab['model'], record_id)
+                elif relation_field._type in {'many2one', 'one2one'}:
                     relation_value = record_id
                 else:
                     relation_value = list(
@@ -3295,7 +3299,9 @@ class CassiniEngine:
                     relation_origin.get('record'))
                 if parent_record and field_name in Parent._fields:
                     relation_field = Parent._fields[field_name]
-                    if relation_field._type in {'many2one', 'one2one'}:
+                    if relation_field._type == 'reference':
+                        relation_value = '%s,%s' % (tab['model'], record_id)
+                    elif relation_field._type in {'many2one', 'one2one'}:
                         relation_value = record_id
                     else:
                         relation_value = list(decode_value(

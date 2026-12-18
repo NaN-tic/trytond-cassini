@@ -406,26 +406,6 @@ msgctxt "field:cassini.preference.binary,field:"
 msgid "Field"
 msgstr "Camp"
 
-msgctxt "field:cassini.reference.autocomplete,field:"
-msgid "Field"
-msgstr "Camp"
-
-msgctxt "field:cassini.reference.autocomplete,model:"
-msgid "Model"
-msgstr "Model"
-
-msgctxt "field:cassini.reference.autocomplete,query:"
-msgid "Query"
-msgstr "Consulta"
-
-msgctxt "field:cassini.reference.autocomplete,record:"
-msgid "Record"
-msgstr "Registre"
-
-msgctxt "field:cassini.reference.autocomplete,tab:"
-msgid "Tab"
-msgstr "Pestanya"
-
 msgctxt "field:cassini.relation.autocomplete,field:"
 msgid "Field"
 msgstr "Camp"
@@ -1413,10 +1393,6 @@ msgstr "Cassini – Fitxer binari de les preferències"
 msgctxt "model:cassini.preferences,string:"
 msgid "Cassini Preferences"
 msgstr "Cassini – Preferències"
-
-msgctxt "model:cassini.reference.autocomplete,string:"
-msgid "Cassini Reference Autocomplete"
-msgstr "Cassini – Autocompleció de referències"
 
 msgctxt "model:cassini.relation.autocomplete,string:"
 msgid "Cassini Relation Autocomplete"
