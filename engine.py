@@ -2924,6 +2924,25 @@ class CassiniEngine:
 
     def parse_value(self, field, value, definition=None, *, tab=None, values=None):
         definition = definition or {}
+        part = definition.get('widget')
+        if field._type in {'datetime', 'timestamp'} and part in {'date', 'time'}:
+            if not value:
+                return None
+            # Combine in local time before converting the resulting instant
+            # to UTC: the new date can have a different daylight saving offset.
+            context = self.context(decode_value(tab.get('context', {})) if tab else {})
+            current = (values or {}).get(field.name)
+            if current is not None:
+                current = to_local_datetime(current, context)
+            if part == 'date':
+                day = parse_date(value, date_format(context)).date()
+                clock = current.time() if current else time.min
+            elif current is not None:
+                day = current.date()
+                clock = parse_date(value, time_format(definition)).time()
+            else:
+                return None
+            return to_server_datetime(datetime.combine(day, clock), context)
         if field._type != 'dict':
             return self._parse_field_value(field._type, value, definition, tab)
         if not field.schema_model:

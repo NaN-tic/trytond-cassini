@@ -20,12 +20,20 @@ class TestDateTime(WebTestCase):
                         'char_value': 'Local clock',
                         'datetime_value': datetime(2026, 1, 14, 9),
                         }])
+            children, = pool.get('ir.ui.view').create([{
+                        'model': 'cassini.test.widget.child', 'type': 'tree',
+                        'data': ('<tree editable="1"><field name="name"/>'
+                            '<field name="start" widget="date"/>'
+                            '<field name="start" widget="time"/></tree>'),
+                        }])
             tree, view = pool.get('ir.ui.view').create([{
                         'model': Widget.__name__, 'type': 'tree',
                         'data': '<tree><field name="char_value"/><field name="datetime_value"/></tree>',
                         }, {
                         'model': Widget.__name__, 'type': 'form',
-                        'data': '<form><field name="datetime_value"/></form>',
+                        'data': ('<form><field name="datetime_value"/>'
+                            f'<field name="one2many_value" view_ids="{children.id}" '
+                            'colspan="4"/></form>'),
                         }])
             action, = pool.get('ir.action.act_window').create([{
                         'name': 'Clock', 'res_model': Widget.__name__,
@@ -34,6 +42,17 @@ class TestDateTime(WebTestCase):
                                     {'view': view.id, 'sequence': 2}])],
                         }])
             pool.get('ir.ui.menu').create([{'name': 'Clock', 'action': str(action)}])
+            split, = pool.get('ir.ui.view').create([{
+                        'model': Widget.__name__, 'type': 'tree',
+                        'data': ('<tree editable="1">'
+                            '<field name="datetime_value" widget="date"/>'
+                            '<field name="datetime_value" widget="time"/></tree>'),
+                        }])
+            action, = pool.get('ir.action.act_window').create([{
+                        'name': 'Split clock', 'res_model': Widget.__name__,
+                        'act_window_views': [('create', [{'view': split.id}])],
+                        }])
+            pool.get('ir.ui.menu').create([{'name': 'Split clock', 'action': str(action)}])
             transaction.commit()
 
         page = page.context.browser.new_page(timezone_id='Europe/Madrid')
@@ -55,3 +74,47 @@ class TestDateTime(WebTestCase):
                 'data-temporal-value', f'2026-{month:02}-15T{hour}:00:00')
             with Transaction().start(self.database, 1):
                 self.assertEqual(Widget(record.id).datetime_value, now.replace(tzinfo=None))
+
+        children = page.locator('[data-field="one2many_value"]')
+        children.get_by_role('button', name='New', exact=True).click()
+        with page.expect_response('**/field/name'):
+            name = children.locator('[data-field="name"] input')
+            name.fill('Meeting')
+            name.blur()
+        child_day = children.locator('[data-temporal-kind="date"]')
+        child_time = children.locator('[data-temporal-kind="time"]')
+        with page.expect_response('**/field/start'):
+            child_day.fill('07/20/2026')
+            child_day.blur()
+        expect(child_time).to_have_value('00:00:00')
+        with page.expect_response('**/field/start'):
+            child_time.fill('15:45:00')
+            child_time.blur()
+        with page.expect_response('**/save'):
+            page.get_by_role('button', name='Save', exact=True).click()
+        with Transaction().start(self.database, 1):
+            child, = Widget(record.id).one2many_value
+            self.assertEqual(child.start, datetime(2026, 7, 20, 13, 45))
+
+        page.get_by_role('button', name='Split clock', exact=True).click()
+        day = page.locator('.vs-row [data-temporal-kind="date"]')
+        clock = page.locator('.vs-row [data-temporal-kind="time"]')
+        expect(day).to_have_value('07/15/2026')
+        expect(clock).to_have_value('11:00:00')
+        for field, value in [(clock, '14:30:00'), (day, '01/20/2026')]:
+            with page.expect_response('**/field/datetime_value'):
+                field.fill(value)
+                field.blur()
+            expect(page.locator('.vs-notice-error')).to_have_count(0)
+            expect(clock).to_have_value('14:30:00')
+        with page.expect_response('**/save'):
+            page.get_by_role('button', name='Save', exact=True).click()
+        page.reload()
+        expect(day).to_have_attribute('data-temporal-value', '2026-01-20')
+        expect(clock).to_have_attribute('data-temporal-value', '14:30:00')
+        with Transaction().start(self.database, 1):
+            self.assertEqual(Widget(record.id).datetime_value, datetime(2026, 1, 20, 13, 30))
+        with page.expect_response('**/field/datetime_value'):
+            day.fill('')
+            day.blur()
+        expect(clock).to_have_value('')
