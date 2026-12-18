@@ -2903,23 +2903,24 @@ class CassiniEngine:
                     and isinstance(value, (list, tuple))):
                 value = value[0] if value else None
             elif field._type in {'one2many', 'many2many'}:
-                relation_value = []
-                for item in (value or []):
-                    if not isinstance(item, dict):
-                        relation_value.append(item)
-                        continue
-                    if item.get('id') and item.get('values'):
-                        item = dict(
-                            {'id': item['id']},
-                            **self._record_values(field.get_target(),
-                                decode_value(item['values'])))
-                    else:
-                        item = decode_value(item)
-                    item.pop('__key__', None)
-                    relation_value.append(item)
-                value = relation_value
+                value = self._relation_record_values(field, value)
             result[name] = value
         return result
+
+    def _relation_record_values(self, field, items):
+        """Keep row IDs but exclude UI keys and display metadata such as "company."."""
+        rows = []
+        for item in items or ():
+            if not isinstance(item, dict):
+                rows.append(item)
+                continue
+            # Existing drafts wrap changes in values. New rows store them inline.
+            values = item.get('values', item) if item.get('id') else item
+            row = self._record_values(field.get_target(), values)
+            if item.get('id') is not None:
+                row['id'] = item['id']
+            rows.append(row)
+        return rows
 
     def _record_changes(self, record, before):
         changes = {}
@@ -2970,7 +2971,10 @@ class CassiniEngine:
                 return None
             return to_server_datetime(datetime.combine(day, clock), context)
         if field._type != 'dict':
-            return self._parse_field_value(field._type, value, definition, tab)
+            parsed = self._parse_field_value(field._type, value, definition, tab)
+            if field._type in {'one2many', 'many2many'} and parsed:
+                return self._relation_record_values(field, parsed)
+            return parsed
         if not field.schema_model:
             return json.loads(value or '{}')
 

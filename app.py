@@ -400,30 +400,15 @@ def update_relation_source(
         engine.save()
         return relation_source(engine, tab_id, record_key, field_name,
             allow_reference=True)
-    on_change_value = value
-    if isinstance(value, (list, tuple)):
-        on_change_value = []
-        for item in value:
-            if not isinstance(item, dict):
-                on_change_value.append(item)
-                continue
-            if item.get('id') and item.get('values'):
-                item = dict(
-                    {'id': item['id']},
-                    **decode_value(item['values']))
-            else:
-                item = decode_value(item)
-            item.pop('__key__', None)
-            on_change_value.append(item)
     if endpoint == 'preferences':
-        engine.update_preference(view, field_name, on_change_value)
+        engine.update_preference(view, field_name, value)
     elif endpoint == 'context':
-        engine.update_context_field(tab_id, field_name, on_change_value)
+        engine.update_context_field(tab_id, field_name, value)
     elif endpoint == 'wizard':
-        engine.update_wizard_field(tab_id, field_name, on_change_value)
+        engine.update_wizard_field(tab_id, field_name, value)
     else:
         _stored, fields_changed = engine.update_field(
-            tab_id, record_key, field_name, on_change_value,
+            tab_id, record_key, field_name, value,
             field_attributes(view, field_name))
         if changed is not None:
             changed.update(fields_changed)
