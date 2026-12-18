@@ -156,7 +156,16 @@ class TestNotebookLazyLoading(WebTestCase):
         expect(reviewer.locator('[data-relation-clear]')).to_have_count(0)
         expect(entry).to_have_value('')
         self.assertEqual(reviewer.evaluate(position), initial)
+        # Leave too little room for the suggestions below the input.
+        box = entry.bounding_box()
+        page.set_viewport_size(dict(page.viewport_size,
+                height=int(box['y'] + box['height'] + 12)))
         entry.fill('Notebook rev')
+        choices = reviewer.get_by_role('listbox')
+        expect(choices).to_be_in_viewport()
+        popup = choices.bounding_box()
+        self.assertGreaterEqual(popup['y'], 0)
+        self.assertLessEqual(popup['y'] + popup['height'], entry.bounding_box()['y'])
         reviewer.get_by_role('option', name='Notebook reviewer').click()
         expect(clear).to_be_visible()
         expect(entry).to_have_value('Notebook reviewer')

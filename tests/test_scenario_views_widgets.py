@@ -1469,6 +1469,20 @@ class TestViewsWidgets(WebTestCase):
             }
             return true;
         }'''))
+        # A soft keyboard can reduce the available space while the list is open.
+        many2many_input.evaluate("""input => {
+            Object.defineProperty(visualViewport, 'height', {
+                value: input.getBoundingClientRect().bottom + 10, configurable: true});
+            visualViewport.dispatchEvent(new Event('resize'));
+        }""")
+        popup = completion.bounding_box()
+        self.assertGreaterEqual(popup['y'], 0)
+        self.assertLessEqual(popup['y'] + popup['height'],
+            many2many_input.bounding_box()['y'])
+        page.evaluate("""() => {
+            delete visualViewport.height;
+            visualViewport.dispatchEvent(new Event('resize'));
+        }""")
         many2many_input.press('ArrowDown')
         expect(completion.get_by_role('option').first).to_be_focused()
         page.keyboard.press('Escape')
