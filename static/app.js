@@ -4147,37 +4147,34 @@
         event.dataTransfer.setDragImage(row, 8, 8);
     });
 
+    function markTreeDrop(target, y, inside) {
+        const state = treeDragState;
+        if (target === state.row ||
+                target?.closest("[data-tree-reorder]") !== state.tree) target = null;
+        const rect = target?.getBoundingClientRect();
+        const position = !target ? null :
+            inside && state.tree.dataset.treeChildren === "true" ? "inside" :
+            y < rect.top + rect.height / 2 ? "before" : "after";
+        if (state.target !== target || state.position !== position) {
+            state.target?.classList.remove("vs-row-drop-" + state.position);
+            target?.classList.add("vs-row-drop-" + position);
+            state.target = target;
+            state.position = position;
+        }
+    }
+
     listen(document, "dragover", function (event) {
-        if (!treeDragState) {
-            return;
-        }
-        const target = event.target.closest?.(".vs-row");
-        if (!target || target === treeDragState.row ||
-                target.closest("[data-tree-reorder]") !== treeDragState.tree) {
-            return;
-        }
+        if (!treeDragState) return;
+        markTreeDrop(event.target.closest?.(".vs-row"), event.clientY,
+            event.ctrlKey || event.metaKey);
+        if (!treeDragState.target) return;
         event.preventDefault();
         event.dataTransfer.dropEffect = "move";
-        treeDragState.target?.classList.remove(
-            "vs-row-drop-" + treeDragState.position);
-        const rectangle = target.getBoundingClientRect();
-        const position = (
-            treeDragState.tree.dataset.treeChildren === "true" &&
-            (event.ctrlKey || event.metaKey))
-            ? "inside"
-            : event.clientY < rectangle.top + rectangle.height / 2
-                ? "before" : "after";
-        target.classList.add("vs-row-drop-" + position);
-        treeDragState.target = target;
-        treeDragState.position = position;
     });
 
-    listen(document, "drop", function (event) {
-        if (!treeDragState?.target) {
-            return;
-        }
-        event.preventDefault();
+    function moveTreeRow() {
         const state = treeDragState;
+        if (!state?.target) return clearTreeDropState();
         const action = state.tree.querySelector("[data-tree-move-action]");
         const source = state.row.dataset.record;
         const target = state.target.dataset.record;
@@ -4192,6 +4189,79 @@
         ] = source;
         action.setAttribute("hx-vals", JSON.stringify(values));
         action.click();
+    }
+
+    listen(document, "drop", event => {
+        if (!treeDragState?.target) return;
+        event.preventDefault();
+        moveTreeRow();
+    });
+
+    // Touch browsers do not reliably start an HTML drag. Capture only the
+    // handle so swiping the rest of the row still scrolls the list.
+    listen(document, "pointerdown", start => {
+        if (start.pointerType !== "touch" || !start.isPrimary) return;
+        const handle = start.target.closest("[data-tree-drag-handle]");
+        const row = handle?.closest(".vs-row");
+        const tree = row?.closest("[data-tree-reorder]");
+        if (!tree) return;
+        start.preventDefault();
+        if (handle.hasPointerCapture(start.pointerId) ||
+                start.target.hasPointerCapture(start.pointerId)) {
+            handle.setPointerCapture(start.pointerId);
+        }
+        const controller = new AbortController();
+        const options = {signal: controller.signal};
+        let frame, point;
+        const scrollers = [];
+        for (let node = tree; node; node = node.parentElement) {
+            if (node.scrollHeight > node.clientHeight &&
+                    /auto|scroll/.test(getComputedStyle(node).overflowY)) scrollers.push(node);
+        }
+        function update() {
+            frame = null;
+            if (!tree.isConnected || treeDragState?.row !== row) return finish();
+            const {clientX: x, clientY: y} = point;
+            for (const node of scrollers) {
+                const rect = node.getBoundingClientRect();
+                const distance = y - Math.max(0, rect.top) < 44 ?
+                    y - Math.max(0, rect.top) - 44 : Math.max(0, y - Math.min(innerHeight, rect.bottom) + 44);
+                if (!distance) continue;
+                const top = node.scrollTop;
+                node.scrollTop += Math.sign(distance) * Math.min(14, Math.ceil(Math.abs(distance) / 3));
+                if (node.scrollTop !== top) {
+                    frame = requestAnimationFrame(update);
+                    break;
+                }
+            }
+            markTreeDrop(document.elementFromPoint(x, y)?.closest(".vs-row"), y,
+                x - start.clientX > 64);
+        }
+        function finish(event) {
+            if (event && event.pointerId !== start.pointerId) return;
+            controller.abort();
+            cancelAnimationFrame(frame);
+            if (treeDragState?.row !== row) return;
+            if (event?.type === "pointerup" && tree.isConnected) {
+                markTreeDrop(document.elementFromPoint(event.clientX, event.clientY)
+                    ?.closest(".vs-row"), event.clientY, event.clientX - start.clientX > 64);
+                moveTreeRow();
+            } else clearTreeDropState();
+        }
+        document.addEventListener("pointermove", event => {
+            if (event.pointerId !== start.pointerId) return;
+            if (!point) {
+                if (Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) < 5) return;
+                treeDragState = {tree, row};
+                row.classList.add("vs-row-dragging");
+            }
+            point = event;
+            if (!frame) frame = requestAnimationFrame(update);
+        }, options);
+        document.addEventListener("pointerup", finish, options);
+        document.addEventListener("pointercancel", finish, options);
+        handle.addEventListener("lostpointercapture", finish, options);
+        window.addEventListener("blur", () => finish(), options);
     });
 
     listen(document, "dragend", clearTreeDropState);

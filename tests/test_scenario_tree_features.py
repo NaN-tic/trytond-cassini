@@ -322,3 +322,18 @@ class TestTreeFeatures(WebTestCase):
         page.get_by_role('button', name='Save', exact=True).click()
         page.reload(wait_until='domcontentloaded')
         expect(flat_rows.nth(0)).to_contain_text('Tree Parent')
+
+        page.set_viewport_size({'width': 390, 'height': 780})
+        handle = flat_parent.locator('[data-tree-drag-handle]')
+        expect(handle).to_be_visible()
+        origin = handle.bounding_box()
+        target = flat_sibling.bounding_box()
+        touch = {'pointerId': 7, 'pointerType': 'touch', 'isPrimary': True,
+            'clientX': origin['x'] + 10, 'clientY': origin['y'] + 10}
+        handle.dispatch_event('pointerdown', touch)
+        touch['clientY'] = target['y'] + target['height'] - 3
+        handle.dispatch_event('pointermove', touch)
+        expect(panel.locator('.vs-row-drop-after')).to_have_count(1)
+        with page.expect_response('**/tree/move'):
+            handle.dispatch_event('pointerup', touch)
+        expect(flat_rows.first.locator('.vs-rec-name')).to_have_text('Tree Sibling')

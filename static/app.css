@@ -4924,6 +4924,19 @@ td > .vs-tree-content {
     touch-action: none;
 }
 
+@media (max-width: 991px), (pointer: coarse) {
+    .vs-tree-drag-handle {
+        width: 100%;
+        min-height: 2rem;
+        user-select: none;
+        -webkit-touch-callout: none;
+    }
+
+    .vs-tree-drag-handle > .vs-icon {
+        pointer-events: none;
+    }
+}
+
 .vs-tree-drag-handle:hover,
 .vs-tree-drag-handle:focus-visible {
     background: var(--vs-primary-soft);
