@@ -1358,6 +1358,7 @@ class PageLayout(CassiniComponent):
             self, content, page_title='Tryton', theme='light', login=False):
         language = Transaction().language or 'en'
         document = dominate.document(title=page_title, lang=language)
+        document['data-cassini-path'] = self.web_prefix() or '/'
         document['data-theme'] = (
             theme if theme in {'light', 'dark'} else 'system')
         document['class'] = 'dark' if theme == 'dark' else ''
@@ -1375,6 +1376,15 @@ class PageLayout(CassiniComponent):
                     f'cassini.theme:{transaction.database.name}:{transaction.user}')
             script(raw('''(function () {
                 const root = document.documentElement;
+                try {
+                    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+                    const cookie = 'cassini_timezone=' + zone;
+                    if (zone && !document.cookie.split('; ').includes(cookie)) {
+                        document.cookie = cookie + '; Path=' + root.dataset.cassiniPath +
+                            '; SameSite=Lax; Max-Age=31536000';
+                        if (root.dataset.themeKey) root.dataset.timezoneChanged = 'true';
+                    }
+                } catch {}
                 let theme;
                 try {
                     if (root.dataset.themeKey) theme = localStorage.getItem(root.dataset.themeKey);

@@ -6807,6 +6807,9 @@
                 performance.getEntriesByType("navigation")[0]?.type === "reload");
         }
         initializeShell();
+        if (!resuming && document.documentElement.dataset.timezoneChanged) {
+            refreshShell();
+        }
         if (!resuming && (navigator.standalone ||
                 matchMedia("(display-mode: standalone), (display-mode: minimal-ui)").matches ||
                 matchMedia("(pointer: coarse)").matches ||
