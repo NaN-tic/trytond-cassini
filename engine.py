@@ -1171,6 +1171,21 @@ class CassiniEngine:
             return self.interface.get_tab(return_tab)
         return tab
 
+    @staticmethod
+    def _wizard_values(record):
+        # Tryton defaults describe One2Many rows as values for creation,
+        # omitting the IDs of existing records returned by on_change_with.
+        values = record._default_values
+        for name, rows in values.items():
+            if record._fields[name]._type != 'one2many' or not rows:
+                continue
+            for index, child in enumerate(getattr(record, name)):
+                if child.id is not None and child.id >= 0:
+                    draft = rows[index]
+                    rows[index] = ({'id': child.id, 'values': draft}
+                        if draft else child.id)
+        return values
+
     def _apply_wizard_result(self, tab, result):
         if result.get('view'):
             view = result['view']
@@ -1189,7 +1204,7 @@ class CassiniEngine:
                 dependent = self._dependent_fields(fields_view, changed)
                 if dependent:
                     record.on_change_with(dependent)
-                values.update(record._default_values)
+                values.update(self._wizard_values(record))
             tab.update({
                     'wizard_state': view['state'],
                     'model': fields_view.get('model'),
@@ -1307,13 +1322,15 @@ class CassiniEngine:
         value = self.parse_value(
             Model._fields[field_name], raw_value, definition, tab=tab, values=values)
         record = Model(**self._record_values(Model, values))
-        before = encode_value(record._default_values)
+        before = encode_value(self._wizard_values(record))
         setattr(record, field_name, value)
         record.on_change({field_name})
         dependent = self._dependent_fields(view, {field_name})
         if dependent:
             record.on_change_with(dependent)
-        changed = self._record_changes(record, before)
+        changed = {name: value
+            for name, value in self._wizard_values(record).items()
+            if name not in before or encode_value(value) != before[name]}
         values.update(changed)
         tab['values'] = encode_value(values)
         tab['notice'] = encode_value(record.on_change_notify())
