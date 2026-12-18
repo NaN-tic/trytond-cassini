@@ -152,6 +152,15 @@ class TestRelationSelection(WebTestCase):
         expect(row).to_contain_text('Original')
         row.dblclick()
         dialog = page.locator('.vs-relation-record-dialog')
+        expect(dialog).to_be_visible()
+        desktop = page.viewport_size
+        for width in (3430, 1366, 390):
+            page.set_viewport_size({'width': width, 'height': 800})
+            box = dialog.bounding_box()
+            self.assertGreaterEqual(box['width'], width * .8)
+            self.assertGreater(box['x'], 0)
+            self.assertLess(box['x'] + box['width'], width)
+        page.set_viewport_size(desktop)
         with page.expect_response('**/field/name'):
             dialog.locator('[data-field="name"] input').fill('Edited')
         dialog.get_by_role('button', name='OK', exact=True).click()
