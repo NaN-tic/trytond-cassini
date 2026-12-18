@@ -6823,6 +6823,11 @@ td > .vs-tree-content {
         border: 0;
     }
 
+    .vs-table[data-layout="name"] > tbody > .vs-row > [data-name-cell] {
+        padding-inline-start: .25rem;
+        text-align: start;
+    }
+
     .vs-table[data-layout] .vs-row[data-pending-relation] {
         box-shadow: inset 4px 0 var(--vs-pending-color);
     }
