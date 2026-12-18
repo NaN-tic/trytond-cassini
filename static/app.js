@@ -3069,39 +3069,39 @@
             if (enabled && subscription) return;
             const restore = document.createElement("button");
             Object.assign(restore.dataset, options, {pushEnabled: "false"});
-            if (await changePushSubscription(restore, true)) return;
+            await changePushSubscription(restore, true);
+            return;
         }
-        options.pushEnabled = "false";
+        // Browser permission is shared by the origin. A new Tryton account
+        // still needs its own opt-in through the user menu.
+        if (Notification.permission !== "default" || enabled || preference) return;
         const dialog = document.createElement("dialog");
         dialog.className = "vs-push-offer";
-        const blocked = Notification.permission === "denied";
         const message = document.createElement("p");
         message.id = "vs-push-question";
-        message.textContent = blocked
-            ? tr("To receive notifications, allow them in your browser or device settings.")
-            : tr("Do you want to receive Tryton notifications on this device?");
+        message.textContent = tr("Do you want to receive Tryton notifications on this device?");
         dialog.setAttribute("aria-labelledby", message.id);
         dialog.append(message);
         const cancel = document.createElement("button");
         cancel.className = "vs-button";
-        cancel.textContent = blocked ? tr("Close") : tr("Not now");
+        cancel.textContent = tr("Not now");
         cancel.onclick = () => dialog.close();
         dialog.onclose = () => dialog.remove();
         dialog.append(cancel);
-        if (!blocked) {
-            const enable = document.createElement("button");
-            enable.className = "vs-button vs-button-primary";
-            enable.textContent = tr("Enable notifications on this device");
-            Object.assign(enable.dataset, options);
-            enable.onclick = () => {
-                // Request permission directly in the click, before any await.
-                changePushSubscription(enable);
-                dialog.close();
-            };
-            dialog.append(enable);
-        }
+        const enable = document.createElement("button");
+        enable.className = "vs-button vs-button-primary";
+        enable.textContent = tr("Enable notifications on this device");
+        Object.assign(enable.dataset, options);
+        enable.onclick = () => {
+            // Request permission directly in the click, before any await.
+            changePushSubscription(enable);
+            dialog.close();
+        };
+        dialog.append(enable);
         document.body.append(dialog);
         dialog.showModal();
+        // Remember the offer even on Escape, reload or a declined permission.
+        try { localStorage.setItem(key, "dismissed"); } catch {}
     }
 
     listen(window, "appinstalled", () => offerPush().catch(() => {}));
@@ -3114,6 +3114,10 @@
             if (enable && (!window.Notification || !window.PushManager ||
                     !navigator.serviceWorker)) {
                 showClientNotice(tr("This browser does not support push notifications."), true);
+                return;
+            }
+            if (enable && Notification.permission === "denied") {
+                showClientNotice(tr("To receive notifications, allow them in your browser or device settings."), true);
                 return;
             }
             if (enable && Notification.permission !== "granted" &&
@@ -3153,8 +3157,7 @@
             if (result.status !== 204) throw new Error("Push subscription");
             try {
                 const key = pushPreference(button.dataset);
-                if (enable) localStorage.setItem(key, "enabled");
-                else localStorage.removeItem(key);
+                localStorage.setItem(key, enable ? "enabled" : "dismissed");
             } catch {}
             button.dataset.pushEnabled = String(enable);
             button.textContent = enable ? tr("Disable notifications on this device")
