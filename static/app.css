@@ -3491,6 +3491,15 @@ textarea.vs-input {
     transition: opacity .2s;
 }
 
+/* Keep the last resize handle clear of overlay scrollbars. */
+.vs-resizable-table th:last-child:has(.vs-column-resizer) {
+    padding-right: 1.4rem;
+}
+
+.vs-resizable-table th:last-child .vs-column-resizer {
+    right: .75rem;
+}
+
 .vs-column-resizer::after {
     position: absolute;
     top: 0;
