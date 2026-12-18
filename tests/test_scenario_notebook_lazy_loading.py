@@ -20,7 +20,8 @@ class TestNotebookLazyLoading(WebTestCase):
             View = pool.get('ir.ui.view')
             Widget = pool.get('cassini.test.widget')
 
-            Widget.create([{'char_value': 'Notebook record'}])
+            group, = pool.get('res.group').create([{'name': 'Notebook reviewer'}])
+            Widget.create([{'char_value': 'Notebook record', 'many2one_value': group.id}])
             form_view, = View.create([{
                         'model': 'cassini.test.widget',
                         'type': 'form',
@@ -32,9 +33,14 @@ class TestNotebookLazyLoading(WebTestCase):
                             '<separator id="initial" '
                             'string="Initial Page Content"/>'
                             '</page>'
-                            '<page id="more" string="More">'
+                            '<page id="more" string="More" col="6">'
                             '<separator id="lazy" '
                             'string="Lazy Page Content"/>'
+                            '<newline/>'
+                            '<separator id="approval" string="Approval" colspan="6"/>'
+                            '<label name="many2one_value"/>'
+                            '<field name="many2one_value"/>'
+                            '<label name="readonly_url_value"/>'
                             '<field name="readonly_url_value" widget="url"/>'
                             '</page>'
                             '</notebook>'
@@ -138,3 +144,20 @@ class TestNotebookLazyLoading(WebTestCase):
         retry.click()
         expect(more_page.get_by_text(
             'Lazy Page Content', exact=True)).to_be_visible()
+
+        # Empty cells above the separator must stay empty after a partial update.
+        reviewer = more_page.locator('[data-field="many2one_value"]')
+        entry = reviewer.locator('[data-relation-input]')
+        expect(entry).to_have_value('Notebook reviewer')
+        position = 'el => [getComputedStyle(el).gridColumn, getComputedStyle(el).gridRow]'
+        initial = reviewer.evaluate(position)
+        clear = reviewer.get_by_role('button', name='Clear the field')
+        clear.click()
+        expect(reviewer.locator('[data-relation-clear]')).to_have_count(0)
+        expect(entry).to_have_value('')
+        self.assertEqual(reviewer.evaluate(position), initial)
+        entry.fill('Notebook rev')
+        reviewer.get_by_role('option', name='Notebook reviewer').click()
+        expect(clear).to_be_visible()
+        expect(entry).to_have_value('Notebook reviewer')
+        self.assertEqual(reviewer.evaluate(position), initial)
