@@ -1,5 +1,14 @@
 <?xml version="1.0"?>
 <tryton>
+    <data>
+        <record model="ir.model.access" id="access_expanded_tree">
+            <field name="model">cassini.expanded.tree</field>
+            <field name="perm_read" eval="False"/>
+            <field name="perm_write" eval="False"/>
+            <field name="perm_create" eval="False"/>
+            <field name="perm_delete" eval="False"/>
+        </record>
+    </data>
     <data depends="notification_web_push">
         <record model="ir.ui.view" id="user_view_form_push">
             <field name="model">res.user</field>

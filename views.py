@@ -1833,6 +1833,11 @@ class ViewRenderer:
             or view.get('fields', {}).get(
                 node.attrib.get('name'), {}).get('type', 'char')
             for node in columns if node.tag == 'field'}
+        multiline = WidgetRenderer.textarea_widgets | WidgetRenderer.x2many_widgets
+        expandable = (fixed_rows is None and not relation_search_origin
+            and bool(widgets & multiline))
+        expanded_rows = expandable and self.pool.get(
+            'cassini.expanded.tree').is_expanded(view)
         format_context = None
         if widgets & WidgetRenderer.date_widgets or 'timedelta' in widgets:
             format_context = dict(
@@ -1880,6 +1885,7 @@ class ViewRenderer:
                         ' vs-x2many-table' if relation_origin else '',
                         ' vs-relation-search-table'
                         if relation_search_origin else ''),
+                data_rows_expanded=str(expanded_rows).lower() if expandable else None,
                 data_column_model=tab['model'] if fixed_rows is None else None,
                 data_column_resize_url=(ResizeTreeColumns.url()
                     if fixed_rows is None else None)) as tree_table:
@@ -2004,6 +2010,23 @@ class ViewRenderer:
                                             not tab.get('selected') or None),
                                         data_copy_selected_records='true'):
                                         icon('copy')
+                                    if expandable:
+                                        title = (_('Collapse rows') if expanded_rows
+                                            else _('Expand rows'))
+                                        url = (X2ManyAction.url(
+                                                tab=tab['id'], record=relation_origin['record'],
+                                                field=relation_origin['field'], action='rows')
+                                            if relation_origin else self.pool.get(
+                                                'cassini.toggle.tree.rows').url(tab=tab['id']))
+                                        with button(title, type='button', role='menuitemcheckbox',
+                                                cls='vs-tree-menu-action vs-popup-item-icon vs-row-size',
+                                                title=title, aria_label=title,
+                                                aria_checked=str(expanded_rows).lower(),
+                                                hx_post=url, hx_sync='body:queue all',
+                                                hx_target=(tree_target if relation_origin
+                                                    else 'closest .vs-table-wrap'),
+                                                hx_swap='outerHTML'):
+                                            icon('unfold-less' if expanded_rows else 'unfold-more')
                                     with button(
                                         _('Reset Column Widths'),
                                         type='button',
@@ -2119,7 +2142,7 @@ class ViewRenderer:
             return tree_table
 
         with div(
-                id='tree-' + tab['id'] if fixed_rows is None else None,
+                id='tree-' + tab['id'] if not embedded and fixed_rows is None else None,
                 cls='vs-table-wrap',
                 data_editable_tree='true' if editable else None,
                 data_tree_reorder='true' if reorderable else None,
@@ -2185,7 +2208,8 @@ class ViewRenderer:
                             '<td><div class="vs-tree-content"><span class="'
                             + cls + '">')
                 render_cache = WidgetRenderer.tree_cache(view, columns,
-                    (tab['records'][key] for key, _, _ in rows), tab.get('context'))
+                    (tab['records'][key] for key, _, _ in rows), tab.get('context'),
+                    expanded=expanded_rows)
                 select_label = _('Select record')
                 if not embedded:
                     # Only the path segment changes from one row to the next.
@@ -2382,7 +2406,7 @@ class ViewRenderer:
                                 # Avoid building three Dominate objects for
                                 # every plain cell. Only the fixed wrappers
                                 # are raw. The widget still escapes its value.
-                                if (fixed_rows is None and not editable
+                                if (fixed_rows is None and not editable and not expanded_rows
                                         and not view.get('field_childs')
                                         and node.tag == 'field' and not len(node)
                                         and not cell_visual and not node.get('icon')
@@ -2487,11 +2511,20 @@ class ViewRenderer:
                                                                 affix_attributes))
                                                         if tag is not None:
                                                             content.add(tag)
-                                                if widget == 'url':
+                                                if expanded_rows and widget in multiline:
+                                                    renderer.render(name, node.attrib, compact=True)
+                                                elif widget == 'url':
                                                     pass
                                                 elif editable and widget not in WidgetRenderer.x2many_widgets:
                                                     field_attributes = dict(
                                                         node.attrib)
+                                                    if widget in WidgetRenderer.textarea_widgets:
+                                                        # A text input strips line breaks. Keep a
+                                                        # single-row textarea for multiline drafts.
+                                                        text = renderer.values.get(name) or ''
+                                                        field_attributes['widget'] = (
+                                                            'text' if '\n' in text or '\r' in text
+                                                            else 'char')
                                                     if focus_new_field:
                                                         readonly, _required, invisible = (
                                                             renderer.states(
