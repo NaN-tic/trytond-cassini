@@ -1437,15 +1437,15 @@ class ViewRenderer:
             bookmark_control = self.search_bookmark_control(
                 tab, current_bookmark)
             query_group.add(bookmark_control)
-            bookmark_popup = details(cls='vs-popup vs-bookmark-popup')
-            query_group.add(bookmark_popup)
-            with bookmark_popup:
-                with summary(
-                        cls='vs-icon-button',
-                        title=_('Bookmarks'), aria_label=_('Bookmarks')):
-                    icon('bookmarks')
-                with div(cls='vs-popup-menu', role='menu'):
-                    if bookmarks:
+            if bookmarks:
+                bookmark_popup = details(cls='vs-popup vs-bookmark-popup')
+                query_group.add(bookmark_popup)
+                with bookmark_popup:
+                    with summary(
+                            cls='vs-icon-button',
+                            title=_('Bookmarks'), aria_label=_('Bookmarks')):
+                        icon('bookmarks')
+                    with div(cls='vs-popup-menu', role='menu'):
                         for bookmark_id, name, _domain, _access in bookmarks:
                             button(
                                 name, type='button',
@@ -1456,8 +1456,13 @@ class ViewRenderer:
                                     bookmark=bookmark_id),
                                 hx_target='#screen-' + tab['id'],
                                 hx_swap='outerHTML')
-                    else:
-                        span(_('No bookmarks'), cls='vs-popup-empty')
+            else:
+                empty = button(type='button', disabled=True,
+                    cls='vs-icon-button vs-bookmark-popup',
+                    title=_('No bookmarks'), aria_label=_('Bookmarks'))
+                with empty:
+                    icon('bookmarks')
+                query_group.add(empty)
             if 'active' in view.get('fields', {}):
                 active_only = tab.get('active_only', True)
                 toggle_label = (_('Show inactive records') if active_only
