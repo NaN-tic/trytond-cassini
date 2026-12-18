@@ -2611,7 +2611,8 @@ class HelpPanel(CassiniEndpoint):
                     if identifier == 'assistant':
                         self.assistant_section(conversation, state)
                     elif identifier == 'documentation':
-                        self.documentation_section(state)
+                        active = self.engine.interface.active_tab
+                        self.documentation_section(state, active and active.get('model'))
                     elif identifier == 'updates':
                         self.updates_section(state)
                     else:
@@ -3179,7 +3180,8 @@ class HelpPanel(CassiniEndpoint):
         return Documentation._group_paragraphs_by_heading(
             manual, paragraphs, matched)
 
-    def documentation_section(self, state):
+    @classmethod
+    def documentation_section(cls, state, model, *, wizard=None):
         Documentation = optional_model('nantic_connection.documentation')
         HelpDocumentation = Pool().get(
             'cassini.help.documentation')
@@ -3212,9 +3214,9 @@ class HelpPanel(CassiniEndpoint):
             return
         manual_url = '/%s/documentation/' % quote(
             Transaction().database.name, safe='')
-        model = (
-            self.engine.interface.active_tab.get('model')
-            if self.engine.interface.active_tab else None)
+        target = '#wizard-help-' + wizard if wizard else '#help-panel'
+        if wizard:
+            HelpDocumentation = Pool().get('cassini.wizard.help')
         query = state.get('documentation_query') or ''
         selected = state.get('documentation')
         documents = []
@@ -3232,7 +3234,7 @@ class HelpPanel(CassiniEndpoint):
                 domain.append(('placeholders', 'like', f'%{model}%'))
             for manual in Documentation.search(domain, order=[
                         ('request_nantic_id', 'ASC'), ('type.name', 'ASC')]):
-                groups = self.documentation_groups(manual, model)
+                groups = cls.documentation_groups(manual, model)
                 for index, group in enumerate(groups, 1):
                     card = Documentation._build_group_data(
                         manual, group, index, model=model)
@@ -3256,8 +3258,9 @@ class HelpPanel(CassiniEndpoint):
                 with button(
                         _('Back'), type='button',
                         cls='vs-help-document-back',
-                        hx_post=HelpDocumentation.url(action='back'),
-                        hx_target='#help-panel',
+                        hx_post=(HelpDocumentation.url(tab=wizard, action='documentation')
+                            if wizard else HelpDocumentation.url(action='back')),
+                        hx_target=target,
                         hx_swap='outerHTML'):
                     pass
                 h4(document.get('title') or _('Documentation'))
@@ -3281,9 +3284,9 @@ class HelpPanel(CassiniEndpoint):
                         type='button',
                         cls='vs-help-document-result',
                         hx_post=HelpDocumentation.url(
-                            action='open',
-                            document=str(document.get('id'))),
-                        hx_target='#help-panel',
+                            action='open', document=str(document.get('id')),
+                            **({'tab': wizard} if wizard else {})),
+                        hx_target=target,
                         hx_swap='outerHTML'):
                     strong(
                         document.get('title')
@@ -3703,6 +3706,7 @@ class WizardHelp(CassiniEndpoint):
     action = fields.Char('Action')
     filter = fields.Char('Filter')
     update = fields.Char('Update')
+    document = fields.Char('Document')
 
     @handle_endpoint_errors
     def render(self):
@@ -3712,6 +3716,9 @@ class WizardHelp(CassiniEndpoint):
             raise ValueError(_('Unknown tab'))
         if self.action == 'toggle':
             tab['wizard_help_open'] = not tab.get('wizard_help_open', False)
+        elif self.action in {'documentation', 'updates', 'open'}:
+            tab['wizard_documentation'] = self.action != 'updates'
+            tab['wizard_document'] = self.document if self.action == 'open' else None
         elif self.action == 'filter':
             if self.filter not in {'all', 'unread'}:
                 raise ValueError(_('Unknown help section'))
@@ -3732,6 +3739,8 @@ class WizardHelp(CassiniEndpoint):
         else:
             raise ValueError(_('Unknown help section'))
         engine.save()
+        if self.action != 'toggle':
+            return html_response(ViewRenderer(engine.interface).wizard_help(tab))
         return workspace_response(engine)
 
 

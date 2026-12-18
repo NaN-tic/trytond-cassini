@@ -3955,12 +3955,28 @@ class ViewRenderer:
     def wizard_help(self, tab):
         WizardHelp = self.pool.get('cassini.wizard.help')
         filter_ = tab.get('wizard_help_filter') or 'unread'
-        notifications = help_updates(tab, filter_,
-            wizard=tab['wizard_name'], update=tab.get('wizard_help_update'))
-        selected = tab.get('wizard_help_update') and notifications
+        documentation = tab.get('wizard_documentation')
         with aside(
                 id='wizard-help-' + tab['id'],
                 cls='vs-wizard-help') as panel:
+            with div(cls='vs-wizard-help-sections'):
+                for section_name, title in (
+                        ('updates', _('Updates')),
+                        ('documentation', _('Documentation'))):
+                    selected = bool(documentation) == (section_name == 'documentation')
+                    button(title, type='button', aria_pressed=str(selected).lower(),
+                        cls='vs-button vs-button-active' if selected else 'vs-button',
+                        hx_post=WizardHelp.url(tab=tab['id'], action=section_name),
+                        hx_target='#wizard-help-' + tab['id'], hx_swap='outerHTML')
+            if documentation:
+                HelpPanel = self.pool.get('cassini.help.panel')
+                HelpPanel.documentation_section(
+                    {'documentation': tab.get('wizard_document')},
+                    tab.get('model'), wizard=tab['id'])
+                return panel
+            notifications = help_updates(tab, filter_,
+                wizard=tab['wizard_name'], update=tab.get('wizard_help_update'))
+            selected = tab.get('wizard_help_update') and notifications
             with header(cls='vs-wizard-help-header'):
                 h3(_('Updates'))
                 with div(
@@ -3981,7 +3997,7 @@ class ViewRenderer:
                                 hx_post=WizardHelp.url(
                                     tab=tab['id'], action='filter',
                                     filter=value),
-                                hx_target='#workspace',
+                                hx_target='#wizard-help-' + tab['id'],
                                 hx_swap='outerHTML'):
                             icon(image)
             if selected:
@@ -3990,7 +4006,7 @@ class ViewRenderer:
                         cls='vs-help-document-back',
                         hx_post=WizardHelp.url(
                             tab=tab['id'], action='back'),
-                        hx_target='#workspace', hx_swap='outerHTML'):
+                        hx_target='#wizard-help-' + tab['id'], hx_swap='outerHTML'):
                     pass
                 content = notifications[0].get_notification_html()
                 div(raw(content.decode('utf-8')), cls='vs-help-update-content')
@@ -4005,7 +4021,7 @@ class ViewRenderer:
                                 hx_post=WizardHelp.url(
                                     tab=tab['id'], action='update',
                                     update=notification.id),
-                                hx_target='#workspace',
+                                hx_target='#wizard-help-' + tab['id'],
                                 hx_swap='outerHTML'):
                             strong(
                                 notification.subject
