@@ -89,7 +89,10 @@ class TestMobileToolbar(WebTestCase):
         expect(bar).to_be_hidden()
         search.click()
         expect(bar.locator('.vs-search-input')).to_be_focused()
-        expect(bar.locator('.vs-bookmark-popup')).to_be_visible()
+        bookmarks = bar.locator('.vs-bookmark-popup')
+        expect(bookmarks).to_be_visible()
+        expect(bookmarks).to_be_disabled()
+        expect(bookmarks).to_have_attribute('title', 'No bookmarks')
         self.assertTrue(bar.evaluate('''bar => {
             const toolbar = bar.parentElement;
             return toolbar.scrollWidth <= toolbar.clientWidth &&

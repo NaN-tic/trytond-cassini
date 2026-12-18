@@ -836,7 +836,7 @@ class TestShellDemo(WebTestCase):
             search_toolbar.get_by_role('button', name='Search', exact=True),
             search_toolbar.get_by_role(
                 'button', name='Bookmark this filter', exact=True),
-            search_toolbar.locator('.vs-bookmark-popup > summary'),
+            search_toolbar.locator('.vs-bookmark-popup'),
             search_toolbar.get_by_role(
                 'button', name='Show inactive records'),
             search_toolbar.get_by_role('button', name='Previous page'),
@@ -1049,7 +1049,8 @@ class TestShellDemo(WebTestCase):
                 'Shell Group Alpha', exact=True)).not_to_be_visible()
         page.get_by_role(
             'button', name='Remove this bookmark').click()
-        page.get_by_label('Bookmarks').click()
+        expect(page.get_by_label('Bookmarks')).to_be_disabled()
+        expect(page.get_by_label('Bookmarks')).to_have_attribute('title', 'No bookmarks')
         expect(page.get_by_role(
                 'menuitem', name='Only beta', exact=True)).to_have_count(0)
 
