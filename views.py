@@ -1885,6 +1885,8 @@ class ViewRenderer:
                         ' vs-x2many-table' if relation_origin else '',
                         ' vs-relation-search-table'
                         if relation_search_origin else ''),
+                data_row_scope=(
+                    f"{tree_target}:{view.get('view_id')}" if expanded_rows else None),
                 data_rows_expanded=str(expanded_rows).lower() if expandable else None,
                 data_column_model=tab['model'] if fixed_rows is None else None,
                 data_column_resize_url=(ResizeTreeColumns.url()
@@ -2328,6 +2330,10 @@ class ViewRenderer:
                                     record)):
                             if fixed_rows is None:
                                 with td(cls='vs-drag-column'):
+                                    if expanded_rows:
+                                        span('', cls='vs-row-resizer', role='separator',
+                                            tabindex='0', aria_orientation='horizontal',
+                                            aria_label=_('Resize row'))
                                     if reorderable:
                                         with span(
                                                 cls='vs-tree-drag-handle',
