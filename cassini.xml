@@ -9,11 +9,4 @@
             <field name="perm_delete" eval="False"/>
         </record>
     </data>
-    <data depends="notification_web_push">
-        <record model="ir.ui.view" id="user_view_form_push">
-            <field name="model">res.user</field>
-            <field name="inherit" ref="res.user_view_form"/>
-            <field name="name">user_form</field>
-        </record>
-    </data>
 </tryton>
