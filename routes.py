@@ -112,7 +112,13 @@ def web_push(request, pool, message=None):
     database = Transaction().database.name
     session_id = cassini_session_id(database, request.session.token)
     prefix = f'/{database}/cassini'
-    if request.method == 'GET':
+    setup = request.method == 'POST' and request.headers.get('X-Cassini-Push') == 'setup'
+    if setup:
+        origin = request.headers.get('Origin')
+        if origin != 'https://' + request.host:
+            return Response(status=403)
+        push.setup_application(origin, prefix)
+    if setup or request.method == 'GET':
         return Response(json.dumps(push.device_options(user, session_id, prefix)),
             content_type='application/json', headers={'Cache-Control': 'no-store'})
     return push.device_request(request, user, session_id, prefix)

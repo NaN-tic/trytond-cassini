@@ -1,56 +1,52 @@
 """Optional bridge between Tryton notifications and Web Push."""
+import base64
 import json
+import logging
 from hashlib import sha256
 
+from sql import Null
 from dominate.tags import button, li
 from werkzeug.wrappers import Response
 
 import trytond.config as config
 from trytond.exceptions import UserError
-from trytond.model import Unique, fields
+from trytond.model import fields
 from trytond.modules.xgettext import _
 from trytond.pool import Pool, PoolMeta
 from trytond.transaction import Transaction, inactive_records, without_check_access
 
 
+logger = logging.getLogger(__name__)
+
+
 class User(metaclass=PoolMeta):
     __name__ = 'res.user'
 
-    cassini_push_user = fields.Many2One(
-        'web.user', 'Cassini Push Recipient', ondelete='SET NULL')
-
     @classmethod
-    def __setup__(cls):
-        super().__setup__()
-        table = cls.__table__()
-        cls._sql_constraints.append((
-                'cassini_push_user_unique', Unique(table, table.cassini_push_user),
-                'cassini.msg_push_recipient_unique'))
-
-    @classmethod
-    def copy(cls, users, default=None):
-        return super().copy(users, dict(default or {}, cassini_push_user=None))
-
-    @classmethod
-    def write(cls, *args):
-        # A reassigned recipient must never inherit the previous user's devices.
-        previous = {}
-        for users, values in zip(args[::2], args[1::2]):
-            if 'cassini_push_user' in values:
-                previous.update((u.id, u.cassini_push_user) for u in users)
-        super().write(*args)
-        if previous:
-            Subscription = Pool().get('notification.web.subscription')
-            with without_check_access():
-                for user in cls.browse(list(previous)):
-                    old = previous[user.id]
-                    if old and user.cassini_push_user != old:
-                        devices = Subscription.search([
-                                ('application.code', '=', 'cassini'),
-                                ('user', '=', old.id),
-                                ])
-                        if devices:
-                            Subscription.write(devices, {'active': False})
+    def __register__(cls, module_name):
+        super().__register__(module_name)
+        handler = cls.__table_handler__(module_name)
+        if not handler.column_exist('cassini_push_user'):
+            return
+        # notification_web_push has converted the old IDs to web.user
+        # references. Only Cassini's own records follow the former link.
+        pool = Pool()
+        users = cls.__table__()
+        apps = pool.get('notification.web.application').__table__()
+        cursor = Transaction().connection.cursor()
+        cursor.execute(*users.select(users.id, users.cassini_push_user,
+                where=users.cassini_push_user != Null))
+        links = cursor.fetchall()
+        for name in ('preference', 'subscription', 'message'):
+            table = pool.get('notification.web.' + name).__table__()
+            for user, recipient in links:
+                cursor.execute(*table.update([table.user], [f'res.user,{user}'],
+                        where=(table.user == f'web.user,{recipient}')
+                        & table.application.in_(apps.select(apps.id,
+                                where=apps.code == 'cassini'))))
+        handler.drop_constraint('cassini_push_user_unique')
+        handler.drop_fk('cassini_push_user')
+        handler.drop_column('cassini_push_user')
 
 
 class Subscription(metaclass=PoolMeta):
@@ -98,7 +94,7 @@ class Subscription(metaclass=PoolMeta):
                 return False
             cls.write(existing, values)
         else:
-            cls.create([dict(values, application=application.id, user=user.id,
+            cls.create([dict(values, application=application.id, user=str(user),
                     endpoint=endpoint, endpoint_hash=fingerprint)])
         return True
 
@@ -110,6 +106,44 @@ def application():
             ('code', '=', 'cassini'), ('push_enabled', '=', True),
             ], limit=1)
     return apps[0] if apps else None
+
+
+def setup_application(origin, prefix):
+    """Provision once on the first authenticated, same-origin HTTPS launch."""
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    pool = Pool()
+    Application = pool.get('notification.web.application')
+    with inactive_records():
+        if Application.search([('code', '=', 'cassini')], limit=1):
+            # Never reactivate, rekey or reconfigure an existing application.
+            return
+    companies = pool.get('company.company').search([], limit=2)
+    if len(companies) != 1:
+        logger.warning('Configure the Cassini push application explicitly: '
+            'cannot determine a unique company.')
+        return
+    try:
+        Application.get_fernet()
+    except UserError:
+        logger.warning('Cassini push requires a valid [cryptography] fernet_key.')
+        return
+    # Tryton retries the transaction with the table locked, including the
+    # check above, if two devices open the application concurrently.
+    Application.lock()
+    private = ec.generate_private_key(ec.SECP256R1())
+    public = private.public_key().public_bytes(
+        serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+    Application.create([{
+                'code': 'cassini', 'name': 'Cassini', 'company': companies[0].id,
+                'origin': origin, 'base_path': prefix + '/', 'subject': origin,
+                'public_key': base64.urlsafe_b64encode(public).decode().rstrip('='),
+                'private_key_file': private.private_bytes(
+                    serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                    serialization.NoEncryption()),
+                'push_enabled': True,
+                }])
 
 
 class Notification(metaclass=PoolMeta):
@@ -131,19 +165,19 @@ class Notification(metaclass=PoolMeta):
         app = application()
         if not app:
             return
-        recipients = {n.user.cassini_push_user.id for n in notifications
-            if n.unread and n.user.active and n.user.cassini_push_user}
+        recipients = {str(n.user) for n in notifications
+            if n.unread and n.user.active}
         if not recipients:
             return
-        subscribed = {s.user.id for s in Subscription.search([
+        subscribed = {s.user for s in Subscription.search([
                     ('application', '=', app.id),
                     ('user', 'in', list(recipients)),
                     ('cassini_session', '!=', None),
                     ])}
         messages = []
         for notification in notifications:
-            recipient = notification.user.cassini_push_user
-            if not (notification.unread and recipient and recipient.id in subscribed):
+            recipient = notification.user
+            if not notification.unread or recipient not in subscribed:
                 continue
             # Keep internal notification text out of the web-user inbox.
             # The worker fetches it through the authenticated Tryton session.
@@ -177,7 +211,7 @@ class Message(metaclass=PoolMeta):
         notification = self.cassini_notification
         return not notification or (
             notification.unread and notification.user.active
-            and notification.user.cassini_push_user == self.user)
+            and notification.user == self.user)
 
 
 def device_options(user, session_id, prefix):
@@ -185,14 +219,13 @@ def device_options(user, session_id, prefix):
     if not app or app.base_path != prefix + '/':
         return
     with without_check_access():
-        recipient = user.cassini_push_user
-        if not recipient or not app.eligible_user(recipient):
+        if not app.eligible_user(user):
             return
         Subscription = Pool().get('notification.web.subscription')
         digest = sha256(session_id.encode()).hexdigest()
         enabled = bool(Subscription.search([
                     ('application', '=', app.id),
-                    ('user', '=', recipient.id),
+                    ('user', '=', str(user)),
                     ('cassini_session', '=', digest),
                     ], limit=1))
     return {'pushScope': app.base_path, 'pushKey': app.public_key,
@@ -228,11 +261,10 @@ def device_request(request, user, session_id, prefix):
         Subscription.disconnect(session_id)
         return Response(status=204)
     with without_check_access():
-        recipient = user.cassini_push_user
-        if not recipient or not app.eligible_user(recipient):
+        if not app.eligible_user(user):
             return Response(status=403)
         try:
-            if not Subscription.subscribe(app, recipient, session_id, data,
+            if not Subscription.subscribe(app, user, session_id, data,
                     request.headers.get('User-Agent', '')):
                 return Response(status=409)
         except (KeyError, ValueError, TypeError, UserError):
@@ -242,13 +274,12 @@ def device_request(request, user, session_id, prefix):
 
 @without_check_access
 def notification_details(user, message_id):
-    recipient = user.cassini_push_user
-    if recipient and recipient.active:
+    if user.active:
         Message = Pool().get('notification.web.message')
         messages = Message.search([
                 ('application.code', '=', 'cassini'),
                 ('application.push_enabled', '=', True),
-                ('user', '=', recipient.id),
+                ('user', '=', str(user)),
                 ('id', '=', message_id),
                 ('cassini_notification.user', '=', user.id),
                 ('cassini_notification.unread', '=', True),

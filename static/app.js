@@ -3030,7 +3030,10 @@
         const url = document.getElementById("cassini")?.dataset.pushUrl;
         if (!url || !window.Notification || !window.PushManager ||
                 !navigator.serviceWorker || document.querySelector(".vs-push-offer")) return;
-        const response = await fetch(url, {redirect: "error", cache: "no-store"});
+        const response = await fetch(url, {
+            method: "POST", headers: {"X-Cassini-Push": "setup"},
+            redirect: "error", cache: "no-store",
+        });
         if (!response.ok) return;
         const options = await response.json();
         if (!options || document.querySelector(".vs-push-offer")) return;

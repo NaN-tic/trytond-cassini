@@ -4,9 +4,6 @@
         <record model="ir.message" id="msg_a_cassini_session_can_only_have_one_workspace_4bb90d57">
             <field name="text">A Cassini session can only have one workspace.</field>
         </record>
-        <record model="ir.message" id="msg_push_recipient_unique">
-            <field name="text">A Cassini push recipient can only belong to one Tryton user.</field>
-        </record>
         <record model="ir.message" id="msg_expanded_tree_unique">
             <field name="text">A tree can only be expanded once per user.</field>
         </record>
