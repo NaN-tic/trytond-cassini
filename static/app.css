@@ -2513,7 +2513,7 @@ input.vs-input[type="checkbox"] {
     flex: 0 1 12rem;
 }
 
-.vs-reference-entry {
+.vs-reference > .vs-relation-input-group {
     min-width: 0;
     flex: 1;
 }
@@ -2672,7 +2672,6 @@ textarea.vs-input {
     min-width: 0;
 }
 
-.vs-reference:focus-within > .vs-relation-completion:not([data-open="false"]):not(:empty),
 .vs-relation:focus-within
     .vs-relation-completion[data-open="true"]:not(:empty) {
     display: block;

@@ -67,34 +67,21 @@
     listen(document, "change", event => {
         const model = event.target.closest?.("[data-reference-model]");
         if (!model) return;
-        const widget = model.closest("[data-reference-widget]");
-        const input = widget?.querySelector("[data-reference-input]");
-        const hidden = widget?.querySelector("[data-reference-hidden]");
-        if (!hidden) return;
+        const widget = model.closest("[data-relation-widget]");
+        const input = widget.querySelector("[data-relation-input]");
         htmx.trigger(input, "htmx:abort");
         widget.querySelector(".vs-relation-completion").replaceChildren();
         input.value = "";
-        if (hidden.value) {
-            hidden.value = "";
-            htmx.trigger(hidden, "change");
-        }
-        if (model.value) input.focus();
+        setRelationValue(widget.querySelector("[data-relation-hidden]"), "");
     });
 
-    listen(document, "click", event => {
-        const choice = event.target.closest?.("[data-reference-choice]");
-        if (!choice) return;
-        const widget = choice.closest("[data-reference-widget]");
-        const model = widget?.querySelector("[data-reference-model]");
-        const input = widget?.querySelector("[data-reference-input]");
-        const hidden = widget?.querySelector("[data-reference-hidden]");
-        if (!model || !input || !hidden) return;
-        event.preventDefault();
-        choice.closest(".vs-relation-completion").replaceChildren();
-        input.value = choice.dataset.referenceTitle;
-        hidden.value = model.value + "," + choice.dataset.referenceChoice;
-        htmx.trigger(hidden, "change");
-    });
+    function setRelationValue(hidden, id) {
+        const model = hidden.closest("[data-relation-widget]")
+            .querySelector("[data-reference-model]");
+        // Tryton represents a model without a target as "model,-1".
+        hidden.value = model?.value ? model.value + "," + (id || -1) : id;
+        hidden.dispatchEvent(new Event("change", {bubbles: true}));
+    }
 
     function syncURLWidget(widget) {
         const input = widget?.querySelector("[data-url-input]");
@@ -1876,12 +1863,12 @@
     });
 
     // Keep the list in its widget for HTMX, focus and keyboard navigation.
-    const floatingRelation = "[data-x2many-add-widget], [data-relation-widget], [data-reference-widget]";
-    const relationAnchor = "[data-x2many-add-input], [data-relation-input], [data-reference-input]";
+    const floatingRelation = "[data-x2many-add-widget], [data-relation-widget]";
+    const relationAnchor = "[data-x2many-add-input], [data-relation-input]";
     function positionRelationChoices(list) {
         const widget = list?.closest(floatingRelation);
         if (!widget?.contains(document.activeElement) ||
-                list.dataset.open === "false" || !list.childElementCount) return;
+                list.dataset.open !== "true" || !list.childElementCount) return;
         const input = widget.querySelector(relationAnchor);
         const anchor = input.getBoundingClientRect();
         const viewport = window.visualViewport;
@@ -5290,13 +5277,12 @@
             }
             input.value = choice.dataset.relationTitle || choice.textContent;
             input.dataset.relationSelectedTitle = input.value;
-            hidden.value = choice.dataset.relationChoice || "";
             const completion = widget.querySelector(
                 ".vs-relation-completion");
             if (completion) {
                 completion.dataset.open = "false";
             }
-            hidden.dispatchEvent(new Event("change", {bubbles: true}));
+            setRelationValue(hidden, choice.dataset.relationChoice || "");
             input.focus();
             return;
         }
@@ -5310,8 +5296,7 @@
             }
             input.value = "";
             input.dataset.relationSelectedTitle = "";
-            hidden.value = "";
-            hidden.dispatchEvent(new Event("change", {bubbles: true}));
+            setRelationValue(hidden, "");
             input.focus();
             return;
         }
@@ -5444,12 +5429,11 @@
             return;
         }
         if ((event.key === "Backspace" || event.key === "Delete")
-                && hidden.value
+                && hidden.value && input.value
                 && input.value === input.dataset.relationSelectedTitle) {
             input.value = "";
             input.dataset.relationSelectedTitle = "";
-            hidden.value = "";
-            hidden.dispatchEvent(new Event("change", {bubbles: true}));
+            setRelationValue(hidden, "");
         }
     });
     listen(document, "keydown", function (event) {
@@ -6038,16 +6022,6 @@
             event.detail.headers["HX-Current-URL"] = location.href.split("#")[0];
         }
         const log = event.detail.elt;
-        if (log.matches("[data-reference-input]")) {
-            const widget = log.closest("[data-reference-widget]");
-            const model = widget.querySelector("[data-reference-model]").value;
-            if (!model) {
-                event.preventDefault();
-                return;
-            }
-            event.detail.parameters.model = model;
-            event.detail.parameters.query = log.value;
-        }
         if (log.matches("[data-toggle-theme]")) {
             const theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
             event.detail.parameters.theme = theme;

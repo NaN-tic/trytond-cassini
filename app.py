@@ -192,7 +192,8 @@ def form_field_fragments(renderer, tab_id, record_key, names):
 
 
 def relation_source(
-        engine, tab_id, record_key, field_name, *, field_type=None):
+        engine, tab_id, record_key, field_name, *, field_type=None,
+        allow_reference=False):
     if tab_id == 'preferences':
         if not engine.interface.data.get('preferences_open'):
             raise ValueError(_('Preferences are not open'))
@@ -270,6 +271,8 @@ def relation_source(
     definition = view.get('fields', {}).get(field_name)
     Parent = Pool().get(tab['model'])
     field = Parent._fields.get(field_name)
+    if allow_reference and field and field._type == 'reference':
+        field_type = 'reference'
     if field_type:
         if not definition or not field or field._type != field_type:
             raise ValueError(_('Unknown field %s') % field_name)
@@ -318,14 +321,14 @@ def relation_input_source(
         search=False):
     if not record_key.startswith('child~'):
         return relation_source(engine, tab_id, record_key, field_name,
-            field_type=field_type)
+            field_type=field_type, allow_reference=not field_type)
     if record_key.count('~') != 3:
         raise ValueError(_('Unknown related record'))
     _prefix, parent_key, name, item = record_key.split('~')
     renderer = embedded_form_renderer(
         engine, tab_id, parent_key, name, item, current=True)
     field = renderer.Model._fields.get(field_name)
-    kinds = {field_type} if field_type else renderer.relation_widgets
+    kinds = ({field_type} if field_type else renderer.relation_widgets | {'reference'})
     if search and field and field._type == 'many2many':
         if not Pool().get('ir.model.access').check_relation(
                 renderer.Model.__name__, field_name):
@@ -382,7 +385,8 @@ def update_relation_source(
         values[field_name] = value
         record['values'] = encode_value(values)
         engine.save()
-        return relation_source(engine, tab_id, record_key, field_name)
+        return relation_source(engine, tab_id, record_key, field_name,
+            allow_reference=True)
     on_change_value = value
     if isinstance(value, (list, tuple)):
         on_change_value = []
@@ -410,7 +414,8 @@ def update_relation_source(
             field_attributes(view, field_name))
         if changed is not None:
             changed.update(fields_changed)
-    return relation_source(engine, tab_id, record_key, field_name)
+    return relation_source(engine, tab_id, record_key, field_name,
+        allow_reference=True)
 
 
 def html_response(tag, headers=None):
@@ -4488,7 +4493,7 @@ class OpenRelationRecord(CassiniEndpoint):
                 origin['endpoint'] = 'company'
             args = engine, self.tab, source_key, self.field
             source = (relation_input_source(*args)
-                if self.source_record.startswith('child~')
+                if not self.source_record.startswith('nested~')
                 else x2many_source(*args, popup=True))
             (_tab, stored, view, renderer, _Parent, field, _endpoint) = source
             if field._type == 'one2many':
@@ -6004,6 +6009,18 @@ def relation_picker(method):
     return render
 
 
+def picker_definition(renderer, name):
+    definition = renderer.view['fields'][name]
+    if definition['type'] != 'reference':
+        return definition
+    model = (renderer.values.get(name) or '').partition(',')[0]
+    if not model or model not in dict(renderer.selection(definition)):
+        raise ValueError(_('Unknown relation field'))
+    if not renderer.model_access(model)['read']:
+        raise ValueError(_('This relation is not readable'))
+    return dict(definition, relation=model)
+
+
 class RelationAutocomplete(CassiniEndpoint):
     'Autocomplete a Cassini Relation'
     __name__ = 'cassini.relation.autocomplete'
@@ -6025,7 +6042,7 @@ class RelationAutocomplete(CassiniEndpoint):
             ) = source or relation_input_source(
                 self.engine, self.tab, self.record, self.field)
         query = (self.query or '').strip()
-        definition = view['fields'][self.field]
+        definition = picker_definition(renderer, self.field)
         attributes = field_attributes(view, self.field)
         readonly = renderer.states(definition, attributes)[0]
         readonly = readonly or not renderer.editable
@@ -6091,59 +6108,6 @@ class RelationAutocomplete(CassiniEndpoint):
             input_id=field_id + '-input')
 
 
-class ReferenceAutocomplete(CassiniEndpoint):
-    'Autocomplete a Cassini Reference'
-    __name__ = 'cassini.reference.autocomplete'
-    _url = (
-        '/tab/<string:tab>/record/<string:record>/'
-        'field/<string:field>/reference-autocomplete')
-
-    tab = fields.Char('Tab')
-    record = fields.Char('Record')
-    field = fields.Char('Field')
-    model = fields.Char('Model')
-    query = fields.Char('Query')
-
-    @handle_endpoint_errors
-    def render(self):
-        (
-            _tab, stored, view, renderer,
-            _Parent, field, _endpoint,
-            ) = relation_input_source(
-                self.engine, self.tab, self.record, self.field, field_type='reference')
-        suggestion_id = dom_id(
-            'field', self.tab, stored.get('dom_key', self.record),
-            self.field) + '-suggestions'
-        definition = view['fields'][self.field]
-        models = {
-            str(model): label
-            for model, label in renderer.selection(definition)
-            if model}
-        if self.model not in models:
-            return html_response(div(
-                id=suggestion_id, cls='vs-relation-completion',
-                role='listbox'))
-        ModelAccess = Pool().get('ir.model.access')
-        if not ModelAccess.get_access([self.model])[self.model]['read']:
-            raise ValueError(_('This relation is not readable'))
-        choices = []
-        if (self.query or '').strip():
-            choices = [
-                (value['id'], value['name'])
-                for value in Pool().get(self.model).autocomplete(
-                    self.query.strip(), [], 20)
-                if value.get('id')]
-        with div(
-                id=suggestion_id, cls='vs-relation-completion',
-                role='listbox') as suggestions:
-            for record_id, title in choices:
-                button(
-                    title, type='button', cls='vs-relation-option',
-                    role='option', data_reference_choice=record_id,
-                    data_reference_title=title)
-        return html_response(suggestions)
-
-
 class RelationSearch(CassiniEndpoint):
     'Search and Select a Cassini Relation'
     __name__ = 'cassini.relation.search'
@@ -6169,7 +6133,7 @@ class RelationSearch(CassiniEndpoint):
             tab, stored, view, renderer, _Parent, field, endpoint,
             ) = source or relation_input_source(
                 self.engine, self.tab, self.record, self.field, search=True)
-        definition = view['fields'][self.field]
+        definition = picker_definition(renderer, self.field)
         attributes = field_attributes(view, self.field)
         readonly = renderer.states(definition, attributes)[0]
         readonly = readonly or not renderer.editable
@@ -6196,8 +6160,10 @@ class RelationSearch(CassiniEndpoint):
         if selected_ids and not choosing and endpoint not in {'x2many', 'company'}:
             if readonly or not relation_access['read']:
                 raise ValueError(_('This relation field is read-only'))
-            if field._type in {'many2one', 'one2one'}:
+            if field._type in {'many2one', 'one2one', 'reference'}:
                 relation_value = selected_ids[-1]
+                if field._type == 'reference':
+                    relation_value = '%s,%s' % (definition['relation'], relation_value)
             else:
                 values = decode_value(stored.get('values', {}))
                 relation_values = list(values.get(self.field) or [])
@@ -6234,7 +6200,7 @@ class RelationSearch(CassiniEndpoint):
                 (
                     _tab, _stored, updated_view, updated_renderer,
                     _Parent, _field, _endpoint,
-                    ) = relation_source(
+                    ) = relation_input_source(
                         self.engine, self.tab, self.record, self.field)
                 return FragmentResponse.response([
                         Fragment(
@@ -6282,7 +6248,7 @@ class RelationSearch(CassiniEndpoint):
                     self.engine, extra_fragments=[Fragment(
                             'modal', div(
                                 id='modal', cls='vs-modal-host'))])
-            if field._type in {'many2one', 'one2one'}:
+            if field._type in {'many2one', 'one2one', 'reference'}:
                 self.engine.update_field(
                     self.tab, self.record, self.field,
                     str(relation_value), attributes)
@@ -6562,7 +6528,7 @@ class OpenRelationNew(CassiniEndpoint):
                 or endpoint == 'context' and field._type == 'one2many'):
             raise ValueError(
                 _('Create the related record from its own window'))
-        definition = view['fields'][self.field]
+        definition = picker_definition(renderer, self.field)
         attributes = field_attributes(view, self.field)
         relation = definition.get('relation')
         readonly = renderer.states(definition, attributes)[0]
@@ -6610,7 +6576,7 @@ class OpenRelationNew(CassiniEndpoint):
                     view_ids.append(None)
             else:
                 view_ids.append(None)
-        if field._type in {'many2one', 'one2one'}:
+        if field._type in {'many2one', 'one2one', 'reference'}:
             # Sao uses the configured tree view for the search window and
             # opens creation with the following form view, when present.
             form_view_ids = view_ids[1:]
@@ -7201,6 +7167,9 @@ class UpdateX2ManyField(CassiniEndpoint):
             if relation_definition.get('type') in {
                 'many2many', 'one2many', 'multiselection'}
             else self.value)
+        if child_field._type == 'reference' and self.close_search:
+            target = picker_definition(child_renderer, self.child)['relation']
+            raw_value = '%s,%s' % (target, int(raw_value))
         parsed = self.engine.parse_value(
             child_field, raw_value, child_definition, tab=tab,
             values=row['values'])
@@ -7252,6 +7221,8 @@ class UpdateX2ManyField(CassiniEndpoint):
         child_changes[self.child] = getattr(relation_instance, self.child)
         if child_field._type in {'many2one', 'one2one'} and child_changes[self.child]:
             child_changes[self.child] = child_changes[self.child].id
+        if child_field._type == 'reference' and child_changes[self.child]:
+            child_changes[self.child] = str(child_changes[self.child])
         if child_field._type == 'many2many':
             child_changes[self.child] = tuple(r.id for r in child_changes[self.child])
         if filename_field in Relation._fields and (uploaded or clearing_binary):
