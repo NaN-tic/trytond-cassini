@@ -237,7 +237,7 @@ class WidgetRenderer:
     numeric_widgets = {'integer', 'float', 'numeric'}
     date_widgets = {'date', 'datetime', 'timestamp', 'time'}
     debounced_widgets = text_widgets | textarea_widgets | numeric_widgets
-    preserved_widgets = debounced_widgets | date_widgets | {'reference'}
+    preserved_widgets = debounced_widgets | date_widgets
     relation_widgets = {'many2one', 'one2one'}
     x2many_widgets = {'one2many', 'many2many'}
     binary_widgets = {'binary', 'image', 'document'}
@@ -1046,18 +1046,23 @@ class WidgetRenderer:
                             else key in selected) or None)
             return control
 
-        if widget in self.relation_widgets:
+        reference = widget == 'reference'
+        if reference or widget in self.relation_widgets:
             source_key = self.relation_source_key()
             relation_value = value
+            if reference:
+                model, _separator, target = (value or '').partition(',')
+                relation_value = int(target) if target.isdigit() else None
             if isinstance(relation_value, (list, tuple)):
                 relation_value = (
                     relation_value[0] if relation_value else None)
-            related = self.values.get(name + '.')
+            related = None if reference else self.values.get(name + '.')
             title = (
                 related.get('rec_name', '')
                 if isinstance(related, dict) else '')
-            if not title:
-                title = self.relation_title(definition, relation_value)
+            relation = model if reference else definition.get('relation')
+            if not title and relation_value:
+                title = self.relation_title({'relation': relation}, relation_value)
             suggestions_id = field_id + '-suggestions'
             RelationAutocomplete = self.pool.get(
                 'cassini.relation.autocomplete')
@@ -1069,7 +1074,6 @@ class WidgetRenderer:
                 'cassini.open.relation.record')
             OpenResource = self.pool.get(
                 'cassini.open.resource')
-            relation = definition.get('relation')
             relation_access = {
                 'read': False, 'write': False,
                 'create': False, 'delete': False}
@@ -1087,8 +1091,20 @@ class WidgetRenderer:
                     hx_target='#' + field_id, hx_trigger='change',
                     hx_swap='outerHTML', hx_sync='this:replace')
             with div(
-                    cls='vs-relation',
+                    cls='vs-relation vs-reference' if reference else 'vs-relation',
                     data_relation_widget='true') as control:
+                if reference:
+                    with select(
+                            cls='vs-input vs-reference-model',
+                            disabled=readonly or None,
+                            aria_label=definition.get('string') or name,
+                            data_reference_model='true'):
+                        option('', value='', selected=not model or None)
+                        for choice, label_ in self.selection(definition):
+                            if not choice:
+                                continue
+                            option(label_, value=choice,
+                                selected=choice == model or None)
                 with div(cls='vs-relation-input-group'):
                     can_open = relation_value and relation_access['read']
                     if can_open:
@@ -1102,7 +1118,7 @@ class WidgetRenderer:
                                 tabindex='-1',
                                 hx_post=OpenRelationRecord.url(
                                     tab=self.tab['id'],
-                                    model=definition.get('relation'),
+                                    model=relation,
                                     record=relation_value,
                                     source_record=source_key,
                                     field=name),
@@ -1110,7 +1126,7 @@ class WidgetRenderer:
                                 hx_swap='outerHTML',
                                 data_relation_open='true',
                                 data_open_tab_url=OpenResource.url(
-                                    model=definition.get('relation'),
+                                    model=relation,
                                     record=relation_value)):
                             icon('open')
                     completion = str(attributes.get(
@@ -1123,8 +1139,8 @@ class WidgetRenderer:
                         name='query',
                         value=title or '',
                         autocomplete='off',
-                        disabled=readonly or None,
-                        required=required or None,
+                        disabled=readonly or not relation_access['read'] or None,
+                        required=(required and not reference) or None,
                         cls='vs-input vs-relation-entry',
                         data_relation_input='true',
                         data_relation_value=field_id + '-value',
@@ -1166,7 +1182,7 @@ class WidgetRenderer:
                             icon('search')
                 input_(
                     type='hidden',
-                    value=relation_value or '',
+                    value=(value if reference else relation_value) or '',
                     data_relation_hidden='true',
                     **hidden)
                 control.add(self.relation_suggestions(
@@ -1189,50 +1205,6 @@ class WidgetRenderer:
                             else None),
                         modal_target=modal_target,
                         input_id=field_id + '-input'))
-            return control
-
-        if widget == 'reference':
-            model, record_id = (str(value).split(',', 1) + [''])[:2] \
-                if value else ('', '')
-            title = ''
-            if model and record_id.isdigit():
-                try:
-                    title = self.relation_title({'relation': model}, record_id)
-                except KeyError:
-                    pass
-            suggestions_id = field_id + '-suggestions'
-            ReferenceAutocomplete = self.pool.get(
-                'cassini.reference.autocomplete')
-            with div(cls='vs-reference', data_reference_widget='true') as control:
-                with select(
-                        cls='vs-input vs-reference-model',
-                        disabled=readonly or None,
-                        aria_label=definition.get('string') or name,
-                        data_reference_model='true'):
-                    option('', value='', selected=not model or None)
-                    for choice, label_ in self.selection(definition):
-                        if not choice:
-                            continue
-                        option(label_, value=choice,
-                            selected=choice == model or None)
-                input_(
-                    type='text', value=title,
-                    autocomplete='off', disabled=readonly or None,
-                    cls='vs-input vs-reference-entry',
-                    data_reference_input='true',
-                    hx_post=ReferenceAutocomplete.url(
-                        tab=self.tab['id'], record=self.relation_source_key(),
-                        field=name),
-                    hx_trigger='input changed delay:250ms',
-                    hx_target='#' + suggestions_id, hx_swap='outerHTML',
-                    hx_sync='this:replace')
-                hidden = dict(common)
-                hidden['id'] = field_id + '-value'
-                input_(type='hidden', value=stringify(value),
-                    data_reference_hidden='true', **hidden)
-                with div(id=suggestions_id, cls='vs-relation-completion',
-                        role='listbox'):
-                    pass
             return control
 
         if widget in self.x2many_widgets:
@@ -2372,6 +2344,8 @@ class WidgetRenderer:
             except Exception:
                 domain = []
                 add_remove = None
+        if definition.get('type') == 'reference' and isinstance(domain, dict):
+            domain = domain.get(relation, [])
         if add_remove is not None:
             domain = [domain, add_remove]
         return domain
@@ -2590,8 +2564,11 @@ class WidgetRenderer:
         elif widget == 'reference' and value:
             try:
                 model, record_id = value.split(',', 1)
-                value = self.relation_title({'relation': model}, record_id)
-                relation, relation_value = model, record_id
+                if record_id == '-1':
+                    value = dict(self.selection(definition)).get(model, model)
+                else:
+                    value = self.relation_title({'relation': model}, record_id)
+                    relation, relation_value = model, record_id
             except Exception:
                 pass
         elif widget in self.x2many_widgets:

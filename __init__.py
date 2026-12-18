@@ -69,7 +69,6 @@ def register():
         app.Translations,
         app.CompanyValues,
         app.DictKeys,
-        app.ReferenceAutocomplete,
         app.ActivateTab,
         app.CloseTab,
         app.ResolveUnsavedChanges,
