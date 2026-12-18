@@ -192,27 +192,18 @@ class ViewRenderer:
                 and not tab.get('relation_modal')
                 and not tab.get('resource_relation') else None),
             data_view=tab.get('view_type'))
+        info = {}
         if tab.get('relation_modal'):
             screen.add(self.relation_dialog_header(tab))
             if tab.get('log_info'):
                 screen.add(self.log_details(tab))
                 info = decode_value(tab['log_info'])
-                if info.get('events') or info.get('history'):
-                    with div(cls='vs-log-options') as options:
-                        if info.get('events'):
-                            OpenRelated = self.pool.get('cassini.open.related')
-                            for key, name in [('logs', _('Logs')), ('events', info['events'])]:
-                                active = (key == 'events') == (tab['model'] == 'nantic.chat.event')
-                                button(name, type='button', cls='vs-button',
-                                    aria_pressed=str(active).lower(), disabled=active or None,
-                                    hx_post=OpenRelated.url(tab=tab['id'], resource=key),
-                                    hx_target='#workspace', hx_swap='outerHTML')
-                        if info.get('history'):
-                            ShowRevisions = self.pool.get('cassini.show.revisions')
-                            button(_('Revisions'), type='button', cls='vs-button',
-                                hx_get=ShowRevisions.url(tab=tab['return_tab']),
-                                hx_target='#modal', hx_swap='innerHTML')
-                    screen.add(options)
+                if info.get('history'):
+                    ShowRevisions = self.pool.get('cassini.show.revisions')
+                    screen.add(button(_('Revisions'), type='button',
+                            cls='vs-button', style='justify-self:start',
+                            hx_get=ShowRevisions.url(tab=tab['return_tab']),
+                            hx_target='#modal', hx_swap='innerHTML'))
         else:
             screen.add(self.toolbar(tab, view=view, root=root))
         if tab.get('resource_relation'):
@@ -229,6 +220,8 @@ class ViewRenderer:
             content = p(
                     _('Unsupported view: %s') % tab.get('view_type'),
                     cls='vs-notice vs-notice-error')
+        if info.get('events'):
+            content = self.log_notebook(tab, info['events'], content)
         if tab.get('record_chat'):
             Chat = self.pool.get('cassini.record.chat')
             record = tab['record_chat']
@@ -398,6 +391,36 @@ class ViewRenderer:
                     if children:
                         self.dashboard_items(children)
         return grid
+
+    def log_notebook(self, tab, events, content):
+        OpenRelated = self.pool.get('cassini.open.related')
+        active = 'events' if tab['model'] == 'nantic.chat.event' else 'logs'
+        pages = [('logs', _('Logs')), ('events', events)]
+        with section(cls='vs-notebook vs-log-notebook') as notebook:
+            with nav(cls='vs-notebook-tabs vs-local-tabs vs-tab-strip',
+                    aria_label=_('Notebook pages')):
+                with ul(cls='vs-tab-list', role='tablist'):
+                    for key, title in pages:
+                        selected = key == active
+                        with li(role='presentation', cls='vs-local-tab' + (
+                                ' vs-local-tab-active' if selected else '')):
+                            button(title, type='button', role='tab',
+                                id=dom_id('log-tab', tab['id'], key),
+                                aria_controls=dom_id('log-page', tab['id'], key),
+                                aria_selected=str(selected).lower(),
+                                cls='vs-local-tab-title',
+                                hx_post=OpenRelated.url(tab=tab['id'], resource=key)
+                                if not selected else None,
+                                hx_target='#workspace', hx_swap='outerHTML')
+            # Only the selected page needs a Tryton window and its records.
+            for key, _title in pages:
+                with div(cls='vs-page', role='tabpanel',
+                        id=dom_id('log-page', tab['id'], key),
+                        aria_labelledby=dom_id('log-tab', tab['id'], key),
+                        hidden=key != active or None) as panel:
+                    if key == active:
+                        panel.add(content)
+        return notebook
 
     def log_details(self, tab):
         info = decode_value(tab['log_info'])

@@ -5982,15 +5982,10 @@ td > .vs-tree-content {
     text-overflow: ellipsis;
 }
 
-.vs-log-options {
-    display: flex;
-    flex-wrap: wrap;
-    gap: .4rem;
-}
-
-.vs-log-options [aria-pressed="true"] {
-    background: var(--vs-selected-hover);
-    opacity: 1;
+.vs-log-notebook > .vs-page {
+    display: block;
+    min-width: 0;
+    padding: 0;
 }
 
 @media (max-width: 991px) {
