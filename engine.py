@@ -2937,6 +2937,9 @@ class CassiniEngine:
             # Combine in local time before converting the resulting instant
             # to UTC: the new date can have a different daylight saving offset.
             context = self.context(decode_value(tab.get('context', {})) if tab else {})
+            if isinstance(value, str) and value[10:11] == 'T':
+                return to_server_datetime(
+                    datetime.strptime(value, '%Y-%m-%dT%H:%M:%S'), context)
             current = (values or {}).get(field.name)
             if current is not None:
                 current = to_local_datetime(current, context)

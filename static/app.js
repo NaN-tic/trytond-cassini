@@ -881,7 +881,19 @@
         for (const incoming of template.content.querySelectorAll(
                 "[hx-preserve][id]")) {
             const element = document.getElementById(incoming.id);
-            if (!element || element === active) {
+            if (!element) {
+                continue;
+            }
+            if (element === active) {
+                // Tab can reach the other half of a datetime before the
+                // response arrives. Keep any input already typed there.
+                if (event.detail.requestConfig?.parameters?.temporal_part &&
+                        element.matches("[data-temporal-input]") &&
+                        element.value === element.defaultValue) {
+                    element.defaultValue = element.value = incoming.value;
+                    element.dataset.temporalValue = incoming.dataset.temporalValue;
+                    focusState.value = incoming.value;
+                }
                 continue;
             }
             element.id = "vs-replaced-" + Date.now() + "-" + index;
@@ -5175,8 +5187,10 @@
                         operators[event.key][1]);
                 }
                 setTemporalValue(temporal, value);
-                temporal.dispatchEvent(new Event(
-                    "change", {bubbles: true}));
+                temporal.dispatchEvent(new CustomEvent("change", {
+                    bubbles: true,
+                    detail: event.key === "=" ? {now: temporalISO(value, "datetime")} : null,
+                }));
                 return;
             }
         }
@@ -6100,6 +6114,11 @@
             event.detail.headers["HX-Current-URL"] = location.href.split("#")[0];
         }
         const log = event.detail.elt;
+        // A split datetime displays just one part, but "=" sets both.
+        const now = event.detail.triggeringEvent?.detail?.now;
+        if (now && event.detail.parameters.temporal_part) {
+            event.detail.parameters.value = now;
+        }
         if (log.matches("[data-toggle-theme]")) {
             const theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
             event.detail.parameters.theme = theme;
