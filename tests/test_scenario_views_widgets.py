@@ -1879,6 +1879,14 @@ class TestViewsWidgets(WebTestCase):
         expect(page.get_by_role(
                 'dialog', name='Revisions')).not_to_be_visible()
 
+        page.locator('.vs-window-title').click()
+        page.get_by_role('menuitem', name='View logs', exact=True).click()
+        logs = page.locator('.vs-log-dialog')
+        logs.get_by_role('button', name='Revisions', exact=True).click()
+        page.get_by_role('button', name='Current values').click()
+        expect(logs).to_have_count(0)
+        expect(page.locator('.vs-revision-list')).to_have_count(0)
+
         page.get_by_role(
             'button', name='Cassini Calendar',
             exact=True).click()

@@ -391,6 +391,11 @@ class CassiniEngine:
 
     def open_related(self, tab_id, resource):
         tab = self._tab(tab_id, kind='window')
+        previous = None
+        if tab.get('log_info') and resource in {'logs', 'events'}:
+            previous = tab
+            tab_id = previous['return_tab']
+            tab = self._tab(tab_id, kind='window')
         key = tab.get('current_record')
         record = tab.get('records', {}).get(key)
         if not record or not record.get('id'):
@@ -400,6 +405,13 @@ class CassiniEngine:
             'notes': ('ir.note', _('Notes')),
             'logs': ('ir.model.log', _('Logs')),
             }
+        event_action = None
+        if resource in {'logs', 'events'}:
+            event_action = next((item for item in
+                decode_value(tab.get('toolbar', {})).get('relate', [])
+                if item.get('res_model') == 'nantic.chat.event'), None)
+            if event_action:
+                resources['events'] = ('nantic.chat.event', _('Logs'))
         try:
             model_name, title = resources[resource]
         except KeyError:
@@ -427,16 +439,22 @@ class CassiniEngine:
                 'id': record['id'],
                 'ids': [record['id']],
                 }
-        context = decode_value(tab.get('context', {})) if resource == 'logs' else None
+        context = decode_value(tab.get('context', {})) if resource in {'logs', 'events'} else None
+        if resource == 'events':
+            action = dict(event_action, name=action['name'])
         related = self._open_window(action, data, context, reuse=False)
         related['relation_modal'] = True
         related['return_tab'] = tab['id']
-        if resource == 'logs':
+        if resource in {'logs', 'events'}:
+            if previous:
+                self.interface.close(previous['id'])
             with Transaction().set_context(self.context(context)):
                 info, = Model.read([record['id']], [
                         'create_uid.rec_name', 'create_date',
                         'write_uid.rec_name', 'write_date', 'xml_id'])
             info['model'] = tab['model']
+            info['events'] = event_action and event_action['name']
+            info['history'] = tab.get('history')
             related['log_info'] = encode_value(info)
             self.save()
             return related
