@@ -90,6 +90,11 @@ class TestMobileToolbar(WebTestCase):
         search.click()
         expect(bar.locator('.vs-search-input')).to_be_focused()
         expect(bar.locator('.vs-bookmark-popup')).to_be_visible()
+        self.assertTrue(bar.evaluate('''bar => {
+            const toolbar = bar.parentElement;
+            return toolbar.scrollWidth <= toolbar.clientWidth &&
+                bar.offsetWidth <= toolbar.clientWidth;
+        }'''))
         expect(bar.locator('.vs-page-navigation')).to_be_hidden()
         expect(bar.locator('.vs-search-navigation')).to_be_hidden()
         expect(counter).to_be_visible()
