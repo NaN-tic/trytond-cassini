@@ -202,6 +202,8 @@ class WidgetChild(ModelSQL, ModelView):
     'Cassini Test Widget Child'
     __name__ = 'cassini.test.widget.child'
 
+    start = fields.DateTime('Start')
+
     name = fields.Char('Name', required=True)
     widget = fields.Many2One(
         'cassini.test.widget', 'Widget',

@@ -373,6 +373,9 @@ class WidgetRenderer:
         field_id = dom_id(
             'field', self.tab['id'],
             self.record.get('dom_key', self.record['key']), name)
+        if (self.root.tag == 'tree' and widget in {'date', 'time'}
+                and definition.get('type') in {'datetime', 'timestamp'}):
+            field_id += '-part-' + widget
         style = attributes.get('_layout_style')
         if not compact and style is None:
             rules = []
@@ -737,6 +740,13 @@ class WidgetRenderer:
             definition.get('format'), '%H:%M:%S') or '%H:%M:%S'
         if isinstance(value, datetime):
             value = to_local_datetime(value, context)
+            if widget == 'date':
+                value = value.date()
+            elif widget == 'time':
+                value = value.time()
+        if (widget in {'date', 'time'}
+                and definition.get('type') in {'datetime', 'timestamp'}):
+            common['hx_vals'] = json.dumps({'temporal_part': widget})
         return temporal_input(
             widget, value, date_format_, time_format_, common,
             definition.get('string') or '', readonly)

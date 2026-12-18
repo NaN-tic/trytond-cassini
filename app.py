@@ -96,7 +96,7 @@ def login_redirect_target(target):
     return expected if parsed.path == expected else Shell.url()
 
 
-def field_attributes(view, name, *, root=None):
+def field_attributes(view, name, *, root=None, temporal_part=None):
     if root is None:
         root = parse_architecture(view)
 
@@ -107,6 +107,8 @@ def field_attributes(view, name, *, root=None):
             pass
         for child in node:
             if child.tag == 'field' and child.attrib.get('name') == name:
+                if temporal_part in {'date', 'time'} and child.get('widget') != temporal_part:
+                    continue
                 attributes = dict(child.attrib)
                 attributes['_columns'] = columns
                 return attributes
@@ -118,6 +120,8 @@ def field_attributes(view, name, *, root=None):
     attributes = find(root, root.attrib.get('col', 4))
     if attributes is not None:
         return attributes
+    if temporal_part:
+        raise ValueError(_('Unknown field %s') % name)
     return {}
 
 
@@ -183,6 +187,14 @@ def form_field_fragments(renderer, tab_id, record_key, names):
     layout = field_layout_attributes(renderer.view, renderer.root, names)
     fragments = []
     for name in names:
+        if (renderer.root.tag == 'tree' and renderer.view['fields'].get(
+                name, {}).get('type') in {'datetime', 'timestamp'}):
+            # One field may supply both the date and time columns.
+            for node in renderer.root.findall('field'):
+                if node.get('name') == name:
+                    cell = renderer.render(name, node.attrib, compact=True)
+                    fragments.append(Fragment(cell['id'], cell))
+            continue
         attributes = layout.get(name) or field_attributes(
             renderer.view, name, root=renderer.root)
         fragments.append(Fragment(
@@ -7181,15 +7193,16 @@ class UpdateX2ManyField(CassiniEndpoint):
         child_renderer = WidgetRenderer(
             relation_tab, relation_record, relation_view,
             editable=True, endpoint='x2many', root=relation_root)
+        request = current_request()
+        part = request.form.get('temporal_part') if request else None
         child_attributes = field_attributes(
-            relation_view, self.child, root=relation_root)
+            relation_view, self.child, root=relation_root, temporal_part=part)
         if child_renderer.states(
                 relation_definition, child_attributes)[0]:
             raise ValueError(_('This relation field is read-only'))
 
         child_definition = dict(relation_definition)
         child_definition.update(child_attributes)
-        request = current_request()
         uploaded = request.files.get('value') if request else None
         clearing_binary = (
             child_field._type == 'binary' and self.value == '')
@@ -7329,8 +7342,8 @@ class UpdateX2ManyField(CassiniEndpoint):
         child_widget = (
             child_attributes.get('widget')
             or relation_definition.get('type', 'char'))
-        preserve_self = child_widget in WidgetRenderer.preserved_widgets
-        if preserve_self or child_widget == 'timedelta':
+        preserve_self = not part and child_widget in WidgetRenderer.preserved_widgets
+        if preserve_self or part or child_widget == 'timedelta':
             updated_row = dict(relation_record)
             updated_values = dict(row['values'])
             updated_values.update(child_changes)
@@ -7407,7 +7420,8 @@ class UpdateField(CassiniEndpoint):
         previous_renderer = WidgetRenderer(
             tab, previous_record, view, root=root)
         definition = view.get('fields', {}).get(self.field, {})
-        attributes = field_attributes(view, self.field, root=root)
+        part = request.form.get('temporal_part')
+        attributes = field_attributes(view, self.field, root=root, temporal_part=part)
         filename_field = (
             attributes.get('filename')
             or definition.get('filename')
@@ -7451,7 +7465,7 @@ class UpdateField(CassiniEndpoint):
         widget = (
             attributes.get('widget')
             or definition.get('type', 'char'))
-        preserve_self = widget in WidgetRenderer.preserved_widgets
+        preserve_self = not part and widget in WidgetRenderer.preserved_widgets
         if preserve_self:
             if (
                     self.field in visible_changed
