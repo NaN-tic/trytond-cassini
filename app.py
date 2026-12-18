@@ -6373,6 +6373,7 @@ class RelationSearch(CassiniEndpoint):
             records = Relation.search([domain, criteria], limit=100)
         elif ':' in query:
             criteria = self.engine._search_domain(search, tree_view)
+            query = search['search']
             records = Relation.search([domain, criteria], limit=100)
         elif query:
             record_ids = [
