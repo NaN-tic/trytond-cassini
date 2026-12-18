@@ -121,36 +121,31 @@ def field_attributes(view, name, *, root=None):
     return {}
 
 
-def field_layout_attributes(view, root, name):
-    """Return field attributes including its current form-grid position."""
-
-    def find(node, columns):
-        columns = ViewRenderer.form_columns(node, columns)
+def field_layout_attributes(view, root, names):
+    """Compute each affected container's grid once, as in form_children."""
+    pending = set(names)
+    result = {}
+    if root.tag != 'form' or not pending:
+        return result
+    for node in root.iter():
+        if not any(child.tag == 'field' and child.get('name') in pending
+                for child in node):
+            continue
+        columns = ViewRenderer.form_columns(node, node.get('col', 4))
+        row_start = 2 if node is root and root.get('scan_code') else 1
         for _index, child, attributes in ViewRenderer.form_grid(
-                node, view, columns):
-            if child.tag == 'field' and attributes.get('name') == name:
-                attributes['_columns'] = columns
-                attributes['_layout_style'] = ViewRenderer.form_layout_style(
-                    attributes, columns)
-                return attributes
-            if child.tag in {'group', 'page', 'hpaned', 'vpaned'}:
-                nested_columns = attributes.get('col', 4)
-                found = find(child, nested_columns)
-                if found is not None:
-                    return found
-            elif child.tag == 'notebook':
-                for page in child:
-                    if page.tag != 'page':
-                        continue
-                    found = find(page, page.attrib.get('col', 4))
-                    if found is not None:
-                        return found
-        return None
-
-    attributes = find(root, root.attrib.get('col', 4))
-    if attributes is not None:
-        return attributes
-    return {}
+                node, view, columns, row_start):
+            name = child.get('name')
+            if child.tag != 'field' or name not in pending:
+                continue
+            attributes['_columns'] = columns
+            attributes['_layout_style'] = ViewRenderer.form_layout_style(
+                attributes, columns)
+            result[name] = attributes
+            pending.remove(name)
+            if not pending:
+                return result
+    return result
 
 
 def form_field_changes(previous, current, changed):
@@ -162,7 +157,6 @@ def form_field_changes(previous, current, changed):
         name = node.attrib.get('name')
         if name in view.get('fields', {}):
             attributes_by_name.setdefault(name, node.attrib)
-    state_fields = set()
     changed_states = set()
     for name, attributes in attributes_by_name.items():
         definition = view['fields'][name]
@@ -176,25 +170,21 @@ def form_field_changes(previous, current, changed):
             except ValueError:
                 pass
         if states:
-            state_fields.add(name)
             if (previous.states(definition, attributes)
                     != current.states(definition, attributes)):
                 changed_states.add(name)
     visible = [name for name in changed if name in attributes_by_name]
     visible.extend(name for name in attributes_by_name
         if name in changed_states and name not in visible)
-    return visible, state_fields, changed_states
+    return visible, changed_states
 
 
-def form_field_fragments(renderer, tab_id, record_key, names, state_fields):
+def form_field_fragments(renderer, tab_id, record_key, names):
+    layout = field_layout_attributes(renderer.view, renderer.root, names)
     fragments = []
     for name in names:
-        if name in state_fields:
-            attributes = field_layout_attributes(
-                renderer.view, renderer.root, name)
-        else:
-            attributes = field_attributes(
-                renderer.view, name, root=renderer.root)
+        attributes = layout.get(name) or field_attributes(
+            renderer.view, name, root=renderer.root)
         fragments.append(Fragment(
                 dom_id('field', tab_id, record_key, name),
                 renderer.render(name, attributes)))
@@ -7088,12 +7078,8 @@ class X2ManyAction(CassiniEndpoint):
                 'x2many', {}).setdefault(self.field, {})
             focus_state['_focus_record'] = current
         try:
-            fragments = [
-                Fragment(
-                    dom_id('field', self.tab, self.record, name),
-                    renderer.render(name, field_attributes(view, name)))
-                for name in visible_changed
-                ]
+            fragments = form_field_fragments(
+                renderer, self.tab, self.record, visible_changed)
         finally:
             if focus_state is not None:
                 focus_state.pop('_focus_record', None)
@@ -7351,21 +7337,19 @@ class UpdateX2ManyField(CassiniEndpoint):
                 editable=True, endpoint='x2many', root=relation_root)
             changed = (name for name in child_changes
                 if not preserve_self or name != self.child)
-            visible_changed, state_fields, _states = form_field_changes(
+            visible_changed, _states = form_field_changes(
                 child_renderer, updated_renderer, changed)
             fragments = form_field_fragments(
                 updated_renderer, self.tab, updated_row['dom_key'],
-                visible_changed, state_fields)
+                visible_changed)
         else:
-            fragments = [Fragment(
-                    dom_id('field', self.tab, self.record, self.field),
-                    renderer.render(
-                        self.field, field_attributes(view, self.field)))]
+            fragments = form_field_fragments(
+                renderer, self.tab, self.record, [self.field])
         if endpoint == 'record':
             parent_changes.discard(self.field)
             fragments.extend(form_field_fragments(
                 renderer, self.tab, self.record,
-                parent_changes.intersection(view['fields']), parent_changes))
+                parent_changes.intersection(view['fields'])))
             fragments.extend(
                 toolbar_state_fragments(self.engine.interface, tab) + [
                     Fragment(
@@ -7444,7 +7428,7 @@ class UpdateField(CassiniEndpoint):
                 attributes)
         tab = self.engine.interface.get_tab(self.tab)
         renderer = WidgetRenderer(tab, stored, view, root=root)
-        visible_changed, state_fields, changed_states = form_field_changes(
+        visible_changed, changed_states = form_field_changes(
             previous_renderer, renderer, changed)
         for node in root.iter('field'):
             binary_name = node.attrib.get('name')
@@ -7473,7 +7457,7 @@ class UpdateField(CassiniEndpoint):
                 visible_changed.remove(self.field)
             visible_changed.insert(0, self.field)
         fragments = form_field_fragments(
-            renderer, self.tab, self.record, visible_changed, state_fields)
+            renderer, self.tab, self.record, visible_changed)
         notices = decode_value(tab.get('notice', []))
         if notices:
             with div(
@@ -8370,7 +8354,7 @@ def dialog_field_response(renderer, field, changed):
             | WidgetRenderer.date_widgets):
         visible.insert(0, field)
     fragments = form_field_fragments(
-        renderer, renderer.tab['id'], renderer.record['key'], visible, ())
+        renderer, renderer.tab['id'], renderer.record['key'], visible)
     return FragmentResponse.response(
         fragments, stream=len(fragments) > 1, all_out_of_band=True)
 
