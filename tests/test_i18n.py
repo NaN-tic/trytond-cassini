@@ -46,6 +46,8 @@ class TranslationTestCase(unittest.TestCase):
 
     def test_only_constraint_messages_are_registered(self):
         self.assertEqual(self.messages(), {
+                'msg_expanded_tree_unique':
+                    'A tree can only be expanded once per user.',
                 'msg_push_recipient_unique':
                     'A Cassini push recipient can only belong to one Tryton user.',
                 WORKSPACE_SESSION_UNIQUE.removeprefix('cassini.'):

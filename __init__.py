@@ -14,6 +14,7 @@ def register():
         module='cassini', type_='model', depends=['notification_web_push'])
     Pool.register(
         state.Workspace,
+        state.ExpandedTree,
         state.StatefulComponent,
         website.Session,
         website.Site,
@@ -92,6 +93,7 @@ def register():
         app.MoveCalendarRecord,
         app.SortRecords,
         app.ToggleColumn,
+        app.ToggleTreeRows,
         app.ResizeTreeColumns,
         app.ToggleTreeNode,
         app.MoveTreeRecord,

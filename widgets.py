@@ -1492,8 +1492,8 @@ class WidgetRenderer:
                     [('id', 'in', list(ids))], order=[], fields_names=['rec_name'])}
 
     @classmethod
-    def tree_cache(cls, view, columns, records, context):
-        """Batch short relation labels for the visible rows or clipboard."""
+    def tree_cache(cls, view, columns, records, context, *, expanded=False):
+        """Batch labels or expanded relation records for the loaded rows."""
         relations = {}
         for node in columns:
             name = node.get('name')
@@ -1510,14 +1510,21 @@ class WidgetRenderer:
         for record in records:
             for name, model in relations.items():
                 values = decode_value(record['values'].get(name)) or []
-                if not access[model]['read'] or (len(values) > 3
-                        and record.get('id') and name not in record.get('dirty', [])):
+                if not access[model]['read']:
                     continue
-                ids = pending.setdefault(model, set())
+                if expanded:
+                    ids = pending.setdefault(name, set())
+                else:
+                    if (len(values) > 3 and record.get('id')
+                            and name not in record.get('dirty', [])):
+                        continue
+                    ids = pending.setdefault(model, set())
                 for item in values:
                     id_ = item.get('id') if isinstance(item, dict) else item
                     if id_:
                         ids.add(id_)
+        if expanded:
+            return {'model_access': access, 'expanded_ids': pending, 'expanded_rows': {}}
         with Transaction().set_context(decode_value(context or {})):
             names = {model: cls.related_names(pool.get(model), ids)
                 for model, ids in pending.items()}
@@ -1627,13 +1634,22 @@ class WidgetRenderer:
             if (name in Relation._fields
                 and Relation._fields[name]._type == 'binary')
             }
-        with Transaction().set_context(binary_context):
-            records = {
-                record['id']: record
-                for record in Relation.read(ids, read_fields)
-                } if ids else {}
-            if binary_context:
-                restore_empty_binaries(Relation, records.values(), read_fields)
+        # Expanded trees share one read per column across parent rows.
+        # Include locally removed records and keep drafts out of the cache.
+        cache = self.render_cache.get('expanded_rows')
+        if cache is not None and view_type == 'tree':
+            name = attributes['name']
+            records = cache.setdefault((name, tuple(read_fields)), {})
+            ids = list((set(ids) | self.render_cache['expanded_ids'].pop(name, set()))
+                - records.keys())
+        else:
+            records = {}
+        if ids:
+            with Transaction().set_context(binary_context):
+                loaded = Relation.read(ids, read_fields)
+                if binary_context:
+                    restore_empty_binaries(Relation, loaded, read_fields)
+                records.update((record['id'], record) for record in loaded)
         for entry in visible:
             item = entry['item']
             if entry['id']:
@@ -2120,6 +2136,8 @@ class WidgetRenderer:
                     for row in rows:
                         records[row['key']] = {
                             'key': row['key'],
+                            'relation_key': 'nested~%s~%s~%s' % (
+                                record_key, name, row['key']),
                             'dom_key': '%s-%s-%s' % (
                                 self.record.get('dom_key', self.record['key']),
                                 name, row['key']),
@@ -2130,9 +2148,12 @@ class WidgetRenderer:
                             'new': fixed_rows is None and row['id'] is None,
                             'deleted': row['deleted'],
                             'removed': row.get('removed', False),
+                            'x2many': state.get('children', {}).get(row['key'], {}),
                             }
                     relation_tab = {
                         'id': self.tab['id'],
+                        'kind': self.tab.get('kind'),
+                        '_x2many_form_depth': depth + 1,
                         'model': definition['relation'],
                         'exclude_fields': self.relation_excluded_fields(
                             definition, self.Model._fields.get(name)),

@@ -3916,3 +3916,35 @@ msgstr "(múltiples valors)"
 msgctxt "xgettext:x:"
 msgid "Company"
 msgstr "Empresa"
+
+msgctxt "field:cassini.toggle.tree.rows,tab:"
+msgid "Tab"
+msgstr "Pestanya"
+
+msgctxt "model:cassini.toggle.tree.rows,string:"
+msgid "Cassini Toggle Tree Rows"
+msgstr "Canvia l’alçada de les files de Cassini"
+
+msgctxt "xgettext:x:"
+msgid "Expand rows"
+msgstr "Desplega les files"
+
+msgctxt "xgettext:x:"
+msgid "Collapse rows"
+msgstr "Plega les files"
+
+msgctxt "field:cassini.expanded.tree,user:"
+msgid "User"
+msgstr "Usuari"
+
+msgctxt "field:cassini.expanded.tree,tree:"
+msgid "Tree"
+msgstr "Arbre"
+
+msgctxt "model:cassini.expanded.tree,string:"
+msgid "Cassini Expanded Tree"
+msgstr "Arbre desplegat del Cassini"
+
+msgctxt "model:ir.message,text:msg_expanded_tree_unique"
+msgid "A tree can only be expanded once per user."
+msgstr "Cada usuari només pot desplegar una vegada cada arbre."

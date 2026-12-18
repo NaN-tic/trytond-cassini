@@ -3592,6 +3592,29 @@ td > .vs-tree-content {
     min-width: 0;
 }
 
+.vs-table[data-layout="name"] > thead .vs-row-size {
+    display: none;
+}
+
+.vs-table[data-rows-expanded="true"] > tbody > tr > td {
+    vertical-align: top;
+}
+
+.vs-tree-content > .vs-field-compact > .vs-x2many-panel {
+    width: 100%;
+    white-space: normal;
+}
+
+/* Keep line breaks intact in editable cells when the row is folded. */
+.vs-table[data-rows-expanded="false"] > tbody > tr > td > .vs-tree-cell
+        > .vs-tree-content > .vs-field-compact > textarea.vs-input {
+    height: 1.9rem !important;
+    min-height: 0;
+    resize: none;
+    white-space: pre;
+    overflow: hidden;
+}
+
 .vs-tree-content > .vs-tree-text {
     white-space: pre;
     max-height: 1lh;
