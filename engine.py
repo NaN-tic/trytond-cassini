@@ -23,7 +23,8 @@ from trytond.pool import Pool
 from trytond.pyson import PYSONDecoder, PYSONEncoder
 from trytond.tools import timezone
 from trytond.tools.domain_inversion import eval_domain
-from trytond.transaction import Transaction, check_access, inactive_records
+from trytond.transaction import (
+    Transaction, check_access, inactive_records, without_check_access)
 
 from . import state
 from .search import (
@@ -2199,7 +2200,8 @@ class CassiniEngine:
     def search_bookmarks(self, tab_id):
         tab = self._tab(tab_id, kind='window')
         ViewSearch = self.pool.get('ir.ui.view_search')
-        return ViewSearch.get().get(tab['model'], [])
+        with without_check_access():
+            return ViewSearch.get().get(tab['model'], [])
 
     def current_search_bookmark(self, tab_id):
         tab = self._tab(tab_id, kind='window')
@@ -2216,8 +2218,9 @@ class CassiniEngine:
         if not name or not domain:
             raise ValueError(_('A bookmark name and search are required'))
         ViewSearch = self.pool.get('ir.ui.view_search')
-        bookmark_id = ViewSearch.set(
-            name.strip(), tab['model'], PYSONEncoder().encode(domain))
+        with without_check_access():
+            bookmark_id = ViewSearch.set(
+                name.strip(), tab['model'], PYSONEncoder().encode(domain))
         tab['search_bookmark'] = bookmark_id
         self.save()
         return tab
@@ -2231,7 +2234,8 @@ class CassiniEngine:
                 for bookmark in bookmarks):
             raise ValueError(_('This search bookmark can not be removed'))
         ViewSearch = self.pool.get('ir.ui.view_search')
-        ViewSearch.unset(int(bookmark_id))
+        with without_check_access():
+            ViewSearch.unset(int(bookmark_id))
         if int(tab.get('search_bookmark') or 0) == int(bookmark_id):
             tab['search_bookmark'] = None
         self.save()
