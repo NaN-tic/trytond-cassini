@@ -7156,8 +7156,11 @@ td > .vs-tree-content {
         grid-template-rows: minmax(0, 1fr);
     }
 
+    /* A wizard can arrive while the mobile menu is still selected.
+       Never hide its workspace while waiting for the panel to sync. */
+    .vs-layout:has(> .vs-main > #workspace > .vs-wizard-modal-host) .vs-sidebar,
     .vs-panel-none .vs-sidebar,
-    .vs-app:not(.vs-panel-none) .vs-main,
+    .vs-app:not(.vs-panel-none) .vs-main:not(:has(> #workspace > .vs-wizard-modal-host)),
     .vs-app:not(.vs-panel-none) .vs-header > .vs-tabs,
     .vs-header > .vs-tabs:not(:has(.vs-tab)) {
         display: none;
