@@ -40,6 +40,15 @@ class TestWizard(WebTestCase):
                         'action': str(window_action),
                         },
                     ])
+            windows = pool.get('ir.action.act_window').create([{
+                        'name': 'Wizard ' + model,
+                        'res_model': model,
+                        'domain': '[]',
+                        'context': '{}',
+                        'search_value': '[]',
+                        } for model in ('res.group', 'res.user', 'ir.lang')])
+            Menu.create([{'name': action.name, 'action': str(action)}
+                    for action in windows])
             sites = Site.search([('type', '=', 'cassini')])
             if len(sites) == 1:
                 Site.create([{
@@ -91,3 +100,22 @@ class TestWizard(WebTestCase):
         expect(page.locator('.vs-wizard')).to_be_visible()
         page.get_by_role('button', name='Cancel', exact=True).click()
         expect(page.locator('.vs-wizard')).not_to_be_visible()
+
+        active = page.locator('.vs-tab-active .vs-tab-title')
+        for name in ('Wizard res.group', 'Wizard res.user', 'Wizard ir.lang'):
+            page.get_by_role('button', name=name, exact=True).click()
+            expect(active).to_have_text(name)
+        page.get_by_role('tab', name='Wizard res.group', exact=True).click()
+        expect(active).to_have_text('Wizard res.group')
+        dialog = page.get_by_role('dialog', name='Cassini URI Wizard')
+        for escape in (True, False):
+            page.get_by_role(
+                'button', name='Cassini URI Wizard', exact=True).click()
+            expect(dialog).to_be_visible()
+            if escape:
+                page.keyboard.press('Escape')
+            else:
+                dialog.get_by_role('button', name='Cancel', exact=True).click()
+            expect(dialog).to_have_count(0)
+            expect(active).to_have_text('Wizard res.group')
+            expect(page.locator('.vs-tab')).to_have_count(3)
