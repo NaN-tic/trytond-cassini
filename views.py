@@ -1518,48 +1518,38 @@ class ViewRenderer:
         count = int(tab.get('count') or len(tab.get('record_order', [])))
         current_page = offset // limit + 1 if count else 0
         page_count = (count + limit - 1) // limit if count else 0
+        def page_button(direction, label, glyph, disabled):
+            with button(
+                    type='button', cls='vs-icon-button',
+                    title=label, aria_label=label,
+                    disabled=disabled or None,
+                    hx_post=PageRecords.url(tab=tab['id'], direction=direction),
+                    hx_target='#screen-' + tab['id'], hx_swap='outerHTML'):
+                icon(glyph)
+
         with nav(
                 cls='vs-page-navigation',
                 aria_label=_('Record pages')) as pagination:
-            with button(
-                    type='button', cls='vs-icon-button',
-                    title=_('Previous page'),
-                    aria_label=_('Previous page'),
-                    disabled=offset <= 0 or None,
-                    hx_post=PageRecords.url(
-                        tab=tab['id'], direction='previous'),
-                    hx_target='#screen-' + tab['id'],
-                    hx_swap='outerHTML'):
-                icon('back')
-            if tab.get('count_limited'):
-                with span(cls='vs-page-navigation-position'):
-                    span('%s/' % humanize(current_page))
+            page_button('first', _('First page'), 'back', not offset)
+            page_button('previous', _('Previous page'), 'back', not offset)
+            with span(cls='vs-page-navigation-position',
+                    title=None if tab.get('count_limited') else
+                    self.pool.get('ir.lang').get().format_number(
+                        page_count, digits=0, grouping=True)):
+                span('%s %s / ' % (_('Page:'), current_page))
+                if tab.get('count_limited'):
                     button(
-                        '+%s' % humanize(current_page),
-                        type='button',
+                        '+%s' % current_page, type='button',
                         cls='vs-count-link vs-page-count-link',
-                        aria_label='+%s' % humanize(current_page),
                         title=_('Click to see the number of pages'),
                         hx_post=CountRecords.url(tab=tab['id']),
                         hx_target='#toolbar-' + tab['id'],
                         hx_swap='outerHTML')
-            else:
-                span(
-                    '%s/%s' % (
-                        humanize(current_page), humanize(page_count)),
-                    cls='vs-page-navigation-position',
-                    title=self.pool.get('ir.lang').get().format_number(
-                        page_count, digits=0, grouping=True))
-            with button(
-                    type='button', cls='vs-icon-button',
-                    title=_('Next page'),
-                    aria_label=_('Next page'),
-                    disabled=offset + limit >= count or None,
-                    hx_post=PageRecords.url(
-                        tab=tab['id'], direction='next'),
-                    hx_target='#screen-' + tab['id'],
-                    hx_swap='outerHTML'):
-                icon('forward')
+                else:
+                    span(str(page_count))
+            last = offset + limit >= count
+            page_button('next', _('Next page'), 'forward', last)
+            page_button('last', _('Last page'), 'forward', last)
         return pagination
 
     def search_completion(self, tab, view=None):

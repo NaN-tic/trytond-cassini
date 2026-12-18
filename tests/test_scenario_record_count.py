@@ -61,7 +61,7 @@ class TestRecordCount(WebTestCase):
         position = page.locator('.vs-record-navigation-position')
         pages = page.locator('.vs-page-navigation-position')
         expect(position.locator(':scope > span')).to_have_text('_@1000/')
-        expect(pages.locator(':scope > span')).to_have_text('1/')
+        expect(pages.locator(':scope > span')).to_have_text('Page: 1 /')
         page_count = pages.get_by_role('button', name='+1', exact=True)
         expect(page_count).to_be_visible()
         expect(page_count).to_have_attribute(
@@ -73,7 +73,7 @@ class TestRecordCount(WebTestCase):
         position = page.locator('.vs-record-navigation-position')
         pages = page.locator('.vs-page-navigation-position')
         expect(position.locator(':scope > span')).to_have_text('_@2000/')
-        expect(pages.locator(':scope > span')).to_have_text('2/')
+        expect(pages.locator(':scope > span')).to_have_text('Page: 2 /')
         page_count = pages.get_by_role('button', name='+2', exact=True)
         expect(page_count).to_be_visible()
         expect(page_count).to_have_attribute(
@@ -115,7 +115,17 @@ class TestRecordCount(WebTestCase):
                 ':scope > span')).to_have_attribute('title', '11,745')
         expect(position.get_by_role(
                 'button', name='+1k', exact=True)).to_have_count(0)
-        expect(pages).to_have_text('2/12')
+        expect(pages).to_have_text('Page: 2 / 12')
         expect(pages).to_have_attribute('title', '12')
         expect(pages.get_by_role(
                 'button', name='+2', exact=True)).to_have_count(0)
+
+        first = page.get_by_role('button', name='First page')
+        last = page.get_by_role('button', name='Last page')
+        last.click()
+        expect(pages).to_have_text('Page: 12 / 12')
+        expect(last).to_be_disabled()
+        expect(page.get_by_text('Count record 11000', exact=True)).to_be_visible()
+        first.click()
+        expect(pages).to_have_text('Page: 1 / 12')
+        expect(first).to_be_disabled()
