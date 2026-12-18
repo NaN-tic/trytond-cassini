@@ -2645,16 +2645,17 @@ textarea.vs-input {
 }
 
 .vs-relation-completion {
-    position: absolute;
+    position: fixed;
     z-index: 75;
-    top: calc(100% + .2rem);
-    left: 0;
+    inset: var(--choices-top) auto auto var(--choices-left);
     width: max-content;
-    min-width: 100%;
-    max-width: min(42rem, calc(100vw - 2rem));
+    min-width: var(--choices-input);
+    max-width: min(42rem, var(--choices-width));
+    max-height: min(18rem, var(--choices-height));
+    margin: 0;
+    color: inherit;
     display: none;
     overflow: auto;
-    max-height: 18rem;
     padding: .3rem;
     border: 1px solid var(--vs-line);
     border-radius: .45rem;
@@ -2671,18 +2672,7 @@ textarea.vs-input {
     min-width: 0;
 }
 
-[data-x2many-add-widget] .vs-relation-completion,
-.vs-field-compact > .vs-relation > .vs-relation-completion {
-    position: fixed;
-    inset: var(--choices-top) auto auto var(--choices-left);
-    min-width: var(--choices-input);
-    max-width: min(42rem, var(--choices-width));
-    max-height: min(18rem, var(--choices-height));
-    margin: 0;
-    color: inherit;
-}
-
-.vs-reference:focus-within > .vs-relation-completion:not(:empty),
+.vs-reference:focus-within > .vs-relation-completion:not([data-open="false"]):not(:empty),
 .vs-relation:focus-within
     .vs-relation-completion[data-open="true"]:not(:empty) {
     display: block;
@@ -5542,13 +5532,6 @@ td > .vs-tree-content {
     overflow-wrap: anywhere;
 }
 
-.vs-company-dialog .vs-relation-completion {
-    left: auto;
-    right: 0;
-    max-width: min(22rem, 80vw);
-    max-height: 12rem;
-}
-
 .vs-company-dialog .vs-input {
     min-width: 0;
     max-width: 100%;
@@ -6796,10 +6779,6 @@ td > .vs-tree-content {
 
     .vs-form:is([data-record-key], #preferences-form) .vs-relation-icon:not(.vs-table *) {
         min-width: 2.4rem;
-    }
-
-    .vs-form:is([data-record-key], #preferences-form) .vs-relation-completion {
-        width: 100%;
     }
 
     .vs-form:is([data-record-key], #preferences-form) :is(.vs-page, .vs-x2many-form, .vs-expandable) {

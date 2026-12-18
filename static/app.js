@@ -1871,12 +1871,13 @@
     });
 
     // Keep the list in its widget for HTMX, focus and keyboard navigation.
-    const floatingRelation = "[data-x2many-add-widget], .vs-field-compact > [data-relation-widget]";
+    const floatingRelation = "[data-x2many-add-widget], [data-relation-widget], [data-reference-widget]";
+    const relationAnchor = "[data-x2many-add-input], [data-relation-input], [data-reference-input]";
     function positionRelationChoices(list) {
         const widget = list?.closest(floatingRelation);
         if (!widget?.contains(document.activeElement) ||
-                list.dataset.open !== "true") return;
-        const input = widget.querySelector("[data-x2many-add-input], [data-relation-input]");
+                list.dataset.open === "false" || !list.childElementCount) return;
+        const input = widget.querySelector(relationAnchor);
         const anchor = input.getBoundingClientRect();
         const viewport = window.visualViewport;
         const top = viewport?.offsetTop || 0;
@@ -1901,6 +1902,7 @@
         style.setProperty("--choices-input", Math.min(anchor.width, width - 8) + "px");
         style.setProperty("--choices-height", Math.max(above, below) + "px");
         const up = below < list.offsetHeight && above > below;
+        list.toggleAttribute("data-above", up);
         style.setProperty("--choices-left", Math.max(left + 4, Math.min(
             anchor.left, left + width - list.offsetWidth - 4)) + "px");
         style.setProperty("--choices-top", (up ? anchor.top - list.offsetHeight - 4 :
@@ -1925,7 +1927,7 @@
         if (list?.popover) list.hidePopover();
     });
     listen(document, "focusin", event => {
-        if (event.target.matches("[data-x2many-add-input], [data-relation-input]")) {
+        if (event.target.matches(relationAnchor)) {
             const widget = event.target.closest(floatingRelation);
             if (widget) positionRelationChoices(widget.querySelector(".vs-relation-completion"));
         }
@@ -1934,8 +1936,10 @@
     function unfoldCompletion(list) {
         if (!list || reducedMotion.matches) return;
         // Reveal from the input without moving the options under the pointer.
+        const clipPath = list.hasAttribute("data-above") ?
+            "inset(75% -2rem 0 -2rem)" : "inset(0 -2rem 75% -2rem)";
         list.animate([
-            {clipPath: "inset(0 -2rem 75% -2rem)", opacity: .5},
+            {clipPath, opacity: .5},
             {clipPath: "inset(-2rem)", opacity: 1},
         ], {id: "cassini-completion", duration: 155, easing: "cubic-bezier(.2,.8,.25,1)"});
     }
