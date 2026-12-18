@@ -223,7 +223,7 @@ class ViewRenderer:
         if info.get('events'):
             OpenRelated = self.pool.get('cassini.open.related')
             active = 'events' if tab['model'] == 'nantic.chat.event' else 'logs'
-            pages = [('logs', _('Logs')), ('events', info['events'])]
+            pages = [('logs', _('Logs')), ('events', _('Conversations'))]
             content = self.remote_notebook('log-' + tab['id'], pages, active,
                 content, '#workspace', lambda key: OpenRelated.url(
                     tab=tab['id'], resource=key))
