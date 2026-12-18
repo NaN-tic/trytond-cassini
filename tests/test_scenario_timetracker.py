@@ -1,0 +1,88 @@
+import json
+import unittest
+from datetime import datetime, timezone
+
+from playwright.sync_api import Page, expect
+from trytond.modules import get_modules
+from trytond.pool import Pool
+from trytond.transaction import Transaction
+
+from trytond.modules.cassini.tests.tools import WebTestCase
+from trytond.modules.voyager.tests.tools import browser
+
+
+@unittest.skipUnless('timetracker' in get_modules(), 'Requires timetracker')
+class TestTimeTracker(WebTestCase):
+    modules = ['cassini', 'timetracker']
+
+    @browser()
+    def test(self, page: Page):
+        from trytond.modules.company.tests import create_company, create_employee
+
+        with Transaction().start(self.database, 1) as transaction:
+            pool = Pool()
+            company = create_company()
+            employee = create_employee(company)
+            User = pool.get('res.user')
+            User.write([User(1)], {
+                    'companies': [('add', [company.id])], 'company': company.id,
+                    'employees': [('add', [employee.id])], 'employee': employee.id,
+                    })
+            work, = pool.get('timesheet.work').create([{
+                        'name': 'Meeting', 'company': company.id}])
+            view = pool.get('ir.model.data').get_id('timesheet', 'line_view_tree')
+            action, = pool.get('ir.action.act_window').create([{
+                        'name': 'Tracking', 'res_model': 'timesheet.line',
+                        'context': json.dumps({
+                                'date_format': '%d/%m/%Y',
+                                'default_work': work.id,
+                                }),
+                        'act_window_views': [('create', [{'view': view}])],
+                        }])
+            pool.get('ir.ui.menu').create([{
+                        'name': 'Tracking', 'action': str(action)}])
+            transaction.commit()
+
+        page = page.context.browser.new_page(timezone_id='Europe/Madrid')
+        self.login(page)
+        page.clock.set_fixed_time(datetime(2026, 12, 10, 9, 23, 45, tzinfo=timezone.utc))
+        page.locator('[data-panel-option="menu"]').click()
+        page.get_by_role('button', name='Tracking', exact=True).click()
+        page.get_by_role('button', name='New', exact=True).click()
+        start = page.locator('.vs-row [data-field="start"]')
+        end = page.locator('.vs-row [data-field="end"]')
+        day = end.locator('[data-temporal-kind="date"]')
+        clock = end.locator('[data-temporal-kind="time"]')
+        with page.expect_response('**/field/start'):
+            start.locator('[data-temporal-kind="date"]').press('=')
+        expect(start.locator('[data-temporal-kind="date"]')).to_have_value('10/12/2026')
+        expect(start.locator('[data-temporal-kind="time"]')).to_have_value('10:23:45')
+        for value in ('11/12/2026', '12'):
+            with page.expect_response('**/field/end'):
+                day.fill(value)
+                day.press('Tab')
+            expect(day).to_have_value(value[:2] + '/12/2026')
+            expect(clock).to_be_focused()
+            expect(clock).to_have_value('00:00:00')
+        with page.expect_response('**/field/end'):
+            clock.fill('13')
+            clock.press('Tab')
+        expect(day).to_have_value('12/12/2026')
+        expect(clock).to_have_value('13:00:00')
+
+        with page.expect_response('**/field/end'):
+            day.fill('13')
+            day.press('Tab')
+            page.keyboard.type('14:15')
+        expect(day).to_have_value('13/12/2026')
+        expect(clock).to_have_value('14:15')
+        with page.expect_response('**/field/end'):
+            clock.press('Tab')
+        expect(clock).to_have_value('14:15:00')
+        with page.expect_response('**/save'):
+            page.get_by_role('button', name='Save', exact=True).click()
+        with Transaction().start(self.database, 1):
+            line, = Pool().get('timesheet.line').search([])
+            self.assertEqual(line.start, datetime(2026, 12, 10, 9, 23, 45))
+            self.assertEqual(line.end, datetime(2026, 12, 13, 13, 15))
+            self.assertEqual(line.duration, line.end - line.start)
