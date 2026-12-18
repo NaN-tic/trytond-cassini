@@ -1146,7 +1146,11 @@ class CassiniEngine:
             return_tab = active_tab.get('return_tab')
         with Transaction().set_context(context):
             session_id, start_state, end_state = Wizard.create()
-            result = Wizard.execute(session_id, {}, start_state)
+            # Wizard.execute checks the user's wizard and record access itself.
+            # Its internal operations follow the wizard's RPC policy.
+            with Transaction().set_context(
+                    _check_access=Wizard.__rpc__['execute'].check_access):
+                result = Wizard.execute(session_id, {}, start_state)
             if not result.get('view'):
                 end_action = Wizard.delete(session_id)
                 if end_action:
@@ -1273,9 +1277,12 @@ class CassiniEngine:
         context = self.context(
             decode_value(tab.get('context', {})),
             decode_value(tab.get('data', {})))
+        context['action_id'] = tab['action'].get('id')
         with Transaction().set_context(context):
-            result = Wizard.execute(
-                tab['wizard_session'], data, button_state)
+            with Transaction().set_context(
+                    _check_access=Wizard.__rpc__['execute'].check_access):
+                result = Wizard.execute(
+                    tab['wizard_session'], data, button_state)
             if not result.get('view'):
                 end_action = Wizard.delete(tab['wizard_session'])
                 if end_action:
