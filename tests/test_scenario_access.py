@@ -1,4 +1,7 @@
+from unittest.mock import patch
+
 from playwright.sync_api import Page, expect
+from trytond.exceptions import UserWarning
 from trytond.pool import Pool
 from trytond.transaction import Transaction
 
@@ -118,6 +121,31 @@ class TestAccess(WebTestCase):
         response = page.request.post(f'{base}/open/{denied[0]}/{child.id}',
             headers={'HX-Request': 'true'})
         self.assertEqual(response.headers.get('hx-reswap'), 'none')
+
+        # A regular user can acknowledge a warning without user administration.
+        Widget = pool.get('cassini.test.widget')
+        Warning = pool.get('res.user.warning')
+        write = Widget.write
+        retries = []
+
+        def warn_on_write(*args):
+            if Warning.check('Confirm edit'):
+                raise UserWarning('Confirm edit', 'Confirm edit')
+            retries.append((Transaction().user, Transaction().check_access))
+            return write(*args)
+
+        with page.expect_response('**/field/char_value'):
+            page.locator('[data-field="char_value"] input').fill('Visible record updated')
+        with patch.object(Widget, 'write', side_effect=warn_on_write):
+            page.get_by_role('button', name='Save', exact=True).click()
+            dialog = page.get_by_role('alertdialog')
+            expect(dialog).to_contain_text('Confirm edit')
+            with page.expect_response('**/records/save'):
+                dialog.get_by_role('button', name='Continue').click()
+        self.assertEqual(retries, [(user.id, True)])
+        with Transaction().start(self.database, user.id):
+            self.assertEqual(Widget(parent.id).char_value, 'Visible record updated')
+            self.assertTrue(Warning.check('Confirm edit'))
 
         # Changing access must invalidate data already stored in the workspace.
         with Transaction().start(self.database, 1) as transaction:
