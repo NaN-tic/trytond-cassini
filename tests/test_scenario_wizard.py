@@ -60,6 +60,8 @@ class TestWizard(WebTestCase):
 
     @browser()
     def test(self, page: Page):
+        desktop = page.viewport_size
+        page.set_viewport_size({'width': 390, 'height': 780})
         self.login(page)
         page.locator('[data-panel-option="menu"]').click()
         page.get_by_role(
@@ -86,6 +88,8 @@ class TestWizard(WebTestCase):
         expect(selected_sites).to_have_attribute('value', selected)
         page.get_by_role('button', name='Cancel', exact=True).click()
         expect(page.locator('.vs-wizard')).not_to_be_visible()
+        expect(page.locator('#main-menu')).to_be_visible()
+        page.set_viewport_size(desktop)
 
         page.get_by_role(
             'button',

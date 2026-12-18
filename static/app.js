@@ -1667,8 +1667,10 @@
             tabStripResize.observe(tabs);
         }
         let panel = app.querySelector("#sidebar-host")?.dataset.panel;
-        if (compactLayout.matches && app.querySelector("#workspace-tabs .vs-tab") &&
-                app.querySelector("#workspace")?.dataset.compactPanel !== panel) {
+        // Modal wizards live inside the main panel but have no tab of their own.
+        if (compactLayout.matches && (app.querySelector(".vs-wizard-modal-host") ||
+                (app.querySelector("#workspace-tabs .vs-tab") &&
+                app.querySelector("#workspace")?.dataset.compactPanel !== panel))) {
             panel = "none";
         }
         if (panel && panel !== app.dataset.panel) {
