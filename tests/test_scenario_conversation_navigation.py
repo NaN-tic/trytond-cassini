@@ -39,10 +39,11 @@ class TestConversationNavigation(ChatTestCase):
                 conversation.add_message(
                     {'content': '**Answer to ' + title + '**\n\n'
                         '```xml\n<example/>\n```'}, 'assistant')
-            group, = pool.get('res.group').create([{'name': 'Assistant changes'}])
+            group, other = pool.get('res.group').create([
+                    {'name': 'Assistant changes'}, {'name': 'No conversation'}])
             action, = pool.get('ir.action.act_window').create([{
                         'name': 'History groups', 'res_model': 'res.group',
-                        'domain': '[["id","=",%d]]' % group.id,
+                        'domain': '[["id","in",[%d,%d]]]' % (group.id, other.id),
                         }])
             pool.get('ir.ui.menu').create([{
                         'name': 'History groups', 'action': str(action)}])
@@ -50,7 +51,7 @@ class TestConversationNavigation(ChatTestCase):
                         'conversation': cls.conversation_ids['Second conversation'],
                         'user': 1, 'event': 'write', 'target': 'title',
                         'record_model': 'res.group', 'record_id': group.id,
-                        }])
+                        } for _ in range(40)])
             transaction.commit()
 
     @browser()
@@ -249,6 +250,16 @@ class TestConversationNavigation(ChatTestCase):
 
         page.locator('[data-panel-option="menu"]').click()
         page.get_by_role('button', name='History groups', exact=True).click()
+        with page.expect_response('**/select?row=true'):
+            panel.get_by_text('No conversation', exact=True).click()
+        expect(panel.locator('[data-shortcut-action="logs"]')).to_be_enabled()
+        panel.locator('.vs-window-title').click()
+        page.get_by_role('menuitem', name='View logs', exact=True).click()
+        logs = page.locator('.vs-log-dialog')
+        expect(logs).to_be_visible()
+        expect(logs.get_by_role('tab', name='Conversations')).to_have_count(0)
+        logs.get_by_role('button', name='Close', exact=True).click()
+        expect(logs).to_have_count(0)
         panel.get_by_text('Assistant changes', exact=True).dblclick()
         expect(panel.locator('.vs-screen')).to_have_attribute('data-view', 'form')
         expect(panel.locator('[data-action-category="relate"]')).not_to_contain_text(
@@ -259,13 +270,22 @@ class TestConversationNavigation(ChatTestCase):
         expect(logs).to_be_visible()
         tabs = logs.locator('.vs-notebook').get_by_role('tablist')
         records = tabs.get_by_role('tab', name='Logs', exact=True)
-        events = tabs.get_by_role('tab', name='Conversation Events')
+        events = tabs.get_by_role('tab', name='Conversations')
         expect(records).to_have_attribute('aria-selected', 'true')
-        page.set_viewport_size({'width': 390, 'height': 780})
+        labels = logs.locator('.vs-log-details label')
+        self.assertEqual(labels.nth(0).bounding_box()['y'], labels.nth(1).bounding_box()['y'])
         events.click()
         expect(events).to_have_attribute('aria-selected', 'true')
-        expect(logs.get_by_role('tabpanel', name='Conversation Events')
-            .locator('.vs-row')).to_contain_text('Second conversation')
+        conversations = logs.get_by_role('tabpanel', name='Conversations')
+        expect(conversations.locator('.vs-row').first).to_contain_text('Second conversation')
+        close = logs.get_by_role('button', name='Close', exact=True)
+        for size in (desktop, {'width': 390, 'height': 780}):
+            page.set_viewport_size(size)
+            expect(close).to_be_in_viewport(ratio=.99)
+            self.assertLess(close.bounding_box()['x'] - logs.bounding_box()['x'], 40)
+            self.assertTrue(conversations.evaluate('el => el.scrollHeight > el.clientHeight'))
+            conversations.evaluate('el => el.scrollTop = el.scrollHeight')
+            expect(close).to_be_in_viewport(ratio=.99)
         records.click()
         expect(records).to_have_attribute('aria-selected', 'true')
         expect(logs.locator('[data-column-model="ir.model.log"]')).to_be_visible()

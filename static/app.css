@@ -5975,7 +5975,49 @@ td > .vs-tree-content {
 }
 
 .vs-log-dialog {
+    display: flex;
+    flex-direction: column;
     width: calc(100vw - 4rem);
+}
+
+/* Keep the notebook's form grid spans out of the dialog layout. */
+.vs-log-dialog > .vs-screen {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+}
+
+.vs-log-dialog .vs-relation-dialog-header,
+.vs-log-dialog .vs-relation-dialog-actions {
+    flex: none;
+}
+
+.vs-log-dialog .vs-relation-dialog-actions {
+    justify-content: flex-start;
+    margin-top: 0;
+}
+
+.vs-log-dialog .vs-log-details,
+.vs-log-dialog .vs-screen > :is(.vs-form, .vs-table-wrap),
+.vs-log-dialog .vs-remote-notebook > .vs-page {
+    overflow: auto;
+    min-height: 0;
+}
+
+.vs-log-dialog .vs-log-details {
+    flex-shrink: 0;
+    max-height: 35dvh;
+}
+
+.vs-log-dialog .vs-remote-notebook {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.vs-log-dialog .vs-notebook-tabs {
+    flex: none;
 }
 
 .vs-log-dialog col[data-column-field="user"] {
@@ -6009,7 +6051,7 @@ td > .vs-tree-content {
     }
 
     .vs-log-dialog > .vs-screen {
-        grid-template-columns: minmax(0, 1fr);
+        gap: .5rem;
     }
 
     .vs-log-dialog .vs-log-details {
@@ -6024,7 +6066,7 @@ td > .vs-tree-content {
 
 .vs-log-details {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: .5rem 1rem;
 }
 

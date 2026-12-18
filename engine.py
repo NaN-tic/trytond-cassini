@@ -453,7 +453,18 @@ class CassiniEngine:
                         'create_uid.rec_name', 'create_date',
                         'write_uid.rec_name', 'write_date', 'xml_id'])
             info['model'] = tab['model']
-            info['events'] = event_action and event_action['name']
+            if event_action:
+                if resource == 'events':
+                    info['events'] = bool(related['record_order'])
+                else:
+                    with Transaction().set_context(self.context(context, data)), check_access():
+                        Access = self.pool.get('ir.model.access')
+                        Event = self.pool.get('nantic.chat.event')
+                        info['events'] = (Access.check(Event.__name__, raise_exception=False)
+                            and bool(Event.search([
+                                        ('record_model', '=', tab['model']),
+                                        ('record_id', '=', record['id']),
+                                        ], limit=1, order=[])))
             info['history'] = tab.get('history')
             related['log_info'] = encode_value(info)
             self.save()
