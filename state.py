@@ -16,7 +16,7 @@ from trytond.cache import Cache
 from trytond.model import ModelSQL, ModelView, Unique, fields
 from trytond.modules.xgettext import _
 from trytond.modules.voyager.voyager import Component
-from trytond.transaction import Transaction
+from trytond.transaction import Transaction, without_check_access
 from werkzeug.wrappers import Response
 
 # Compare startup with the time a page/view was built, not with a worker
@@ -217,6 +217,47 @@ class InterfaceState:
         if key not in components:
             components[key] = copy.deepcopy(default or {})
         return components[key]
+
+
+class ExpandedTree(ModelSQL):
+    'Cassini Expanded Tree'
+    __name__ = 'cassini.expanded.tree'
+
+    user = fields.Many2One('res.user', 'User', required=True, ondelete='CASCADE')
+    tree = fields.Char('Tree', required=True)
+    _expanded = Cache('cassini.expanded.tree', context=False)
+
+    @classmethod
+    def __setup__(cls):
+        super().__setup__()
+        table = cls.__table__()
+        cls._sql_constraints += [
+            ('user_tree_unique', Unique(table, table.user, table.tree),
+                'cassini.msg_expanded_tree_unique'),
+            ]
+
+    @classmethod
+    def is_expanded(cls, view):
+        user = Transaction().user
+        trees = cls._expanded.get(user)
+        if trees is None:
+            with without_check_access():
+                trees = frozenset(r.tree for r in cls.search([('user', '=', user)]))
+            cls._expanded.set(user, trees)
+        return str(view.get('view_id') or view['model']) in trees
+
+    @classmethod
+    def toggle(cls, view):
+        # Generated trees have no view ID and are specific to their model.
+        tree = str(view.get('view_id') or view['model'])
+        user = Transaction().user
+        with without_check_access():
+            rows = cls.search([('user', '=', user), ('tree', '=', tree)])
+            if rows:
+                cls.delete(rows)
+            else:
+                cls.create([{'user': user, 'tree': tree}])
+        cls._expanded.clear()
 
 
 class Workspace(ModelSQL, ModelView):

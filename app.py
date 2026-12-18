@@ -302,10 +302,10 @@ def embedded_form_renderer(
     access = parent.model_access(definition['relation'])
     if not access['read'] or not attributes:
         raise ValueError(_('Unknown relation field'))
-    state = record.get('x2many', {}).get(name, {})
+    modes, state = parent.x2many_state(record, name, field._type, attributes)
     child_view, rows = parent.x2many_rows(
         definition, attributes, parent.values.get(name), state,
-        state.get('view', 'tree') if current else 'form', item_key=item)
+        state.get('view', modes[0]) if current else 'form', item_key=item)
     row = next((r for r in rows if r['key'] == item), None)
     if row is None and (rows or item != 'empty'):
         raise ValueError(_('Unknown related record'))
@@ -347,7 +347,8 @@ def x2many_source(engine, tab_id, record_key, field_name, *, popup=False):
 
     # Resolve the row through the parent relation, never by an arbitrary ID.
     _prefix, parent_key, name, item = record_key.split('~')
-    renderer = embedded_form_renderer(engine, tab_id, parent_key, name, item)
+    renderer = embedded_form_renderer(
+        engine, tab_id, parent_key, name, item, current=True)
     field = renderer.Model._fields.get(field_name)
     definition = renderer.view['fields'].get(field_name, {})
     if (not field or field._type not in {'one2many', 'many2many'}
@@ -5348,6 +5349,23 @@ class SortRecords(CassiniEndpoint):
         return screen_response(self.engine, tab)
 
 
+class ToggleTreeRows(CassiniEndpoint):
+    'Toggle Cassini Tree Rows'
+    __name__ = 'cassini.toggle.tree.rows'
+    _url = '/tab/<string:tab>/tree/rows'
+
+    tab = fields.Char('Tab')
+
+    @handle_endpoint_errors
+    def render(self):
+        tab = self.engine._tab(self.tab, kind='window')
+        if tab['view_type'] != 'tree':
+            raise ValueError(_('This tab is not a tree view'))
+        view = decode_value(tab['view'])
+        Pool().get('cassini.expanded.tree').toggle(view)
+        return html_response(ViewRenderer(self.engine.interface).tree(tab, view))
+
+
 class ToggleColumn(CassiniEndpoint):
     'Toggle Cassini Optional Column'
     __name__ = 'cassini.toggle.column'
@@ -6809,6 +6827,9 @@ class X2ManyAction(CassiniEndpoint):
                         [('id', 'in', ids)], order=order)]
             else:
                 state.pop('sorted_ids', None)
+        elif self.action == 'rows':
+            relation_view = renderer.x2many_view(definition, attributes, 'tree')
+            Pool().get('cassini.expanded.tree').toggle(relation_view)
         elif self.action == 'column':
             Relation = Pool().get(definition['relation'])
             if self.item.split(':', 1)[0] not in Relation._fields:
@@ -6998,7 +7019,7 @@ class X2ManyAction(CassiniEndpoint):
             raise ValueError(_('Unknown x2many action'))
 
         state['current'] = current
-        if self.action not in {'select', 'column', 'toggle', 'sort'}:
+        if self.action not in {'select', 'column', 'toggle', 'sort', 'rows'}:
             state['selected'] = [current] if current else []
         if update_value:
             (

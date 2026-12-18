@@ -588,7 +588,9 @@
                 event.ctrlKey || event.altKey || event.metaKey ||
                 !["ArrowUp", "ArrowDown"].includes(event.key)) return;
         const input = event.target;
-        if (!input.matches?.("input, select:not([multiple])")) return;
+        if (!input.matches?.("input, select:not([multiple])") &&
+                !(input.matches?.("textarea") &&
+                    input.closest("table")?.dataset.rowsExpanded === "false")) return;
         const cell = input.closest("td");
         const row = cell?.parentElement;
         if (!row?.matches(".vs-row") ||
@@ -1320,6 +1322,7 @@
                 table.dataset.layout === mode) return;
         if (table.dataset.layout === "name" && mode !== "name") {
             for (const name of table.querySelectorAll(".vs-rec-name")) {
+                if (name.closest("table") !== table) continue;
                 name.closest("td").removeAttribute("data-name-cell");
                 name.closest("tr").removeAttribute("data-named");
                 name.remove();
@@ -1333,7 +1336,7 @@
         if (mode === "name") {
             // Only prepare newly appended rows on lazy loads.
             for (const row of table.querySelectorAll(
-                    "tr[data-rec-name]:not([data-named], [data-inline-new])")) {
+                    ":scope > tbody > tr[data-rec-name]:not([data-named], [data-inline-new])")) {
                 row.dataset.named = "true";
                 const content = row.querySelector(".vs-tree-content");
                 const cell = content?.closest("td") || row.cells[2] || row.insertCell();
@@ -1346,8 +1349,8 @@
         }
         // Unsaved inline rows still need their editors in name mode.
         const rows = table.querySelectorAll(mode === "name"
-            ? "tr[data-inline-new]:not([data-labelled])"
-            : ":is(.vs-row, .vs-tree-total-row):not([data-labelled])");
+            ? ":scope > tbody > tr[data-inline-new]:not([data-labelled])"
+            : ":scope > :is(tbody, tfoot) > :is(.vs-row, .vs-tree-total-row):not([data-labelled])");
         if (rows.length) {
             const labels = Array.from(table.tHead.rows[0].cells,
                 cell => cell.querySelector(".vs-sort-label")?.textContent);
@@ -4453,7 +4456,8 @@
     listen(document, "pointerover", event => {
         if (event.pointerType === "touch") return;
         const content = event.target.closest?.(".vs-tree-content, .vs-rec-name");
-        if (!content || content.hasAttribute("title")) return;
+        if (!content || content.hasAttribute("title") ||
+                content.querySelector(":scope > .vs-field > .vs-x2many-panel")) return;
         const value = content.querySelector(
             ":scope > .vs-value, .vs-field-compact :is(input[type=text], textarea)") || content;
         if (content.scrollWidth <= content.clientWidth &&
@@ -4469,6 +4473,12 @@
 
     function treeCellText(cell) {
         // innerText omits text whose layout is deferred by content-visibility.
+        const panel = cell.querySelector(".vs-field-compact > .vs-x2many-panel");
+        if (panel) {
+            const rows = panel.querySelectorAll(
+                ":scope > .vs-x2many-content > .vs-table-wrap > table > tbody > tr[data-rec-name]");
+            return Array.from(rows, row => row.dataset.recName).join(", ");
+        }
         const text = cell.querySelector(".vs-tree-text:only-child");
         if (text) return text.textContent;
         const field = cell.querySelector(".vs-field-compact");
