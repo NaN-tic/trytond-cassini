@@ -145,7 +145,11 @@ def field_layout_attributes(view, root, names):
             attributes['_columns'] = columns
             attributes['_layout_style'] = ViewRenderer.form_layout_style(
                 attributes, columns)
-            result[name] = attributes
+            result.setdefault(name, []).append(attributes)
+            if (attributes.get('widget') in {'date', 'time'}
+                    and view['fields'][name].get('type') in {'datetime', 'timestamp'}):
+                # A second part may be in a different form group.
+                continue
             pending.remove(name)
             if not pending:
                 return result
@@ -183,7 +187,7 @@ def form_field_changes(previous, current, changed):
     return visible, changed_states
 
 
-def form_field_fragments(renderer, tab_id, record_key, names):
+def form_field_fragments(renderer, names):
     layout = field_layout_attributes(renderer.view, renderer.root, names)
     fragments = []
     for name in names:
@@ -195,11 +199,10 @@ def form_field_fragments(renderer, tab_id, record_key, names):
                     cell = renderer.render(name, node.attrib, compact=True)
                     fragments.append(Fragment(cell['id'], cell))
             continue
-        attributes = layout.get(name) or field_attributes(
-            renderer.view, name, root=renderer.root)
-        fragments.append(Fragment(
-                dom_id('field', tab_id, record_key, name),
-                renderer.render(name, attributes)))
+        for attributes in layout.get(name) or [field_attributes(
+                renderer.view, name, root=renderer.root)]:
+            field = renderer.render(name, attributes)
+            fragments.append(Fragment(field['id'], field))
     return fragments
 
 
@@ -7079,8 +7082,7 @@ class X2ManyAction(CassiniEndpoint):
                 'x2many', {}).setdefault(self.field, {})
             focus_state['_focus_record'] = current
         try:
-            fragments = form_field_fragments(
-                renderer, self.tab, self.record, visible_changed)
+            fragments = form_field_fragments(renderer, visible_changed)
         finally:
             if focus_state is not None:
                 focus_state.pop('_focus_record', None)
@@ -7347,17 +7349,13 @@ class UpdateX2ManyField(CassiniEndpoint):
                 if not preserve_self or name != self.child)
             visible_changed, _states = form_field_changes(
                 child_renderer, updated_renderer, changed)
-            fragments = form_field_fragments(
-                updated_renderer, self.tab, updated_row['dom_key'],
-                visible_changed)
+            fragments = form_field_fragments(updated_renderer, visible_changed)
         else:
-            fragments = form_field_fragments(
-                renderer, self.tab, self.record, [self.field])
+            fragments = form_field_fragments(renderer, [self.field])
         if endpoint == 'record':
             parent_changes.discard(self.field)
             fragments.extend(form_field_fragments(
-                renderer, self.tab, self.record,
-                parent_changes.intersection(view['fields'])))
+                renderer, parent_changes.intersection(view['fields'])))
             fragments.extend(
                 toolbar_state_fragments(self.engine.interface, tab) + [
                     Fragment(
@@ -7465,8 +7463,7 @@ class UpdateField(CassiniEndpoint):
             if self.field in visible_changed:
                 visible_changed.remove(self.field)
             visible_changed.insert(0, self.field)
-        fragments = form_field_fragments(
-            renderer, self.tab, self.record, visible_changed)
+        fragments = form_field_fragments(renderer, visible_changed)
         notices = decode_value(tab.get('notice', []))
         if notices:
             with div(
@@ -8381,8 +8378,7 @@ def dialog_field_response(renderer, field, changed):
             | WidgetRenderer.textarea_widgets
             | WidgetRenderer.date_widgets):
         visible.insert(0, field)
-    fragments = form_field_fragments(
-        renderer, renderer.tab['id'], renderer.record['key'], visible)
+    fragments = form_field_fragments(renderer, visible)
     return FragmentResponse.response(
         fragments, stream=len(fragments) > 1, all_out_of_band=True)
 
