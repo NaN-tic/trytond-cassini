@@ -7,6 +7,8 @@
         document.currentScript.startCassini = startCassini;
         return;
     }
+    // Retain individual heights across HTMX swaps within this tab.
+    const rowHeights = new Map();
     const lifetime = new AbortController();
     function listen(target, type, handler, options) {
         const settings = typeof options === "boolean" ? {capture: options} : options;
@@ -1604,6 +1606,17 @@
             if (Array.from(group.children).every(col =>
                     !(col.dataset.columnField || col.dataset.columnButton) || col.style.width)) {
                 group.parentElement.style.width = "0px";
+            }
+        }
+        if (rowHeights.size) {
+            for (const table of app.querySelectorAll("table[data-row-scope]")) {
+                const heights = rowHeights.get(table.dataset.rowScope);
+                if (!heights) continue;
+                for (const [record, height] of heights) {
+                    const row = table.querySelector(
+                        `:scope > tbody > tr[data-record="${CSS.escape(record)}"]:not(.vs-row-sized)`);
+                    if (row) setRowHeight(row, height);
+                }
             }
         }
         syncListLayout(app);
@@ -4609,6 +4622,38 @@
         });
     }
 
+    function setRowHeight(row, height) {
+        row.classList.toggle("vs-row-sized", !!height);
+        row.style.setProperty("--vs-row-size", height ? height + "px" : "");
+    }
+
+    function beginRowResize(handle) {
+        const row = handle.closest("tr");
+        const scope = row.closest("table").dataset.rowScope;
+        const heights = rowHeights.get(scope) || new Map();
+        const original = heights.get(row.dataset.record);
+        const start = row.getBoundingClientRect().height;
+        let height;
+        return {
+            resize(delta) {
+                height = Math.max(64, Math.round(start + delta));
+                setRowHeight(row, height);
+            },
+            restore() {
+                setRowHeight(row, original);
+            },
+            save() {
+                heights.set(row.dataset.record, height);
+                rowHeights.set(scope, heights);
+            },
+            reset() {
+                heights.delete(row.dataset.record);
+                if (!heights.size) rowHeights.delete(scope);
+                setRowHeight(row, null);
+            },
+        };
+    }
+
     function beginColumnResize(resizer) {
         const header = resizer.closest("th");
         const table = resizer.closest(".vs-resizable-table");
@@ -4637,6 +4682,13 @@
     }
 
     listen(document, "dblclick", function (event) {
+        const rowHandle = event.target.closest(".vs-row-resizer");
+        if (rowHandle) {
+            event.preventDefault();
+            event.stopPropagation();
+            beginRowResize(rowHandle).reset();
+            return;
+        }
         const resizer = event.target.closest("[data-column-resizer]");
         if (!resizer) return;
         event.preventDefault();
@@ -4674,7 +4726,7 @@
     });
 
     listen(document, "pointerdown", function (event) {
-        const resizer = event.target.closest("[data-column-resizer]");
+        const resizer = event.target.closest("[data-column-resizer], .vs-row-resizer");
         if (!resizer || (event.button !== undefined && event.button !== 0)) {
             return;
         }
@@ -4683,15 +4735,17 @@
         let drag;
         event.preventDefault();
         event.stopPropagation();
-        const startX = event.clientX;
+        const vertical = resizer.classList.contains("vs-row-resizer");
+        const axis = vertical ? "clientY" : "clientX";
+        const start = event[axis];
         table.classList.add("vs-column-resizing");
         resizer.classList.add("vs-column-resizing");
         resizer.setPointerCapture?.(event.pointerId);
 
         function move(moveEvent) {
-            const delta = moveEvent.clientX - startX;
+            const delta = moveEvent[axis] - start;
             if (!drag && !delta) return;
-            drag ??= beginColumnResize(resizer);
+            drag ??= vertical ? beginRowResize(resizer) : beginColumnResize(resizer);
             drag?.resize(delta);
         }
 
@@ -4702,7 +4756,10 @@
             resizer.releasePointerCapture?.(finishEvent.pointerId);
             table.classList.remove("vs-column-resizing");
             resizer.classList.remove("vs-column-resizing");
-            if (drag && finishEvent.type === "pointerup") persistTableColumnWidths(table);
+            if (drag && finishEvent.type === "pointerup") {
+                if (vertical) drag.save();
+                else persistTableColumnWidths(table);
+            }
         }
 
         function cancel(cancelEvent) {
@@ -5122,6 +5179,17 @@
                     "change", {bubbles: true}));
                 return;
             }
+        }
+        if (event.target.matches?.(".vs-row-resizer") &&
+                ["ArrowUp", "ArrowDown", "Home"].includes(event.key)) {
+            event.preventDefault();
+            const row = beginRowResize(event.target);
+            if (event.key === "Home") row.reset();
+            else {
+                row.resize(event.key === "ArrowUp" ? -16 : 16);
+                row.save();
+            }
+            return;
         }
         const resizer = event.target.closest?.("[data-column-resizer]");
         if (resizer && (event.key === "ArrowLeft"

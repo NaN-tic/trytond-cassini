@@ -3926,6 +3926,10 @@ msgid "Cassini Toggle Tree Rows"
 msgstr "Canvia l’alçada de les files de Cassini"
 
 msgctxt "xgettext:x:"
+msgid "Resize row"
+msgstr "Canvia l’alçada de la fila"
+
+msgctxt "xgettext:x:"
 msgid "Expand rows"
 msgstr "Desplega les files"
 
