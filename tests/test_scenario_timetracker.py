@@ -116,3 +116,12 @@ class TestTimeTracker(WebTestCase):
         expect(clock.first).to_have_value(original)
         expect(page.get_by_role('button', name='Save', exact=True)).to_be_disabled()
         self.assertTrue(other.evaluate('input => input.isConnected'))
+
+        picker = end.locator('[data-temporal-picker-input]').first
+        original_date = day.first.get_attribute('data-temporal-value')
+        picker.hover()
+        expect(picker).to_have_attribute('type', 'date')
+        expect(picker).to_have_value(original_date)
+        with page.expect_response('**/field/end'):
+            picker.fill('2026-12-18')
+        expect(day.first).to_have_value('18/12/2026')
