@@ -151,8 +151,10 @@ class TestPartyEmbeddedEditing(WebTestCase):
         expect(option).to_be_in_viewport()
         entry.press('ArrowDown')
         expect(option).to_be_focused()
-        option.click()
+        title = option.inner_text()
+        page.keyboard.press('Enter')
         expect(address.locator('[data-relation-open]')).to_be_visible()
+        expect(entry).to_have_value(title)
         check_address_width()
         width = cell.bounding_box()['width']
         index = cell.evaluate('td => td.cellIndex')
