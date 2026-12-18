@@ -1860,7 +1860,24 @@ button.vs-menu-group:focus-visible {
     align-items: center;
 }
 
+.vs-page-navigation > button:first-child::before,
+.vs-page-navigation > button:last-child::after {
+    content: "";
+    position: absolute;
+    height: .85rem;
+    border-left: 2px solid currentColor;
+}
+
+.vs-page-navigation > button:first-child::before {
+    transform: translateX(-.42rem);
+}
+
+.vs-page-navigation > button:last-child::after {
+    transform: translateX(.42rem);
+}
+
 .vs-page-navigation-position {
+    gap: .3em;
     display: inline-flex;
     height: 2.45rem;
     min-width: 6.5rem;
@@ -6651,6 +6668,10 @@ td > .vs-tree-content {
 
     .vs-search-navigation {
         flex: 0 0 100%;
+    }
+
+    .vs-page-navigation {
+        margin-inline: auto;
     }
 
     .vs-search-navigation:not(:has(.vs-page-navigation > button:enabled)) {

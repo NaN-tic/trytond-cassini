@@ -2382,6 +2382,12 @@ class CassiniEngine:
                 offset = min(
                     offset + limit,
                     max(0, int(tab.get('count') or 0) - 1))
+        elif direction == 'first':
+            offset = 0
+        elif direction == 'last':
+            if not tab.get('count_exact'):
+                self.count_records(tab_id)
+            offset = max(0, tab['count'] - 1) // limit * limit
         elif direction == 'previous':
             offset = max(0, offset - limit)
         else:
