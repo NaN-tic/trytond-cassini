@@ -204,9 +204,12 @@ class InterfaceState:
                 if tab['id'] == tab_id), None)
         if index is None:
             return
-        self.tabs.pop(index)
+        closed = self.tabs.pop(index)
         if self.data.get('active_tab') == tab_id:
-            if self.tabs:
+            if (closed.get('kind') == 'wizard' and not closed.get('window')
+                    and self.get_tab(closed.get('return_tab'))):
+                self.data['active_tab'] = closed['return_tab']
+            elif self.tabs:
                 self.data['active_tab'] = self.tabs[
                     min(index, len(self.tabs) - 1)]['id']
             else:
