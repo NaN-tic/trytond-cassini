@@ -34,7 +34,10 @@ class TestAccess(WebTestCase):
                 'cassini.test.widget-res.group']
             access = pool.get('ir.model.access').create([
                     {'model': model, 'perm_read': False} for model in denied])
-            view, = pool.get('ir.ui.view').create([{
+            tree, view = pool.get('ir.ui.view').create([{
+                        'model': 'cassini.test.widget', 'type': 'tree',
+                        'data': '<tree><field name="char_value"/></tree>',
+                        }, {
                         'model': 'cassini.test.widget', 'type': 'form',
                         'data': ('<form><field name="char_value"/>'
                             '<field name="currency_value"/>'
@@ -43,7 +46,10 @@ class TestAccess(WebTestCase):
                         }])
             allowed, restricted = pool.get('ir.action.act_window').create([{
                         'name': 'Allowed', 'res_model': 'cassini.test.widget',
-                        'act_window_views': [('create', [{'view': view.id, 'sequence': 1}])],
+                        'act_window_views': [('create', [
+                                    {'view': tree.id, 'sequence': 1},
+                                    {'view': view.id, 'sequence': 2},
+                                    ])],
                         }, {
                         'name': 'Restricted action', 'res_model': denied[0],
                         }])
@@ -72,6 +78,11 @@ class TestAccess(WebTestCase):
         expect(menu).not_to_contain_text('Private menu')
         expect(menu).not_to_contain_text('Hidden child menu')
         menu.get_by_role('button', name='Visible menu', exact=True).click()
+        # Both entry points render saved searches without administrative rights.
+        bookmarks = page.locator('.vs-search-toolbar .vs-bookmark-popup')
+        row = page.locator('.vs-row').get_by_text('Visible record', exact=True)
+        expect(bookmarks).to_be_visible()
+        row.dblclick()
         expect(page.locator('[data-field="char_value"] input')).to_have_value('Visible record')
         for field in ('currency_value', 'one2many_value', 'many2many_value'):
             expect(page.locator(f'[data-field="{field}"]')).to_have_count(0)
@@ -99,6 +110,8 @@ class TestAccess(WebTestCase):
                         }])
             transaction.commit()
         page.locator('.vs-welcome-favorite').click()
+        expect(bookmarks).to_be_visible()
+        row.dblclick()
         children = page.locator('[data-field="one2many_value"]')
         expect(children).to_contain_text('Allowed child')
         self.assertNotIn('Restricted child', page.content())
