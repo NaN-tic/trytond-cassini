@@ -46,18 +46,6 @@ class TestWebPush(WebTestCase):
             Delivery = pool.get('notification.web.delivery')
             Queue = pool.get('ir.queue')
             company = create_company()
-            Application.create([{
-                        'code': 'cassini', 'name': 'Cassini',
-                        'origin': origin, 'base_path': scope,
-                        'company': company.id, 'public_key': key,
-                        'push_enabled': True, 'subject': 'mailto:test@example.com',
-                        'private_key_file': private.private_bytes(
-                            serialization.Encoding.PEM,
-                            serialization.PrivateFormat.PKCS8,
-                            serialization.NoEncryption()),
-                        }])
-            recipient, = WebUser.create([{'email': 'cassini@example.com'}])
-            User.write([User(1)], {'cassini_push_user': recipient.id})
             other, = User.create([{'name': 'Other', 'login': 'other'}])
             other_id = other.id
             transaction.commit()
@@ -71,6 +59,23 @@ class TestWebPush(WebTestCase):
         headers = {'Origin': origin, 'X-Cassini-Push': '1'}
         self.assertEqual(page.request.post(
                 endpoint, data=device, headers=headers).status, 401)
+        # The local test server uses HTTP. Forward the browser's real
+        # request with the HTTPS origin required by the application.
+        def forward(route):
+            request = route.request
+            if request.headers.get('x-cassini-push') == 'setup':
+                route.fulfill(response=page.request.post(endpoint, headers={
+                            'Origin': origin, 'X-Cassini-Push': 'setup'}))
+                return
+            if request.method == 'GET':
+                route.continue_()
+                return
+            response = page.request.post(endpoint, data=request.post_data_json,
+                headers={'Origin': origin,
+                    'X-Cassini-Push': request.headers['x-cassini-push']})
+            route.fulfill(response=response)
+
+        page.route(endpoint, forward)
         self.login(page)
         offer = page.locator('.vs-push-offer')
         expect(offer).to_contain_text('Do you want to receive Tryton notifications')
@@ -87,24 +92,21 @@ class TestWebPush(WebTestCase):
         menu.click()
         toggle = page.locator('[data-push-scope]')
         expect(toggle).to_have_text('Enable notifications on this device')
-        expect(toggle).to_have_attribute('data-push-key', key)
+        with Transaction().start(self.database, 1):
+            app, = Application.search([('code', '=', 'cassini')])
+            self.assertEqual(app.company.id, company.id)
+            self.assertEqual(app.origin, origin)
+            self.assertEqual(app.base_path, scope)
+            self.assertTrue(app.private_key())
+            self.assertNotEqual(app.public_key, key)
+            expect(toggle).to_have_attribute('data-push-key', app.public_key)
+        self.assertEqual(page.request.post(endpoint, headers={
+                    'Origin': self.base_url, 'X-Cassini-Push': 'setup',
+                    }).status, 403)
         self.assertEqual(page.request.post(
                 endpoint, data=device, headers={'Origin': origin}).status, 403)
         self.assertEqual(page.request.post(endpoint, headers=headers,
                 data=dict(device, endpoint='https://example.com/')).status, 400)
-        # The local test server uses HTTP. Forward the browser's real
-        # request with the HTTPS origin required by the configured app.
-        def forward(route):
-            request = route.request
-            if request.method == 'GET':
-                route.continue_()
-                return
-            response = page.request.post(endpoint, data=request.post_data_json,
-                headers={'Origin': origin,
-                    'X-Cassini-Push': request.headers['x-cassini-push']})
-            route.fulfill(response=response)
-
-        page.route(endpoint, forward)
         # Keep the actual service worker. Stub only browser permission
         # and the external push provider so the test never contacts it.
         menu.click()
@@ -123,7 +125,7 @@ class TestWebPush(WebTestCase):
             };
         }""", device)
         with page.expect_response(lambda r: r.url == endpoint and
-                r.request.method == 'POST'):
+                r.request.headers.get('x-cassini-push') == '1'):
             offer.get_by_text('Enable notifications on this device').click()
         expect(offer).to_have_count(0)
         menu.click()
@@ -138,13 +140,16 @@ class TestWebPush(WebTestCase):
             Notification.requestPermission = () => { throw Error('unexpected prompt'); };
         }''')
         with page.expect_response(lambda r: r.url == endpoint and
-                r.request.method == 'POST') as repaired:
+                r.request.headers.get('x-cassini-push') == '1') as repaired:
             page.evaluate("window.dispatchEvent(new Event('appinstalled'))")
         self.assertEqual(repaired.value.status, 204)
         expect(offer).to_have_count(0)
         with Transaction().start(self.database, 1,
                 _lock_tables=['notification_web_delivery']) as transaction:
-            self.assertEqual(Subscription.search_count([]), 1)
+            subscription, = Subscription.search([])
+            self.assertEqual(subscription.user, User(1))
+            self.assertEqual(WebUser.search_count([]), 0)
+            self.assertEqual(subscription.application.id, app.id)
             note, _, _ = Notification.create([
                     {'user': 1, 'label': 'Attention', 'description': 'Private'},
                     {'user': other_id, 'label': 'Another account'},
@@ -200,12 +205,6 @@ class TestWebPush(WebTestCase):
                 send.assert_not_called()
             self.assertEqual(Delivery.search_count([('state', '=', 'cancelled')]), 1)
             transaction.commit()
-        with Transaction().start(self.database, 1) as transaction:
-            User.write([User(1)], {'cassini_push_user': None})
-            self.assertEqual(Subscription.search_count([]), 0)
-            transaction.rollback()
-        with Transaction().start(self.database, 1):
-            self.assertEqual(Subscription.search_count([]), 1)
         page.get_by_role('menuitem', name='Logout').click()
         expect(page.locator('#username')).to_be_visible()
         with Transaction().start(self.database, 1):

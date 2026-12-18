@@ -3637,14 +3637,6 @@ msgctxt "xgettext:x:"
 msgid "You have a new Tryton notification."
 msgstr "Tens una notificació nova de Tryton."
 
-msgctxt "model:ir.message,text:msg_push_recipient_unique"
-msgid "A Cassini push recipient can only belong to one Tryton user."
-msgstr "Un destinatari de notificacions push de Cassini només es pot vincular a un usuari de Tryton."
-
-msgctxt "field:res.user,cassini_push_user:"
-msgid "Cassini Push Recipient"
-msgstr "Destinatari de notificacions push de Cassini"
-
 msgctxt "field:notification.web.subscription,cassini_session:"
 msgid "Cassini Session Digest"
 msgstr "Resum de sessió de Cassini"

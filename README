@@ -215,18 +215,27 @@ application with unfinished drafts.
 Optional Web Push notifications
 -------------------------------
 
-Activate ``notification_web_push`` and update Cassini in the same database.
-Configure the Fernet key, VAPID keys and contact as described in that module's
-README. Create an enabled Web Push application with code ``cassini``, the
-public HTTPS origin (for example ``https://erp.example.com``) and the exact
-database path including the trailing slash (for example ``/demo/cassini/``).
-Run the Web Push delivery cron. With a Tryton queue worker enabled, Cassini
-also queues new deliveries immediately after a notification is created.
+Activate ``notification_web_push`` and update it and Cassini together in
+the same database. Configure the same persistent ``[cryptography] fernet_key``
+on the HTTP, cron and worker servers before upgrading. Keep the existing key
+when other applications or certificate_manager already use it. Run the
+Tryton cron service. With a queue worker enabled, new deliveries are also
+queued immediately.
 
-In the Tryton user administration form, open Preferences and set Cassini
-Push Recipient to a dedicated web user. A web user can be linked to only
-one Tryton account. No link is inferred from email addresses. Service
-notifications must be allowed for that web user and application.
+On the first authenticated HTTPS launch from a push-capable browser,
+Cassini creates an enabled application with code ``cassini``, using the
+public origin as the VAPID contact and the database path as its scope.
+It generates a VAPID key pair once and stores the private key encrypted.
+The reverse proxy must preserve the public Host header. If the database
+has no unique company, create the application manually as described in
+notification_web_push/README.md. Use the exact path including the trailing
+slash (for example ``/demo/cassini/``). Existing applications, including
+disabled ones, are left unchanged.
+
+Devices and service preferences belong directly to the Tryton user.
+The upgrade transfers Cassini preferences, subscriptions and inbox
+messages from previously linked web users. No email matching or manual
+recipient setup is needed. Service notifications are allowed by default.
 
 When Cassini opens in a supported browser, eligible users without an
 active subscription are offered a button to request permission. Not now
