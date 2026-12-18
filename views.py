@@ -221,7 +221,12 @@ class ViewRenderer:
                     _('Unsupported view: %s') % tab.get('view_type'),
                     cls='vs-notice vs-notice-error')
         if info.get('events'):
-            content = self.log_notebook(tab, info['events'], content)
+            OpenRelated = self.pool.get('cassini.open.related')
+            active = 'events' if tab['model'] == 'nantic.chat.event' else 'logs'
+            pages = [('logs', _('Logs')), ('events', info['events'])]
+            content = self.remote_notebook('log-' + tab['id'], pages, active,
+                content, '#workspace', lambda key: OpenRelated.url(
+                    tab=tab['id'], resource=key))
         if tab.get('record_chat'):
             Chat = self.pool.get('cassini.record.chat')
             record = tab['record_chat']
@@ -392,11 +397,9 @@ class ViewRenderer:
                         self.dashboard_items(children)
         return grid
 
-    def log_notebook(self, tab, events, content):
-        OpenRelated = self.pool.get('cassini.open.related')
-        active = 'events' if tab['model'] == 'nantic.chat.event' else 'logs'
-        pages = [('logs', _('Logs')), ('events', events)]
-        with section(cls='vs-notebook vs-log-notebook') as notebook:
+    @staticmethod
+    def remote_notebook(prefix, pages, active, content, target, url):
+        with section(cls='vs-notebook vs-remote-notebook') as notebook:
             with nav(cls='vs-notebook-tabs vs-local-tabs vs-tab-strip',
                     aria_label=_('Notebook pages')):
                 with ul(cls='vs-tab-list', role='tablist'):
@@ -405,18 +408,17 @@ class ViewRenderer:
                         with li(role='presentation', cls='vs-local-tab' + (
                                 ' vs-local-tab-active' if selected else '')):
                             button(title, type='button', role='tab',
-                                id=dom_id('log-tab', tab['id'], key),
-                                aria_controls=dom_id('log-page', tab['id'], key),
+                                id=dom_id(prefix, 'tab', key),
+                                aria_controls=dom_id(prefix, 'page', key),
                                 aria_selected=str(selected).lower(),
                                 cls='vs-local-tab-title',
-                                hx_post=OpenRelated.url(tab=tab['id'], resource=key)
-                                if not selected else None,
-                                hx_target='#workspace', hx_swap='outerHTML')
-            # Only the selected page needs a Tryton window and its records.
+                                hx_post=url(key) if not selected else None,
+                                hx_target=target, hx_swap='outerHTML')
+            # Only render the selected page. HTMX loads the other on demand.
             for key, _title in pages:
                 with div(cls='vs-page', role='tabpanel',
-                        id=dom_id('log-page', tab['id'], key),
-                        aria_labelledby=dom_id('log-tab', tab['id'], key),
+                        id=dom_id(prefix, 'page', key),
+                        aria_labelledby=dom_id(prefix, 'tab', key),
                         hidden=key != active or None) as panel:
                     if key == active:
                         panel.add(content)
@@ -3902,7 +3904,6 @@ class ViewRenderer:
                 if tab.get('wizard_help_open') else ''),
             hx_sync='body:queue all')
         with header(cls='vs-wizard-header') as wizard_header:
-            h2(tab['title'], id='wizard-title-' + tab['id'])
             try:
                 self.pool.get('nantic.chat.conversation')
             except KeyError:
@@ -3922,6 +3923,7 @@ class ViewRenderer:
                         hx_target='#workspace',
                         hx_swap='outerHTML'):
                     icon('question')
+            h2(tab['title'], id='wizard-title-' + tab['id'])
         wizard.add(wizard_header)
         if root.tag == 'tree':
             preview_tab = dict(pseudo_tab)
@@ -3953,9 +3955,9 @@ class ViewRenderer:
             self.form_children(
                 content, root, renderer, pseudo_tab, pseudo_record,
                 columns=root.attrib.get('col', 4))
-        wizard.add(content)
         if tab.get('wizard_help_open'):
             wizard.add(self.wizard_help(tab))
+        wizard.add(content)
         with div(cls='vs-dialog-actions') as actions:
             for definition in decode_value(tab.get('buttons', [])):
                 button(
@@ -3977,21 +3979,20 @@ class ViewRenderer:
 
     def wizard_help(self, tab):
         WizardHelp = self.pool.get('cassini.wizard.help')
+        key = 'wizard-help-' + tab['id']
+        pages = [('updates', _('Updates')), ('documentation', _('Documentation'))]
+        active = 'documentation' if tab.get('wizard_documentation') else 'updates'
+        panel = aside(id=key, cls='vs-wizard-help')
+        panel.add(self.remote_notebook(key, pages, active,
+                self.wizard_help_content(tab), '#' + key,
+                lambda action: WizardHelp.url(tab=tab['id'], action=action)))
+        return panel
+
+    def wizard_help_content(self, tab):
+        WizardHelp = self.pool.get('cassini.wizard.help')
         filter_ = tab.get('wizard_help_filter') or 'unread'
-        documentation = tab.get('wizard_documentation')
-        with aside(
-                id='wizard-help-' + tab['id'],
-                cls='vs-wizard-help') as panel:
-            with div(cls='vs-wizard-help-sections'):
-                for section_name, title in (
-                        ('updates', _('Updates')),
-                        ('documentation', _('Documentation'))):
-                    selected = bool(documentation) == (section_name == 'documentation')
-                    button(title, type='button', aria_pressed=str(selected).lower(),
-                        cls='vs-button vs-button-active' if selected else 'vs-button',
-                        hx_post=WizardHelp.url(tab=tab['id'], action=section_name),
-                        hx_target='#wizard-help-' + tab['id'], hx_swap='outerHTML')
-            if documentation:
+        with div(cls='vs-wizard-help-body') as panel:
+            if tab.get('wizard_documentation'):
                 HelpPanel = self.pool.get('cassini.help.panel')
                 HelpPanel.documentation_section(
                     {'documentation': tab.get('wizard_document')},
