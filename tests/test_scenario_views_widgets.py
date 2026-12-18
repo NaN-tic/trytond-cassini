@@ -1,6 +1,7 @@
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
 from playwright.sync_api import Page, expect
 from trytond.exceptions import UserWarning
@@ -389,8 +390,10 @@ class TestViewsWidgets(WebTestCase):
         row.get_by_text('Widget Gamma', exact=True).dblclick()
         widget = page.locator('.vs-dict')
         expect(widget.get_by_label('Text key')).to_have_value('value')
+        zone = page.evaluate('Intl.DateTimeFormat().resolvedOptions().timeZone')
+        local = self.now.replace(tzinfo=ZoneInfo('UTC')).astimezone(ZoneInfo(zone))
         expect(widget.get_by_label('Stamp key')).to_have_value(
-            self.now.strftime('%d/%m/%Y %H:%M:%S'))
+            local.strftime('%d/%m/%Y %H:%M:%S'))
         day = widget.get_by_label('Day key')
         day.fill('31/12/2025')
         day.press('Tab')
@@ -605,6 +608,8 @@ class TestViewsWidgets(WebTestCase):
         expect(page.locator('#workspace-tabs .vs-tab')).to_have_count(2)
         matrix_tab.click()
         gamma = page.locator('.vs-row', has=page.get_by_text('Widget Gamma', exact=True))
+        expect(page.locator('.vs-row')).to_have_count(3)
+        expect(gamma).to_contain_text('Only child')
         for title in ('Only child', 'Widget Group Zero'):
             gamma.get_by_text(title, exact=True).click(modifiers=['Control'])
             expect(page.locator('#workspace-tabs .vs-tab')).to_have_count(3)
@@ -622,10 +627,12 @@ class TestViewsWidgets(WebTestCase):
         expect(popup).to_contain_text('No records')
         page.keyboard.press('Escape')
         expect(page.locator('.vs-row-current')).to_have_count(0)
+        zone = page.evaluate('Intl.DateTimeFormat().resolvedOptions().timeZone')
+        local = self.now.replace(tzinfo=ZoneInfo('UTC')).astimezone(ZoneInfo(zone))
         expect(alpha_row.get_by_text(
-            self.today.strftime('%d/%m/%Y'), exact=True)).to_be_visible()
+            local.strftime('%d/%m/%Y'), exact=True)).to_be_visible()
         expect(alpha_row.get_by_text(
-            self.now.strftime('%H:%M:%S'), exact=True)).to_be_visible()
+            local.strftime('%H:%M:%S'), exact=True)).to_be_visible()
         progress = alpha_row.get_by_role('progressbar', name='Progress')
         expect(progress).to_have_text('65.25%')
         expect(progress).to_have_attribute('aria-valuenow', '65.25')

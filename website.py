@@ -7,6 +7,7 @@ from trytond.modules.voyager.voyager import (
     CACHE_ENABLED, CACHE_TIMEOUT, VoyagerCache)
 from trytond.pool import Pool, PoolMeta
 from trytond.protocols.wrappers import remove_auth_cookies
+from trytond.tools import timezone
 from trytond.transaction import Transaction, check_access
 from werkzeug.utils import redirect
 from werkzeug.wrappers import Response
@@ -14,6 +15,7 @@ from werkzeug.wrappers import Response
 from .engine import CassiniEngine
 
 WORKSPACE_COOKIE = 'cassini_workspace'
+_TIMEZONES = timezone.available_timezones()
 _CACHE = (
     VoyagerCache('cassini.cache', duration=CACHE_TIMEOUT)
     if CACHE_ENABLED else None)
@@ -157,6 +159,7 @@ class Site(metaclass=PoolMeta):
     def dispatch(cls, site_type, site_id, request, user_id=None,
             web_prefix=None):
         context = nullcontext()
+        clock = nullcontext()
         if site_type == 'cassini':
             prefix = (web_prefix or '').rstrip('/')
             authenticated_user = cassini_user_id(request)
@@ -229,6 +232,11 @@ class Site(metaclass=PoolMeta):
                 # Voyager switches to the session user, but unlike Tryton's
                 # RPC dispatcher it does not enable ORM access checks.
                 context = check_access()
+                # Sao displays UTC datetimes in the browser's zone. Keep it
+                # request-local, separate from Voyager's cached preferences.
+                zone = request.cookies.get('cassini_timezone')
+                if zone in _TIMEZONES:
+                    clock = Transaction().set_context(timezone=zone)
             elif request.path in public_paths or request.path.startswith(
                     prefix + '/login/share/'):
                 Lang = Pool().get('ir.lang')
@@ -244,7 +252,7 @@ class Site(metaclass=PoolMeta):
                         language = match
                         break
                 context = Transaction().set_context(language=language)
-        with context:
+        with context, clock:
             response = super().dispatch(
                 site_type, site_id, request, user_id, web_prefix)
         if site_type == 'cassini' and response:
