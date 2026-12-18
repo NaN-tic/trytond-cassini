@@ -81,17 +81,24 @@ class TestWebPush(WebTestCase):
         expect(offer).to_contain_text('Do you want to receive Tryton notifications')
         offer.get_by_role('button', name='Not now').click()
         expect(offer).to_have_count(0)
+        menu = page.get_by_role('button', name='User menu')
+        toggle = page.locator('.vs-user-menu [data-push-scope]')
+
+        def setup_request(response):
+            return (response.url == endpoint and
+                response.request.headers.get('x-cassini-push') == 'setup')
+
+        with page.expect_response(setup_request) as setup:
+            page.reload()
+        setup.value.finished()
+        menu.click()
+        expect(offer).to_have_count(0)
+        expect(toggle).to_have_text('Enable notifications on this device')
         page.evaluate("""() => {
             Object.defineProperty(Notification, 'permission', {value: 'denied'});
-            window.dispatchEvent(new Event('appinstalled'));
         }""")
-        expect(offer).to_contain_text('browser or device settings')
-        expect(offer.get_by_role('button')).to_have_count(1)
-        offer.get_by_role('button', name='Close').click()
-        menu = page.get_by_role('button', name='User menu')
-        menu.click()
-        toggle = page.locator('[data-push-scope]')
-        expect(toggle).to_have_text('Enable notifications on this device')
+        toggle.click()
+        expect(page.locator('#notifications')).to_contain_text('browser or device settings')
         with Transaction().start(self.database, 1):
             app, = Application.search([('code', '=', 'cassini')])
             self.assertEqual(app.company.id, company.id)
@@ -110,8 +117,10 @@ class TestWebPush(WebTestCase):
         # Keep the actual service worker. Stub only browser permission
         # and the external push provider so the test never contacts it.
         menu.click()
-        page.reload()
-        expect(offer).to_be_visible()
+        with page.expect_response(setup_request) as setup:
+            page.reload()
+        setup.value.finished()
+        expect(offer).to_have_count(0)
         page.evaluate("""device => {
             Notification.requestPermission = async () => {
                 if (!navigator.userActivation.isActive) throw Error("No gesture");
@@ -126,9 +135,9 @@ class TestWebPush(WebTestCase):
         }""", device)
         with page.expect_response(lambda r: r.url == endpoint and
                 r.request.headers.get('x-cassini-push') == '1'):
-            offer.get_by_text('Enable notifications on this device').click()
+            menu.click()
+            toggle.click()
         expect(offer).to_have_count(0)
-        menu.click()
         expect(toggle).to_have_text('Disable notifications on this device')
         self.assertEqual(page.evaluate(
                 'async () => (await navigator.serviceWorker.ready).scope'),
@@ -188,6 +197,17 @@ class TestWebPush(WebTestCase):
         with Transaction().start(self.database, 1):
             self.assertEqual(Subscription.search_count([]), 0)
 
+        # Firefox may already grant permission without a Cassini preference
+        # or a subscription for this session. Do not prompt or opt in.
+        with page.expect_response(setup_request) as setup:
+            toggle.evaluate('''item => {
+                const {pushScope, pushUser} = item.dataset;
+                localStorage.removeItem('cassini.push.dismissed:' + pushScope + pushUser);
+                window.dispatchEvent(new Event('appinstalled'));
+            }''')
+        setup.value.finished()
+        expect(offer).to_have_count(0)
+        expect(toggle).to_have_text('Enable notifications on this device')
         self.assertEqual(page.request.post(
                 endpoint, data=device, headers=headers).status, 204)
         # A queued notification may already have been read on another device.
