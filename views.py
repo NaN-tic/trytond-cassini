@@ -1655,6 +1655,10 @@ class ViewRenderer:
             return not bool(evaluate(
                     node.attrib.get('tree_invisible'), tree_context, False))
 
+        excluded = tab.get('exclude_fields', ())
+        if tab.get('log_info'):
+            # The dialog title already identifies the single resource.
+            excluded = (*excluded, 'resource')
         multiple_buttons = [
             node for node in root
             if node.tag == 'button'
@@ -1668,7 +1672,7 @@ class ViewRenderer:
             and node not in multiple_buttons
             and not (
                 node.tag == 'field'
-                and node.get('name') in tab.get('exclude_fields', ()))
+                and node.get('name') in excluded)
             and visible_in_tree(node)
             ]
         visibility = tab.get('column_visibility', {})
@@ -4098,7 +4102,8 @@ class WorkspaceRenderer:
                 with section(
                         role='dialog', aria_modal='true',
                         aria_label=tab['title'],
-                        cls='vs-modal vs-relation-record-dialog'):
+                        cls='vs-modal vs-relation-record-dialog' + (
+                            ' vs-log-dialog' if tab.get('log_info') else '')):
                     ViewRenderer(self.interface).screen(tab)
         return host
 
