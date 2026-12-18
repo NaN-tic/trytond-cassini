@@ -2675,6 +2675,9 @@ textarea.vs-input {
     min-width: 0;
 }
 
+/* Chromium briefly drops :focus-within when focus moves to an option.
+   Keep the open popover visible until focus actually leaves the widget. */
+.vs-relation-completion:is(:popover-open)[data-open="true"]:not(:empty),
 .vs-relation:focus-within
     .vs-relation-completion[data-open="true"]:not(:empty) {
     display: block;
