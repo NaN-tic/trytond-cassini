@@ -20,7 +20,7 @@ from dominate.util import container, escape, raw
 from trytond.modules.xgettext import _
 from trytond.pool import Pool
 from trytond.pyson import PYSONEncoder
-from trytond.transaction import Transaction
+from trytond.transaction import Transaction, without_check_access
 
 from .engine import (
     RECORD_COUNT_LIMIT, combine_domains, evaluate,
@@ -1413,7 +1413,8 @@ class ViewRenderer:
         ViewSearch = self.pool.get('ir.ui.view_search')
 
         search_domain = decode_value(tab.get('search_domain', []))
-        bookmarks = ViewSearch.get().get(tab['model'], [])
+        with without_check_access():
+            bookmarks = ViewSearch.get().get(tab['model'], [])
         bookmark_id = int(tab.get('search_bookmark') or 0)
         current_bookmark = next((
                 bookmark for bookmark in bookmarks
