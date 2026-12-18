@@ -57,24 +57,27 @@ class TestTimeTracker(WebTestCase):
             start.locator('[data-temporal-kind="date"]').press('=')
         expect(start.locator('[data-temporal-kind="date"]')).to_have_value('10/12/2026')
         expect(start.locator('[data-temporal-kind="time"]')).to_have_value('10:23:45')
-        for value in ('11/12/2026', '12'):
+        for value in ('12', '13/12/2026'):
             with page.expect_response('**/field/end'):
                 day.fill(value)
                 day.press('Tab')
             expect(day).to_have_value(value[:2] + '/12/2026')
             expect(clock).to_be_focused()
             expect(clock).to_have_value('00:00:00')
+            self.assertTrue(clock.evaluate('''input =>
+                input.selectionStart === 0 &&
+                input.selectionEnd === input.value.length'''))
         with page.expect_response('**/field/end'):
-            clock.fill('13')
+            page.keyboard.type('13')
             clock.press('Tab')
-        expect(day).to_have_value('12/12/2026')
+        expect(day).to_have_value('13/12/2026')
         expect(clock).to_have_value('13:00:00')
 
         with page.expect_response('**/field/end'):
-            day.fill('13')
+            day.fill('14')
             day.press('Tab')
             page.keyboard.type('14:15')
-        expect(day).to_have_value('13/12/2026')
+        expect(day).to_have_value('14/12/2026')
         expect(clock).to_have_value('14:15')
         with page.expect_response('**/field/end'):
             clock.press('Tab')
@@ -84,5 +87,5 @@ class TestTimeTracker(WebTestCase):
         with Transaction().start(self.database, 1):
             line, = Pool().get('timesheet.line').search([])
             self.assertEqual(line.start, datetime(2026, 12, 10, 9, 23, 45))
-            self.assertEqual(line.end, datetime(2026, 12, 13, 13, 15))
+            self.assertEqual(line.end, datetime(2026, 12, 14, 13, 15))
             self.assertEqual(line.duration, line.end - line.start)
