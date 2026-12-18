@@ -1235,16 +1235,17 @@ def handle_endpoint_errors(method):
                         }), content_type='application/json',
                 headers={'X-Cassini-Warning': '1', 'HX-Reswap': 'none'})
         except (TrytonException, KeyError, ValueError) as exception:
+            wizard = isinstance(self, (WizardStep, UpdateWizardField))
             saving = request and (request.path.endswith('/save')
                 or request.form.get('decision') == 'save')
-            if saving or isinstance(exception, TrytonException):
+            if wizard or saving or isinstance(exception, TrytonException):
                 Transaction().rollback()
             message = getattr(exception, 'message', str(exception))
             description = getattr(exception, 'description', '')
-            if saving:
+            if wizard or saving:
                 return Response(json.dumps({
                             'tab': getattr(self, 'tab', None),
-                            'validation': isinstance(exception, ValidationError),
+                            'validation': not wizard and isinstance(exception, ValidationError),
                             'message': message,
                             'description': description,
                             }), content_type='application/json',
