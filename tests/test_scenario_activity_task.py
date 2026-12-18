@@ -54,6 +54,7 @@ class TestActivityTask(WebTestCase):
                         'model': Activity.__name__, 'type': 'form',
                         'data': ('<form><field name="subject"/>'
                             '<field name="resource"/><field name="party"/>'
+                            '<field name="contacts" mode="tree"/>'
                             '<button name="create_resource"/></form>'),
                         }])
             action, = pool.get('ir.action.act_window').create([{
@@ -67,6 +68,23 @@ class TestActivityTask(WebTestCase):
         self.login(page)
         page.locator('[data-panel-option="menu"]').click()
         page.get_by_role('button', name='Meeting', exact=True).click()
+        # A new contact defaults its company and receives its display name.
+        contacts = page.locator('[data-field="contacts"]')
+        with page.expect_response('**/x2many/new') as response:
+            contacts.get_by_role('button', name='New', exact=True).click()
+        self.assertTrue(response.value.ok)
+        contact = contacts.locator('.vs-x2many-row [data-relation-input]')
+        contact.fill('Pam')
+        contacts.get_by_role('option', name='Pam Beesly').click()
+        expect(contact).to_have_value('Pam Beesly')
+        with page.expect_response('**/records/save'):
+            page.get_by_role('button', name='Save', exact=True).click()
+        with Transaction().start(self.database, 1) as transaction:
+            with transaction.set_context(company=company.id, companies=[company.id]):
+                saved, = Activity(activity.id).contacts
+                self.assertEqual(saved.company.id, company.id)
+                self.assertEqual(saved.party.name, 'Pam Beesly')
+
         page.get_by_role('button', name='Create Resource', exact=True).click()
         # NaN-tic supplies the task tracker from the wizard.
         with patch.dict(Work._defaults, tracker=lambda: tracker.id):
