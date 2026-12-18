@@ -106,3 +106,12 @@ class TestActivityTask(WebTestCase):
             rows = wizard.locator('[data-field="tasks"] .vs-row')
             expect(rows).to_have_count(1)
             expect(rows).to_contain_text('New task from meeting')
+        entry = wizard.locator('[data-field="task"] [data-relation-input]')
+        entry.fill('New task from meeting')
+        with page.expect_response('**/wizard/field/task'):
+            wizard.get_by_role('option', name=title, exact=True).click()
+        expect(entry).to_have_value(title)
+        wizard.locator('.vs-dialog-actions').get_by_text('Next', exact=True).click()
+        expect(wizard).to_have_count(0)
+        with Transaction().start(self.database, 1):
+            self.assertEqual(Activity(activity.id).resource.id, task.id)
