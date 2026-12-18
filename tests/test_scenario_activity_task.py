@@ -85,3 +85,24 @@ class TestActivityTask(WebTestCase):
         page.get_by_role('tab', name='Meeting', exact=True).click()
         expect(page.locator(
             '[data-field="resource"] [data-relation-input]')).to_have_value(title)
+
+        # Reuse the same task instead of creating another one.
+        resource = page.locator('[data-field="resource"]')
+        resource.locator('[data-reference-model]').select_option('')
+        expect(resource.locator('[data-relation-hidden]')).to_have_value('')
+        with page.expect_response('**/records/save'):
+            page.get_by_role('button', name='Save', exact=True).click()
+
+        # Like NaN-tic, populate the readonly One2Many from a search.
+        def suggest_tasks(start):
+            start.tasks = Work.search([('party', '=', start.party.id),
+                    ('type', '=', 'task')])
+
+        with Transaction().start(self.database, 1):
+            Start = Pool().get('activity.create_resource.start')
+        with patch.object(Start, 'on_change_party', suggest_tasks, create=True):
+            page.get_by_role('button', name='Create Resource', exact=True).click()
+            wizard = page.locator('.vs-wizard')
+            rows = wizard.locator('[data-field="tasks"] .vs-row')
+            expect(rows).to_have_count(1)
+            expect(rows).to_contain_text('New task from meeting')
