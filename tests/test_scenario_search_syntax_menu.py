@@ -2,6 +2,7 @@ from playwright.sync_api import Page, expect
 from trytond.pool import Pool
 from trytond.transaction import Transaction
 
+from trytond.modules.cassini.search import DomainParser
 from trytond.modules.cassini.tests.tools import WebTestCase
 from trytond.modules.voyager.tests.tools import browser
 
@@ -84,6 +85,21 @@ class TestSearchSyntaxMenu(WebTestCase):
             Group.view_toolbar_get()
             transaction.commit()
 
+    def test_partial_labels(self):
+        parser = DomainParser({'state': {
+                    'type': 'selection', 'string': 'State',
+                    'selection': [('a', 'Draft'), ('b', 'Drafted'),
+                        ('c', 'Dragon')],
+                    }})
+        for text, expected in [
+                ('draft', ['state', '=', 'a']),
+                ('dra', ['state', 'in', ['a', 'b', 'c']]),
+                ('!draft;raf', ['state', 'not in', ['a', 'b']]),
+                ('unknown', ['state', '=', 'unknown'])]:
+            with self.subTest(text=text):
+                domain = parser.parse('State: ' + text, expand_selection=True)
+                self.assertEqual(domain, [tuple(expected)])
+
     @browser()
     def test_selection(self, page: Page):
         self.login(page)
@@ -125,6 +141,22 @@ class TestSearchSyntaxMenu(WebTestCase):
         completion.get_by_role(
             'option', name='Multi-selection: First;Second', exact=True).click()
         expect(search).to_have_value('Multi-selection: First;Second')
+
+        search.fill('Selection: RAF')
+        expect(completion.get_by_role(
+                'option', name='Selection: Draft', exact=True)).to_be_visible()
+        with page.expect_response('**/search'):
+            search.press('Enter')
+        expect(search).to_have_value('Selection: Draft')
+        expect(table.get_by_text('One', exact=True)).to_be_visible()
+        expect(table.get_by_text('Both', exact=True)).to_have_count(0)
+
+        search.fill('Selection: a')
+        with page.expect_response('**/search'):
+            search.press('Enter')
+        expect(search).to_have_value('Selection: Draft;Marked')
+        expect(table.get_by_text('Both', exact=True)).to_be_visible()
+        expect(table.get_by_text('One', exact=True)).to_be_visible()
 
     @browser()
     def test(self, page: Page):
