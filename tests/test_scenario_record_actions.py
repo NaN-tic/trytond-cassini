@@ -53,6 +53,13 @@ class TestRecordActions(WebTestCase):
                         }])
             group, = Group.create([{'name': 'Cassini Action Group'}])
             cls.attachment_group_id = group.id
+            cls.log_action = 'long_action_' * 10
+            pool.get('ir.model.log').create([{
+                        'resource': str(group),
+                        'user': 1,
+                        'event': 'button',
+                        'target': cls.log_action,
+                        }])
             Attachment.create([{
                         'name': 'cassini-action.txt',
                         'type': 'data',
@@ -192,6 +199,13 @@ class TestRecordActions(WebTestCase):
             str(self.attachment_group_id))
         expect(logs.get_by_label('Created at')).not_to_have_value('')
         expect(logs.locator('.vs-table')).to_be_visible()
+        expect(logs.locator('col[data-column-field="resource"]')).to_have_count(0)
+        action = logs.get_by_text(self.log_action, exact=True)
+        expect(action).to_have_css('text-overflow', 'ellipsis')
+        action.hover()
+        expect(action.locator('..')).to_have_attribute('title', self.log_action)
+        self.assertGreater(logs.evaluate('el => el.offsetWidth'),
+            viewport['width'] * .9)
         expect(tabs).to_have_count(tab_count)
         logs.get_by_role('button', name='Close').click()
         expect(logs).to_have_count(0)

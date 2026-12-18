@@ -5943,6 +5943,23 @@ td > .vs-tree-content {
     display: none;
 }
 
+.vs-log-dialog {
+    width: calc(100vw - 4rem);
+}
+
+.vs-log-dialog col[data-column-field="user"] {
+    width: 25%;
+}
+
+.vs-log-dialog col[data-column-field="action"] {
+    width: 35%;
+}
+
+.vs-log-dialog .vs-tree-content > .vs-value {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 .vs-log-details {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
