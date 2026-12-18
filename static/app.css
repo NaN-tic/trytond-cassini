@@ -3596,6 +3596,52 @@ td > .vs-tree-content {
     white-space: normal;
 }
 
+.vs-table[data-row-scope] > tbody > tr > .vs-drag-column {
+    position: relative;
+}
+
+.vs-row-resizer {
+    position: absolute;
+    inset: auto 0 0;
+    height: .85rem;
+    cursor: row-resize;
+    touch-action: none;
+    color: var(--vs-muted);
+    background: linear-gradient(currentColor, currentColor) center / 60% 2px no-repeat;
+}
+
+.vs-row-resizer:is(:hover, :focus-visible, :active) {
+    background-color: var(--vs-primary-soft);
+    color: var(--vs-primary);
+}
+
+.vs-table[data-layout] > tbody > tr > td > .vs-row-resizer {
+    display: none;
+}
+
+.vs-table:not([data-layout]) > tbody > .vs-row-sized {
+    height: var(--vs-row-size);
+    --vs-cell-size: calc(var(--vs-row-size) - 2 * var(--vs-tree-cell-padding-block) - 1px);
+}
+
+.vs-table:not([data-layout]) > tbody > .vs-row-sized > td > .vs-tree-cell
+        > .vs-tree-content > .vs-field-compact {
+    & > textarea.vs-input, & > .vs-x2many-panel {
+        height: var(--vs-cell-size);
+    }
+
+    & > .vs-x2many-panel {
+        display: flex;
+        flex-direction: column;
+    }
+
+    & > .vs-x2many-panel > .vs-x2many-content {
+        flex: 1;
+        min-height: 0;
+        max-height: none;
+    }
+}
+
 /* Keep line breaks intact in editable cells when the row is folded. */
 .vs-table[data-rows-expanded="false"] > tbody > tr > td > .vs-tree-cell
         > .vs-tree-content > .vs-field-compact > textarea.vs-input {
