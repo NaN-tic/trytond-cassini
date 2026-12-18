@@ -191,7 +191,8 @@ def form_field_fragments(renderer, tab_id, record_key, names):
     return fragments
 
 
-def relation_source(engine, tab_id, record_key, field_name, *, dictionary=False):
+def relation_source(
+        engine, tab_id, record_key, field_name, *, field_type=None):
     if tab_id == 'preferences':
         if not engine.interface.data.get('preferences_open'):
             raise ValueError(_('Preferences are not open'))
@@ -269,8 +270,8 @@ def relation_source(engine, tab_id, record_key, field_name, *, dictionary=False)
     definition = view.get('fields', {}).get(field_name)
     Parent = Pool().get(tab['model'])
     field = Parent._fields.get(field_name)
-    if dictionary:
-        if not definition or not field or field._type != 'dict':
+    if field_type:
+        if not definition or not field or field._type != field_type:
             raise ValueError(_('Unknown field %s') % field_name)
     elif (
             not definition
@@ -313,18 +314,18 @@ def embedded_form_renderer(
 
 
 def relation_input_source(
-        engine, tab_id, record_key, field_name, *, dictionary=False,
+        engine, tab_id, record_key, field_name, *, field_type=None,
         search=False):
     if not record_key.startswith('child~'):
         return relation_source(engine, tab_id, record_key, field_name,
-            dictionary=dictionary)
+            field_type=field_type)
     if record_key.count('~') != 3:
         raise ValueError(_('Unknown related record'))
     _prefix, parent_key, name, item = record_key.split('~')
     renderer = embedded_form_renderer(
         engine, tab_id, parent_key, name, item, current=True)
     field = renderer.Model._fields.get(field_name)
-    kinds = {'dict'} if dictionary else renderer.relation_widgets
+    kinds = {field_type} if field_type else renderer.relation_widgets
     if search and field and field._type == 'many2many':
         if not Pool().get('ir.model.access').check_relation(
                 renderer.Model.__name__, field_name):
@@ -5925,7 +5926,7 @@ class DictKeys(CassiniEndpoint):
     def render(self):
         (_tab, stored, view, renderer, _model, field,
             _endpoint) = relation_input_source(
-                self.engine, self.tab, self.record, self.field, dictionary=True)
+                self.engine, self.tab, self.record, self.field, field_type='dict')
         definition = view['fields'][self.field]
         attributes = field_attributes(view, self.field)
         if (not field.schema_model or not renderer.editable
@@ -6106,10 +6107,13 @@ class ReferenceAutocomplete(CassiniEndpoint):
     @handle_endpoint_errors
     def render(self):
         (
-            _tab, _stored, view, renderer,
+            _tab, stored, view, renderer,
             _Parent, field, _endpoint,
-            ) = relation_source(
-                self.engine, self.tab, self.record, self.field)
+            ) = relation_input_source(
+                self.engine, self.tab, self.record, self.field, field_type='reference')
+        suggestion_id = dom_id(
+            'field', self.tab, stored.get('dom_key', self.record),
+            self.field) + '-suggestions'
         definition = view['fields'][self.field]
         models = {
             str(model): label
@@ -6117,9 +6121,7 @@ class ReferenceAutocomplete(CassiniEndpoint):
             if model}
         if self.model not in models:
             return html_response(div(
-                id=dom_id(
-                    'field', self.tab, self.record, self.field)
-                + '-suggestions', cls='vs-relation-completion',
+                id=suggestion_id, cls='vs-relation-completion',
                 role='listbox'))
         ModelAccess = Pool().get('ir.model.access')
         if not ModelAccess.get_access([self.model])[self.model]['read']:
@@ -6131,8 +6133,6 @@ class ReferenceAutocomplete(CassiniEndpoint):
                 for value in Pool().get(self.model).autocomplete(
                     self.query.strip(), [], 20)
                 if value.get('id')]
-        suggestion_id = dom_id(
-            'field', self.tab, self.record, self.field) + '-suggestions'
         with div(
                 id=suggestion_id, cls='vs-relation-completion',
                 role='listbox') as suggestions:
