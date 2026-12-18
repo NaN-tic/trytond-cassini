@@ -3963,3 +3963,15 @@ msgstr "Árbol expandido de Cassini"
 msgctxt "model:ir.message,text:msg_expanded_tree_unique"
 msgid "A tree can only be expanded once per user."
 msgstr "Cada usuario solo puede expandir una vez cada árbol."
+
+msgctxt "xgettext:x:"
+msgid "First page"
+msgstr "Primera página"
+
+msgctxt "xgettext:x:"
+msgid "Last page"
+msgstr "Última página"
+
+msgctxt "xgettext:x:"
+msgid "Page:"
+msgstr "Página:"
