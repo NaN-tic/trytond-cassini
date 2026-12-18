@@ -586,17 +586,19 @@ class DomainParser:
 
         update_fields(fields)
 
-    def parse(self, value):
+    def parse(self, value, *, expand_selection=False):
+        self.selection_expanded = False
         try:
             tokens = group_operator(iter(SearchLexer(value)))
             tokens = parenthesize(tokens)
             tokens = self.group(tokens)
             tokens = operatorize(tokens, 'or')
             tokens = operatorize(tokens, 'and')
-            return simplify(recursive_list(self.parse_clause(tokens)))
+            return simplify(recursive_list(
+                    self.parse_clause(tokens, expand_selection)))
         except ValueError as exception:
             if str(exception) == 'No closing quotation':
-                return self.parse(value + '"')
+                return self.parse(value + '"', expand_selection=expand_selection)
             raise
 
     def group(self, tokens):
@@ -656,10 +658,10 @@ class DomainParser:
             if grouped != (None,):
                 yield grouped
 
-    def parse_clause(self, tokens):
+    def parse_clause(self, tokens, expand_selection):
         for clause in tokens:
             if is_generator(clause):
-                yield self.parse_clause(clause)
+                yield self.parse_clause(clause, expand_selection)
                 continue
             if clause in ('OR', 'AND'):
                 yield clause
@@ -680,13 +682,31 @@ class DomainParser:
                             value = value[len(prefix):]
                             field_name += '.rec_name'
                             break
-            elif (field.get('type') == 'multiselection'
+            elif (expand_selection and value
+                    and field.get('type') in {'selection', 'multiselection'}
+                    and operator in (None, '', '=', '!', '!=')):
+                labels = {str(label).casefold(): str(label)
+                    for _, label in valid_selection(field)}
+                expanded = []
+                for item in value if isinstance(value, list) else [value]:
+                    test = item.casefold()
+                    if not test or test in labels:
+                        expanded.append(labels.get(test, item))
+                        continue
+                    matches = [label for text, label in labels.items()
+                        if test in text]
+                    if matches:
+                        self.selection_expanded = True
+                    expanded.extend(matches or [item])
+                expanded = list(dict.fromkeys(expanded))
+                value = expanded[0] if len(expanded) == 1 else expanded
+            if (field.get('type') == 'multiselection'
                     and value is not None and not isinstance(value, list)):
                 value = [value]
             if not operator:
                 operator = default_operator(field)
             if isinstance(value, list) and field.get('type') != 'multiselection':
-                operator = 'not in' if operator == '!' else 'in'
+                operator = 'not in' if operator in {'!', '!='} else 'in'
             if operator == '!':
                 operator = negate_operator(default_operator(field))
             if value is None and operator.endswith('in'):
@@ -878,7 +898,9 @@ class DomainParser:
             test = value[-1] if isinstance(value, list) and value else value
             test = str(test or '').strip('%').casefold()
             for key, title in valid_selection(field):
-                if str(title).casefold().startswith(test):
+                label = str(title).casefold()
+                if (label.startswith(test) if type_ == 'reference'
+                        else test in label):
                     if isinstance(value, list):
                         yield value[:-1] + [key]
                     elif type_ == 'reference':

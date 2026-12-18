@@ -2793,7 +2793,11 @@ class CassiniEngine:
         text = (tab.get('search') or '').strip()
         if not text:
             return []
-        return search_domain_parser(tab, view).parse(text)
+        parser = search_domain_parser(tab, view)
+        domain = parser.parse(text, expand_selection=True)
+        if parser.selection_expanded:
+            tab['search'] = tab['search_draft'] = parser.string(domain)
+        return domain
 
     @staticmethod
     def _search_leaf(name, definition, raw_value, operator='='):

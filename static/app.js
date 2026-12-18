@@ -883,11 +883,24 @@
         }
         const active = document.activeElement;
         const response = event.detail && event.detail.serverResponse;
-        if (!response?.includes("hx-preserve")) {
+        const submittedSearch = requestElement?.matches(".vs-search-form") &&
+            active?.matches("[data-search-autocomplete]") &&
+            active.form === requestElement &&
+            active.value === event.detail.requestConfig.parameters.query;
+        if (!response || (!submittedSearch && !response.includes("hx-preserve"))) {
             return;
         }
         const template = document.createElement("template");
         template.innerHTML = response;
+        // Apply expanded labels in both preserved searches and relation dialogs.
+        if (submittedSearch) {
+            const incoming = template.content.getElementById(active.id);
+            if (incoming && incoming.value !== active.value) {
+                active.defaultValue = active.value = incoming.value;
+                focusState.value = incoming.value;
+                focusState.start = focusState.end = incoming.value.length;
+            }
+        }
         let index = 0;
         for (const incoming of template.content.querySelectorAll(
                 "[hx-preserve][id]")) {
