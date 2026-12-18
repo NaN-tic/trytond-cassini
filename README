@@ -228,9 +228,10 @@ Push Recipient to a dedicated web user. A web user can be linked to only
 one Tryton account. No link is inferred from email addresses. Service
 notifications must be allowed for that web user and application.
 
-After installation or on standalone launch Cassini offers eligible users
-a button to request permission. Dismissing it or disabling notifications
-suppresses the offer on that device for that user and database.
+When Cassini opens in a supported browser, eligible users without an
+active subscription are offered a button to request permission. Not now
+dismisses the dialog until the next launch. If permission is blocked,
+allow notifications in the browser or device settings and reopen Cassini.
 
 Alternatively, open Cassini's user menu, select Enable notifications on
 this device and grant the browser permission. The same menu disables the
