@@ -64,6 +64,9 @@ class TestLoginChallenge(WebTestCase):
                 'button', name='Use this browser')).to_be_disabled()
             qr = page.get_by_role('img', name='WebAuthn QR code')
             expect(qr).to_be_visible()
+            page.emulate_media(color_scheme='dark')
+            expect(qr).to_have_css('background-color', 'rgb(255, 255, 255)')
+            page.emulate_media(color_scheme='light')
             viewport = page.viewport_size
             for width in (1280, 360):
                 page.set_viewport_size({'width': width, 'height': 800})
