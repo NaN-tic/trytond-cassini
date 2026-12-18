@@ -890,6 +890,10 @@
                 if (event.detail.requestConfig?.parameters?.temporal_part &&
                         element.matches("[data-temporal-input]") &&
                         element.value === element.defaultValue) {
+                    // Preserve Tab's full selection even if the input was empty.
+                    if (focusState.start === 0 && focusState.end === element.value.length) {
+                        focusState.end = incoming.value.length;
+                    }
                     element.defaultValue = element.value = incoming.value;
                     element.dataset.temporalValue = incoming.dataset.temporalValue;
                     focusState.value = incoming.value;
