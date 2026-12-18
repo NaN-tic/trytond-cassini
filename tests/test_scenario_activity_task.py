@@ -1,0 +1,87 @@
+import unittest
+from datetime import datetime
+from unittest.mock import patch
+
+from playwright.sync_api import Page, expect
+from trytond.modules import get_modules
+from trytond.pool import Pool
+from trytond.transaction import Transaction
+
+from trytond.modules.cassini.tests.tools import WebTestCase
+from trytond.modules.voyager.tests.tools import browser
+
+
+@unittest.skipUnless(
+    {'project_activity', 'project_contact', 'project_role'} <= set(get_modules()),
+    'Requires project_activity, project_contact and project_role')
+class TestActivityTask(WebTestCase):
+    modules = ['cassini', 'project_activity', 'project_contact', 'project_role']
+    timeout = 20000
+
+    @browser()
+    def test(self, page: Page):
+        from trytond.modules.company.tests import create_company, create_employee
+
+        with Transaction().start(self.database, 1) as transaction:
+            pool = Pool()
+            company = create_company()
+            employee = create_employee(company)
+            User = pool.get('res.user')
+            User.write([User(1)], {
+                    'companies': [('add', [company.id])], 'company': company.id,
+                    'employees': [('add', [employee.id])], 'employee': employee.id,
+                    })
+            with transaction.set_context(
+                    company=company.id, employee=employee.id):
+                party, = pool.get('party.party').create([{'name': 'Customer'}])
+                kind, = pool.get('activity.type').create([{'name': 'Meeting'}])
+                Work = pool.get('project.work')
+                workflow, = pool.get('project.work.workflow').create([{
+                            'name': 'Task', 'lines': [('create', [
+                                        {'status': Work.default_status()}])],
+                            }])
+                tracker, = pool.get('project.work.tracker').create([{
+                            'name': 'Task', 'workflow': workflow.id}])
+                Activity = pool.get('activity.activity')
+                now = datetime.now().replace(microsecond=0)
+                activity, = Activity.create([{
+                            'activity_type': kind.id,
+                            'subject': 'New task from meeting',
+                            'date': now.date(), 'dtstart': now, 'party': party.id,
+                            'employee': employee.id, 'company': company.id,
+                            }])
+            view, = pool.get('ir.ui.view').create([{
+                        'model': Activity.__name__, 'type': 'form',
+                        'data': ('<form><field name="subject"/>'
+                            '<field name="resource"/><field name="party"/>'
+                            '<button name="create_resource"/></form>'),
+                        }])
+            action, = pool.get('ir.action.act_window').create([{
+                        'name': 'Meeting', 'res_model': Activity.__name__,
+                        'act_window_views': [('create', [{'view': view.id}])],
+                        }])
+            pool.get('ir.ui.menu').create([{
+                        'name': 'Meeting', 'action': str(action)}])
+            transaction.commit()
+
+        self.login(page)
+        page.locator('[data-panel-option="menu"]').click()
+        page.get_by_role('button', name='Meeting', exact=True).click()
+        page.get_by_role('button', name='Create Resource', exact=True).click()
+        # NaN-tic supplies the task tracker from the wizard.
+        with patch.dict(Work._defaults, tracker=lambda: tracker.id):
+            with page.expect_response('**/wizard/open_task') as response:
+                page.locator('.vs-wizard .vs-dialog-actions').get_by_text(
+                    'Next', exact=True).click()
+        self.assertTrue(response.value.ok)
+        expect(page.locator('.vs-wizard')).to_have_count(0)
+        expect(page.locator(
+            '.vs-screen [data-field="name"] input')).to_have_value(
+                'New task from meeting')
+        with Transaction().start(self.database, 1):
+            task = Activity(activity.id).resource
+            self.assertEqual(task.name, 'New task from meeting')
+            title = task.rec_name
+        page.get_by_role('tab', name='Meeting', exact=True).click()
+        expect(page.locator(
+            '[data-field="resource"] [data-relation-input]')).to_have_value(title)

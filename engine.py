@@ -948,14 +948,21 @@ class CassiniEngine:
         if not view_types:
             view_types = ['tree', 'form']
             view_ids = [None, None]
-        if action.get('res_id') or data.get('res_id'):
-            if 'form' in view_types:
-                index = view_types.index('form')
-                view_types.insert(0, view_types.pop(index))
-                view_ids.insert(0, view_ids.pop(index))
-
         domain = evaluate(
             action.get('pyson_domain'), evaluation_context, [])
+        res_id = action.get('res_id') or data.get('res_id')
+        # Wizards may return a list even when opening a single record.
+        if isinstance(res_id, (list, tuple)):
+            if len(res_id) == 1:
+                res_id = res_id[0]
+            else:
+                domain = combine_domains(domain, [('id', 'in', list(res_id))])
+                res_id = None
+        if res_id and 'form' in view_types:
+            index = view_types.index('form')
+            view_types.insert(0, view_types.pop(index))
+            view_ids.insert(0, view_ids.pop(index))
+
         context_domain = evaluate(
             action.get('context_domain'), evaluation_context, []) or []
         domain_tabs = [
@@ -977,7 +984,7 @@ class CassiniEngine:
                 'action_id': action.get('id'),
                 'action': encode_value(action),
                 'model': action.get('res_model') or data.get('res_model'),
-                'res_id': action.get('res_id') or data.get('res_id'),
+                'res_id': res_id,
                 'context': encode_value(tab_context),
                 'domain': encode_value(domain),
                 'context_domain': encode_value(context_domain),
@@ -1025,7 +1032,6 @@ class CassiniEngine:
                     return tab
 
         tab = self.interface.add_tab(window)
-        res_id = window['res_id']
         if relation:
             # The dialog has its own actions and a known navigation group.
             tab.update(relation_modal=True, toolbar_loaded=True,
