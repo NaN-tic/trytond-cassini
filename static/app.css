@@ -6877,6 +6877,7 @@ td > .vs-tree-content {
         margin-inline: -.35rem;
     }
 
+    .vs-modal-backdrop:has(> .vs-wizard-dialog),
     .vs-modal-backdrop:has(> .vs-preferences-dialog) {
         grid-template-columns: minmax(0, 1fr);
         padding-inline: .5rem;
@@ -6886,15 +6887,39 @@ td > .vs-tree-content {
         flex-basis: max-content;
     }
 
+    .vs-wizard-dialog,
     .vs-preferences-dialog {
         width: 100%;
         padding: .75rem;
     }
 
+    .vs-form.vs-wizard {
+        grid-template-columns: minmax(0, 1fr);
+        gap: .7rem;
+    }
+
+    .vs-wizard > .vs-wizard-content,
+    .vs-wizard > .vs-dialog-actions,
+    .vs-wizard > .vs-wizard-help {
+        min-width: 0;
+        grid-column: 1 / -1;
+        grid-row: auto;
+    }
+
+    .vs-wizard > .vs-wizard-help {
+        max-height: 50dvh;
+        overflow-wrap: anywhere;
+    }
+
+    .vs-wizard-header h2 {
+        font-size: 1.1rem;
+        overflow-wrap: anywhere;
+    }
+
     /* Tryton positions each widget explicitly on the desktop grid. Let
        mobile records flow in XML order, including nested address forms. */
-    .vs-form:is([data-record-key], #preferences-form),
-    .vs-form:is([data-record-key], #preferences-form) :is(.vs-group, .vs-group-body, .vs-page,
+    .vs-form:is([data-record-key], #preferences-form, .vs-wizard-content),
+    .vs-form:is([data-record-key], #preferences-form, .vs-wizard-content) :is(.vs-group, .vs-group-body, .vs-page,
             .vs-container, .vs-x2many-form) {
         grid-template-columns: min(33%, 10rem) minmax(0, 1fr) !important;
         gap: .35rem .6rem;
@@ -6902,8 +6927,8 @@ td > .vs-tree-content {
         align-content: start;
     }
 
-    .vs-form:is([data-record-key], #preferences-form) > *,
-    .vs-form:is([data-record-key], #preferences-form) :is(.vs-group, .vs-group-body, .vs-page,
+    .vs-form:is([data-record-key], #preferences-form, .vs-wizard-content) > *,
+    .vs-form:is([data-record-key], #preferences-form, .vs-wizard-content) :is(.vs-group, .vs-group-body, .vs-page,
             .vs-container, .vs-x2many-form, .vs-notebook-page-widget) > * {
         grid-area: auto / 1 / auto / -1 !important;
         min-width: 0 !important;
@@ -6911,7 +6936,7 @@ td > .vs-tree-content {
         justify-self: stretch !important;
     }
 
-    .vs-form:is([data-record-key], #preferences-form) .vs-standalone-label {
+    .vs-form:is([data-record-key], #preferences-form, .vs-wizard-content) .vs-standalone-label {
         min-height: 0;
         white-space: normal;
         overflow-wrap: anywhere;
@@ -6919,13 +6944,13 @@ td > .vs-tree-content {
         line-height: 1.25;
     }
 
-    .vs-form:is([data-record-key], #preferences-form) .vs-standalone-label:empty {
+    .vs-form:is([data-record-key], #preferences-form, .vs-wizard-content) .vs-standalone-label:empty {
         display: none;
     }
 
     /* Keep short controls beside their labels and reserve a whole row
        for long text, relation pickers and embedded lists. */
-    .vs-form:is([data-record-key], #preferences-form) .vs-standalone-label[for]:has(+ .vs-field:is(
+    .vs-form:is([data-record-key], #preferences-form, .vs-wizard-content) .vs-standalone-label[for]:has(+ .vs-field:is(
             [data-widget="char"], [data-widget="boolean"], [data-widget="date"],
             [data-widget="time"], [data-widget="selection"], [data-widget="integer"],
             [data-widget="float"], [data-widget="numeric"])) {
@@ -6936,32 +6961,32 @@ td > .vs-tree-content {
         }
     }
 
-    .vs-form:is([data-record-key], #preferences-form) .vs-input:not([type="checkbox"], [type="radio"],
+    .vs-form:is([data-record-key], #preferences-form, .vs-wizard-content) .vs-input:not([type="checkbox"], [type="radio"],
             .vs-table *) {
         min-width: 0;
         font-size: 1rem;
     }
 
-    .vs-form:is([data-record-key], #preferences-form) :is(input, select).vs-input:not([type="checkbox"],
+    .vs-form:is([data-record-key], #preferences-form, .vs-wizard-content) :is(input, select).vs-input:not([type="checkbox"],
             [type="radio"], [multiple], .vs-table *) {
         min-height: 2.5rem;
     }
 
-    .vs-form:is([data-record-key], #preferences-form) .vs-field[data-widget="boolean"]:not(.vs-field-compact) {
+    .vs-form:is([data-record-key], #preferences-form, .vs-wizard-content) .vs-field[data-widget="boolean"]:not(.vs-field-compact) {
         display: flex;
         align-items: center;
         min-height: 2.25rem;
     }
 
-    .vs-form:is([data-record-key], #preferences-form) .vs-relation-icon:not(.vs-table *) {
+    .vs-form:is([data-record-key], #preferences-form, .vs-wizard-content) .vs-relation-icon:not(.vs-table *) {
         min-width: 2.4rem;
     }
 
-    .vs-form:is([data-record-key], #preferences-form) :is(.vs-page, .vs-x2many-form, .vs-expandable) {
+    .vs-form:is([data-record-key], #preferences-form, .vs-wizard-content) :is(.vs-page, .vs-x2many-form, .vs-expandable) {
         padding: .5rem;
     }
 
-    .vs-form:is([data-record-key], #preferences-form) .vs-x2many-menu {
+    .vs-form:is([data-record-key], #preferences-form, .vs-wizard-content) .vs-x2many-menu {
         gap: .35rem;
         padding: .4rem;
     }
@@ -7050,13 +7075,13 @@ td > .vs-tree-content {
 
     /* Scroll an embedded form with the record. Only tables need their
        own scroll area for wide columns and large sets of rows. */
-    .vs-form:is([data-record-key], #preferences-form) .vs-x2many-content:has(> .vs-x2many-form) {
+    .vs-form:is([data-record-key], #preferences-form, .vs-wizard-content) .vs-x2many-content:has(> .vs-x2many-form) {
         min-height: 0 !important;
         max-height: none !important;
         overflow: visible;
     }
 
-    .vs-form:is([data-record-key], #preferences-form) .vs-x2many-table > colgroup > col[data-column-field] {
+    .vs-form:is([data-record-key], #preferences-form, .vs-wizard-content) .vs-x2many-table > colgroup > col[data-column-field] {
         width: 7rem;
     }
 
