@@ -3027,11 +3027,9 @@
     }
 
     async function offerPush() {
-        const shell = document.getElementById("cassini")?.dataset.shellUrl;
-        if (!shell || !window.Notification || Notification.permission === "denied" ||
-                !window.PushManager || !navigator.serviceWorker) return;
-        const url = new URL(shell, location.href);
-        url.pathname = url.pathname.replace(/\/app$/, "/push/device");
+        const url = document.getElementById("cassini")?.dataset.pushUrl;
+        if (!url || !window.Notification || !window.PushManager ||
+                !navigator.serviceWorker || document.querySelector(".vs-push-offer")) return;
         const response = await fetch(url, {redirect: "error", cache: "no-store"});
         if (!response.ok) return;
         const options = await response.json();
@@ -3039,7 +3037,6 @@
         const key = pushPreference(options);
         let preference;
         try { preference = localStorage.getItem(key); } catch {}
-        if (preference === "1") return;
         // A Tryton session can outlive the browser subscription or vice versa.
         // Restore only this account's previously granted device opt-in.
         const enabled = options.pushEnabled === "true";
@@ -3056,25 +3053,32 @@
         options.pushEnabled = "false";
         const dialog = document.createElement("dialog");
         dialog.className = "vs-push-offer";
-        const enable = document.createElement("button");
-        enable.className = "vs-button vs-button-primary";
-        enable.textContent = tr("Enable notifications on this device");
-        Object.assign(enable.dataset, options);
+        const blocked = Notification.permission === "denied";
+        const message = document.createElement("p");
+        message.id = "vs-push-question";
+        message.textContent = blocked
+            ? tr("To receive notifications, allow them in your browser or device settings.")
+            : tr("Do you want to receive Tryton notifications on this device?");
+        dialog.setAttribute("aria-labelledby", message.id);
+        dialog.append(message);
         const cancel = document.createElement("button");
         cancel.className = "vs-button";
-        cancel.textContent = tr("Cancel");
+        cancel.textContent = blocked ? tr("Close") : tr("Not now");
         cancel.onclick = () => dialog.close();
-        dialog.onclose = () => {
-            if (dialog.returnValue !== "enable") {
-                try { localStorage.setItem(key, "1"); } catch {}
-            }
-            dialog.remove();
-        };
-        enable.onclick = () => {
-            dialog.close("enable");
-            changePushSubscription(enable);
-        };
-        dialog.append(enable, cancel);
+        dialog.onclose = () => dialog.remove();
+        dialog.append(cancel);
+        if (!blocked) {
+            const enable = document.createElement("button");
+            enable.className = "vs-button vs-button-primary";
+            enable.textContent = tr("Enable notifications on this device");
+            Object.assign(enable.dataset, options);
+            enable.onclick = () => {
+                // Request permission directly in the click, before any await.
+                changePushSubscription(enable);
+                dialog.close();
+            };
+            dialog.append(enable);
+        }
         document.body.append(dialog);
         dialog.showModal();
     }
@@ -3129,7 +3133,7 @@
             try {
                 const key = pushPreference(button.dataset);
                 if (enable) localStorage.setItem(key, "enabled");
-                else localStorage.setItem(key, "1");
+                else localStorage.removeItem(key);
             } catch {}
             button.dataset.pushEnabled = String(enable);
             button.textContent = enable ? tr("Disable notifications on this device")
@@ -6844,12 +6848,7 @@
         if (!resuming && document.documentElement.dataset.timezoneChanged) {
             refreshShell();
         }
-        if (!resuming && (navigator.standalone ||
-                matchMedia("(display-mode: standalone), (display-mode: minimal-ui)").matches ||
-                matchMedia("(pointer: coarse)").matches ||
-                window.Notification?.permission === "granted")) {
-            offerPush().catch(() => {});
-        }
+        if (!resuming) offerPush().catch(() => {});
         const notification = location.hash.match(/^#notification-(\d+)$/);
         if (!resuming && notification) {
             history.replaceState(history.state, "", location.pathname + location.search);

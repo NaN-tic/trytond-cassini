@@ -72,6 +72,17 @@ class TestWebPush(WebTestCase):
         self.assertEqual(page.request.post(
                 endpoint, data=device, headers=headers).status, 401)
         self.login(page)
+        offer = page.locator('.vs-push-offer')
+        expect(offer).to_contain_text('Do you want to receive Tryton notifications')
+        offer.get_by_role('button', name='Not now').click()
+        expect(offer).to_have_count(0)
+        page.evaluate("""() => {
+            Object.defineProperty(Notification, 'permission', {value: 'denied'});
+            window.dispatchEvent(new Event('appinstalled'));
+        }""")
+        expect(offer).to_contain_text('browser or device settings')
+        expect(offer.get_by_role('button')).to_have_count(1)
+        offer.get_by_role('button', name='Close').click()
         menu = page.get_by_role('button', name='User menu')
         menu.click()
         toggle = page.locator('[data-push-scope]')
@@ -96,8 +107,14 @@ class TestWebPush(WebTestCase):
         page.route(endpoint, forward)
         # Keep the actual service worker. Stub only browser permission
         # and the external push provider so the test never contacts it.
+        menu.click()
+        page.reload()
+        expect(offer).to_be_visible()
         page.evaluate("""device => {
-            Notification.requestPermission = async () => "granted";
+            Notification.requestPermission = async () => {
+                if (!navigator.userActivation.isActive) throw Error("No gesture");
+                return "granted";
+            };
             PushManager.prototype.getSubscription = async () => null;
             PushManager.prototype.subscribe = async options => {
                 if (!options.userVisibleOnly || options.applicationServerKey.length !== 65)
@@ -105,10 +122,6 @@ class TestWebPush(WebTestCase):
                 return device;
             };
         }""", device)
-        menu.click()
-        page.evaluate("window.dispatchEvent(new Event('appinstalled'))")
-        offer = page.locator('.vs-push-offer')
-        expect(offer).to_be_visible()
         with page.expect_response(lambda r: r.url == endpoint and
                 r.request.method == 'POST'):
             offer.get_by_text('Enable notifications on this device').click()
@@ -150,6 +163,11 @@ class TestWebPush(WebTestCase):
         details = page.request.get(url).json()
         self.assertEqual(details, {
                 'id': note.id, 'title': 'Attention', 'body': 'Private'})
+        # On the next launch the browser still has the subscription.
+        page.add_init_script("""
+            Object.defineProperty(Notification, 'permission', {value: 'granted'});
+            PushManager.prototype.getSubscription = async () => ({});
+        """)
         page.goto('about:blank')
         with page.expect_response(
                 lambda r: r.url.endswith(f'/notification/{note.id}/open')) as opened:
