@@ -1866,7 +1866,7 @@ button.vs-menu-group:focus-visible {
     content: "";
     position: absolute;
     height: .85rem;
-    border-left: 2px solid currentColor;
+    border-left: 2px solid var(--vs-icon-color);
 }
 
 .vs-page-navigation > button:first-child::before {
