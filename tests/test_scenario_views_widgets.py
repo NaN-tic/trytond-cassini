@@ -898,6 +898,12 @@ class TestViewsWidgets(WebTestCase):
         for widget_name in widget_names:
             expect(page.locator(
                     f'[data-widget="{widget_name}"]').first).to_be_visible()
+        page.emulate_media(color_scheme='dark')
+        choice = page.locator('[data-field="selection_value"] option[value="draft"]')
+        expect(choice).to_have_css('background-color', 'rgb(32, 32, 32)')
+        expect(choice).to_have_css('color', 'rgb(232, 241, 238)')
+        page.emulate_media(color_scheme='light')
+        expect(page.locator('html')).to_have_attribute('data-theme', 'light')
         binary = page.locator('[data-field="binary_value"]')
         expect(binary.locator('[data-binary-filename]')).to_have_value(
             'beta.txt')
