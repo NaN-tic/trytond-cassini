@@ -6335,6 +6335,7 @@ td > .vs-tree-content {
 }
 
 .vs-login-form > img {
+    background-color: #fff;
     justify-self: center;
     max-width: 100%;
 }
