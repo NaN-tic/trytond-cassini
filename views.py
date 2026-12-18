@@ -1766,7 +1766,8 @@ class ViewRenderer:
                         cls='vs-tree-total-page')
         return row
 
-    def tree(self, tab, view, rows=None, root=None, *, fixed_rows=None):
+    def tree(self, tab, view, rows=None, root=None, *, fixed_rows=None,
+            replace_rows=False):
         if root is None:
             root = parse_architecture(view)
         relation_origin = tab.get('relation_origin')
@@ -2267,6 +2268,10 @@ class ViewRenderer:
                         else:
                             row_open_url = None
                         with tr(
+                                hx_swap_oob=(
+                                    f'outerHTML:#tree-{tab["id"]} > table > tbody'
+                                    f' > tr[data-record="{key}"]'
+                                    if replace_rows else None),
                                 cls='vs-row%s%s%s%s%s%s%s%s' % (
                                     ' vs-row-selected'
                                     if key in selected_keys else '',
@@ -2585,7 +2590,7 @@ class ViewRenderer:
                                                 renderer)
                             if cells:
                                 raw(''.join(cells))
-                    if lazy_tree:
+                    if lazy_tree and not replace_rows:
                         LoadTreeRecords = self.pool.get(
                             'cassini.load.tree.records')
                         LoadTreeRecords(
@@ -2593,7 +2598,7 @@ class ViewRenderer:
                                 hx_trigger=(
                                     'intersect once root:.vs-main'),
                                 colspan=len(columns) + 2)
-                if (not partial_tree or not lazy_tree) and any(
+                if not replace_rows and (not partial_tree or not lazy_tree) and any(
                         node.tag == 'field'
                         and str(node.attrib.get('sum', '0')).lower()
                         in {'1', 'true', 'yes'}
