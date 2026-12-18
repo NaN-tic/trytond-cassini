@@ -1323,6 +1323,9 @@
     // and hierarchy toggles. A layout change never needs another record read.
     function syncListLayout(app, changed = null) {
         if (!compactLayout.matches && !app.querySelector(".vs-table[data-layout]")) return;
+        for (const table of app.querySelectorAll(".vs-log-dialog .vs-table")) {
+            applyListLayout(table, null, false);
+        }
         const pickers = changed ? [changed] : app.querySelectorAll(".vs-list-layout select");
         for (const picker of pickers) {
             const panel = picker.closest(".vs-x2many-panel");
@@ -1336,16 +1339,16 @@
 
     function applyListLayout(table, picker, changed) {
         // The same list receives a new tab id every time it is reopened.
-        const key = "cassini.layout." + picker.dataset.layoutKey;
+        const key = "cassini.layout." + picker?.dataset.layoutKey;
         if (changed) {
             try { localStorage.setItem(key, picker.value); } catch {}
-        } else if (!picker.dataset.initialized) {
+        } else if (picker && !picker.dataset.initialized) {
             let mode;
             try { mode = localStorage.getItem(key); } catch {}
             picker.value = mode === "table" || mode === "cards" ? mode : "name";
             picker.dataset.initialized = "true";
         }
-        const mode = compactLayout.matches ? picker.value : "table";
+        const mode = compactLayout.matches ? (picker?.value || "cards") : "table";
         // Relation updates replace their whole table, unlike lazy main lists.
         if (table.classList.contains("vs-x2many-table") &&
                 table.dataset.layout === mode) return;

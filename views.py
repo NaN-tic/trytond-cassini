@@ -196,6 +196,23 @@ class ViewRenderer:
             screen.add(self.relation_dialog_header(tab))
             if tab.get('log_info'):
                 screen.add(self.log_details(tab))
+                info = decode_value(tab['log_info'])
+                if info.get('events') or info.get('history'):
+                    with div(cls='vs-log-options') as options:
+                        if info.get('events'):
+                            OpenRelated = self.pool.get('cassini.open.related')
+                            for key, name in [('logs', _('Logs')), ('events', info['events'])]:
+                                active = (key == 'events') == (tab['model'] == 'nantic.chat.event')
+                                button(name, type='button', cls='vs-button',
+                                    aria_pressed=str(active).lower(), disabled=active or None,
+                                    hx_post=OpenRelated.url(tab=tab['id'], resource=key),
+                                    hx_target='#workspace', hx_swap='outerHTML')
+                        if info.get('history'):
+                            ShowRevisions = self.pool.get('cassini.show.revisions')
+                            button(_('Revisions'), type='button', cls='vs-button',
+                                hx_get=ShowRevisions.url(tab=tab['return_tab']),
+                                hx_target='#modal', hx_swap='innerHTML')
+                    screen.add(options)
         else:
             screen.add(self.toolbar(tab, view=view, root=root))
         if tab.get('resource_relation'):
@@ -593,6 +610,8 @@ class ViewRenderer:
         def action_definitions(category):
             items = []
             for action in toolbar_data.get(category, []):
+                if category == 'relate' and action.get('res_model') == 'nantic.chat.event':
+                    continue
                 external = action.get('type') == 'ir.action.url'
                 items.append({
                         'title': action['name'],
@@ -1653,7 +1672,7 @@ class ViewRenderer:
         excluded = tab.get('exclude_fields', ())
         if tab.get('log_info'):
             # The dialog title already identifies the single resource.
-            excluded = (*excluded, 'resource')
+            excluded = (*excluded, 'resource', 'record', 'record_name')
         multiple_buttons = [
             node for node in root
             if node.tag == 'button'

@@ -39,6 +39,18 @@ class TestConversationNavigation(ChatTestCase):
                 conversation.add_message(
                     {'content': '**Answer to ' + title + '**\n\n'
                         '```xml\n<example/>\n```'}, 'assistant')
+            group, = pool.get('res.group').create([{'name': 'Assistant changes'}])
+            action, = pool.get('ir.action.act_window').create([{
+                        'name': 'History groups', 'res_model': 'res.group',
+                        'domain': '[["id","=",%d]]' % group.id,
+                        }])
+            pool.get('ir.ui.menu').create([{
+                        'name': 'History groups', 'action': str(action)}])
+            pool.get('nantic.chat.event').create([{
+                        'conversation': cls.conversation_ids['Second conversation'],
+                        'user': 1, 'event': 'write', 'target': 'title',
+                        'record_model': 'res.group', 'record_id': group.id,
+                        }])
             transaction.commit()
 
     @browser()
@@ -234,3 +246,20 @@ class TestConversationNavigation(ChatTestCase):
         expect(accordion.locator('.vs-help-accordion-open header')
             ).to_be_visible()
         expect(closed.locator('span:visible')).to_have_count(3)
+
+        page.locator('[data-panel-option="menu"]').click()
+        page.get_by_role('button', name='History groups', exact=True).click()
+        panel.get_by_text('Assistant changes', exact=True).dblclick()
+        expect(panel.locator('.vs-screen')).to_have_attribute('data-view', 'form')
+        expect(panel.locator('[data-action-category="relate"]')).not_to_contain_text(
+            'Conversation Events')
+        panel.locator('.vs-window-title').click()
+        page.get_by_role('menuitem', name='View logs', exact=True).click()
+        logs = page.locator('.vs-log-dialog')
+        expect(logs).to_be_visible()
+        logs.get_by_role('button', name='Conversation Events').click()
+        expect(logs.locator('.vs-row')).to_contain_text('Second conversation')
+        logs.get_by_role('button', name='Logs', exact=True).click()
+        expect(logs.locator('[data-column-model="ir.model.log"]')).to_be_visible()
+        logs.get_by_role('button', name='Close', exact=True).click()
+        expect(logs).to_have_count(0)

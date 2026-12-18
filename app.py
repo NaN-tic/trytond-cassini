@@ -8016,6 +8016,9 @@ class SetRevision(CassiniEndpoint):
         index = (
             None if self.revision == 'current'
             else int(self.revision))
+        active = self.engine.interface.active_tab
+        if active and active.get('log_info') and active.get('return_tab') == self.tab:
+            self.engine.interface.close(active['id'])
         self.engine.set_revision(self.tab, index)
         empty_modal = div(id='modal', cls='vs-modal-host')
         return workspace_response(
