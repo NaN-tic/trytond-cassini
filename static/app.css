@@ -2501,23 +2501,6 @@ input.vs-input[type="checkbox"] {
     object-position: center top;
 }
 
-.vs-reference {
-    position: relative;
-    display: flex;
-    min-width: 0;
-    gap: .45rem;
-}
-
-.vs-reference-model {
-    width: min(12rem, 40%);
-    flex: 0 1 12rem;
-}
-
-.vs-reference > .vs-relation-input-group {
-    min-width: 0;
-    flex: 1;
-}
-
 textarea.vs-input {
     min-height: 6.5rem;
     resize: vertical;
@@ -2603,6 +2586,16 @@ textarea.vs-input {
 
 .vs-relation {
     position: relative;
+}
+
+.vs-reference {
+    grid-template-columns: min(12rem, 40%) minmax(0, 1fr);
+    min-width: 0;
+}
+
+.vs-reference-model,
+.vs-reference .vs-relation-entry {
+    min-width: 0;
 }
 
 .vs-relation-input-group {
