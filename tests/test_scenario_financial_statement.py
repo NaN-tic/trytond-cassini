@@ -16,7 +16,7 @@ class TestFinancialStatement(WebTestCase):
 
     @browser()
     def test(self, page: Page):
-        from trytond.modules.account.tests.test_module import get_fiscalyear
+        from trytond.modules.account.tests.test_module import create_chart, get_fiscalyear
         from trytond.modules.company.tests import create_company
 
         with Transaction().start(self.database, 1) as transaction:
@@ -75,3 +75,29 @@ class TestFinancialStatement(WebTestCase):
         page.get_by_role('button', name='Calculate', exact=True).click()
         expect(periods.locator('[data-x2many-action="new"]')).to_be_disabled()
         expect(periods.locator('.vs-row [data-relation-input]:enabled')).to_have_count(0)
+
+        with Transaction().start(self.database, 1, context={
+                    'company': company.id, 'companies': [company.id]},
+                _lock_tables=['account_configuration']) as transaction:
+            create_chart(pool.get('company.company')(company.id))
+            account, = pool.get('account.account').search([
+                    ('company', '=', company.id), ('type.receivable', '=', True)],
+                limit=1)
+            Line = pool.get('account.financial.statement.report.line.period')
+            Line.create([{
+                        'report_period': period.id, 'name': 'Accounts', 'code': 'A',
+                        'line_accounts': [('create', [{'account': account.id}])],
+                        }])
+            transaction.commit()
+        page.set_viewport_size({'width': 390, 'height': 780})
+        periods.locator('[data-x2many-action="open"]').click()
+        lines = dialog.locator('[data-field="lines"]')
+        lines.locator('.vs-rec-name').first.dblclick()
+        accounts = dialog.locator('[data-field="line_accounts"]')
+        row = accounts.locator('.vs-row').first
+        name = row.locator('.vs-rec-name')
+        expect(name).to_be_visible()
+        check = row.locator('.vs-select-column input').bounding_box()
+        gap = name.bounding_box()['x'] - check['x'] - check['width']
+        self.assertGreaterEqual(gap, 0)
+        self.assertLessEqual(gap, 14)
