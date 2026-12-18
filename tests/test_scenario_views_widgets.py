@@ -33,6 +33,15 @@ class TestViewsWidgets(WebTestCase):
             Widget = pool.get('cassini.test.widget')
             Currency = pool.get('cassini.test.widget.currency')
 
+            action, = pool.get('ir.action.url').create([{
+                        'name': 'Widget action',
+                        'url': '/cassini-icons/tryton-link.svg',
+                        }])
+            pool.get('ir.action.keyword').create([{
+                        'keyword': 'form_action',
+                        'model': 'cassini.test.widget,-1',
+                        'action': action.id,
+                        }])
             english, = Lang.search([('code', '=', 'en')])
             Lang.write([english], {'date': '%d/%m/%Y'})
 
@@ -714,6 +723,11 @@ class TestViewsWidgets(WebTestCase):
         window_menu.get_by_role(
             'menuitem', name='Action', exact=True).click()
         expect(action_popup).to_have_attribute('open', '')
+        expect(action_popup.get_by_role('separator')).to_have_count(1)
+        expect(action_popup.locator(
+            '.vs-popup-separator ~ [role=menuitem]', has_text='Mark selected')).to_be_visible()
+        expect(action_popup.locator(
+            '[role=menuitem]:has(+ .vs-popup-separator)')).to_have_text('Widget action')
         expect(action_popup.get_by_role(
             'menuitem', name='Mark', exact=True)).to_be_visible()
         expect(action_popup.get_by_role(
