@@ -164,8 +164,27 @@ class TestFormSwitchLoading(WebTestCase):
             subscriptions.pop().abort()
         expect(loaded).to_have_attribute('content', before)
         subscription = subscriptions.pop()
+        client = 'client:' + page.locator('#cassini').get_attribute('data-bus-client')
         self.assertEqual(subscription.request.post_data_json['channels'],
-            [state.SERVER_CHANNEL])
+            [state.SERVER_CHANNEL, 'notification:1', client])
+        badge = page.locator('.vs-notification-badge')
+        for channel, message in [
+                ('notification:1', {'type': 'user-notification', 'count': 2,
+                        'content': ['New assignment']}),
+                ('user:1', {'type': 'notification', 'title': 'Task', 'body': 'Done'}),
+                (client, {'type': 'notification', 'title': 'Import complete'}),
+                ('notification:1', {'type': 'user-notification', 'count': 0,
+                        'content': []})]:
+            with page.expect_request('**/bus'):
+                subscription.fulfill(json={'channel': channel,
+                        'message': dict(message, message_id=channel + str(message.get('count')))})
+            if message.get('count') == 0:
+                expect(badge).to_have_count(0)
+            else:
+                expect(badge).to_have_text('2')
+                expect(page.locator('#notifications')).to_contain_text(
+                    message.get('title', 'New assignment'))
+            subscription = subscriptions.pop()
 
         original = CassiniEngine._form_view
 

@@ -405,7 +405,9 @@ class TestAssistantLoading(ChatTestCase):
         self.assertEqual(subscription.request.headers['x-requested-with'],
             'XMLHttpRequest')
         self.assertEqual(subscription.request.post_data_json['channels'],
-            ['cassini:server', f'nantic.chat.conversation:{identifier}'])
+            ['cassini:server', 'notification:1',
+                'client:' + page.locator('#cassini').get_attribute('data-bus-client'),
+                f'nantic.chat.conversation:{identifier}'])
         # An idle conversation only refreshes when notified.
         with Transaction().start(self.database, 1) as transaction:
             conversation, = Pool().get('nantic.chat.conversation').search([
