@@ -117,7 +117,8 @@ class TestAssistantLoading(ChatTestCase):
                         '- First item\n'
                         '- Second item\n\n'
                         '| A | B |\n| --- | --- |\n'
-                        f'| ![Spring](artifact:{token}) | *spring.png* |\n\n'
+                        f'| ![Spring](artifact:{token}) | *spring.png* |\n'
+                        f'| ![Tagged](artifact:{image["tag"]}) | |\n\n'
                         '![External](https://example.invalid/photo.png)\n\n'
                         f'![Sound](artifact:{audio.id}) ![Movie](artifact:{video.id}) '
                         f'![Report](artifact:{pdf.id}) ![Notes](artifact:{document.id})\n\n'
@@ -573,7 +574,9 @@ class TestAssistantLoading(ChatTestCase):
         expect(assistant.locator('.vs-chat-table table')).to_be_visible()
         self.assertIn(f'![description](artifact:{self.image_token})', self.image_usage)
         photos = assistant.locator('td img.vs-chat-image')
-        expect(photos).to_have_count(2)
+        expect(photos).to_have_count(3)
+        expect(assistant.locator('img[alt="Tagged"]')).to_have_attribute(
+            'src', photos.first.get_attribute('src'))
         expect(assistant.locator('img[alt="External"]')).to_have_count(0)
         url = self.base_url + photos.first.get_attribute('src')
         preview = page.request.get(url)
