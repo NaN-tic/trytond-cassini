@@ -459,8 +459,21 @@ def tree_selection_fragments(interface, tab):
                 'tree-multiple-actions-' + tab['id'],
                 renderer.tree_multiple_actions(
                     tab, view, multiple_buttons, root)))
+    fragments.extend(tree_total_fragments(renderer, tab, view, root, columns))
+    return fragments
+
+
+def tree_total_fragments(renderer, tab, view, root, columns=None, changed=None):
+    if changed is not None and not any(
+            node.get('name') in changed and node.get('sum')
+            for node in root.iter('field')):
+        return []
+    if columns is None:
+        _, columns, _ = renderer.tree_columns(tab, root)
+    fragments = []
     if any(
             node.tag == 'field'
+            and (changed is None or node.get('name') in changed)
             and str(node.attrib.get('sum', '0')).lower()
             in {'1', 'true', 'yes'}
             for node in columns):
@@ -7556,6 +7569,10 @@ class UpdateField(CassiniEndpoint):
                 visible_changed.remove(self.field)
             visible_changed.insert(0, self.field)
         fragments = form_field_fragments(renderer, visible_changed)
+        if tab.get('view_type') == 'tree':
+            fragments.extend(tree_total_fragments(
+                    ViewRenderer(self.engine.interface), tab, view, root,
+                    changed=changed))
         notices = decode_value(tab.get('notice', []))
         if notices:
             with div(

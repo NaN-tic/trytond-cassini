@@ -82,6 +82,23 @@ class TestTimeTracker(WebTestCase):
         with page.expect_response('**/field/end'):
             clock.press('Tab')
         expect(clock).to_have_value('14:15:00')
+        # Totals must follow on_change even before the draft can be saved.
+        with page.expect_response('**/field/end'):
+            day.fill('10')
+            day.press('Tab')
+        with page.expect_response('**/field/end'):
+            clock.fill('14:08:45')
+            clock.press('Tab')
+        totals = page.locator('.vs-tree-total')
+        expect(totals.locator('.vs-tree-total-selected')).to_have_text('03:45')
+        expect(totals.locator('.vs-tree-total-page')).to_have_text('03:45')
+        with page.expect_response('**/field/end'):
+            day.fill('14')
+            day.press('Tab')
+        with page.expect_response('**/field/end'):
+            clock.fill('14:15:00')
+            clock.press('Tab')
+        expect(totals.locator('.vs-tree-total-page')).not_to_have_text('03:45')
         with page.expect_response('**/save'):
             page.get_by_role('button', name='Save', exact=True).click()
         with Transaction().start(self.database, 1):
