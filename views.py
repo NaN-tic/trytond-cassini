@@ -2852,6 +2852,7 @@ class ViewRenderer:
         columns = ViewRenderer.form_columns(node, columns)
         expanded = set()
         action_columns = set()
+        button_columns = set()
         expanded_spans = []
         column = 0
         for child in node:
@@ -2880,6 +2881,8 @@ class ViewRenderer:
                         action_columns.add(column)
                     else:
                         expanded.add(column)
+                        if child.tag == 'button':
+                            button_columns.add(column)
                 else:
                     expanded_spans.append(span_columns)
             column += colspan
@@ -2891,6 +2894,7 @@ class ViewRenderer:
         if not expanded:
             expanded = action_columns
         tracks = [
+            '1fr' if column in button_columns else
             'minmax(0, 1fr)' if column in expanded else
             'fit-content(45%)' if column in action_columns else 'min-content'
             for column in range(columns)

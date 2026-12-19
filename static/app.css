@@ -5024,6 +5024,11 @@ td > .vs-tree-content {
     gap: .4rem;
 }
 
+.vs-form .vs-record-button:not(.vs-table *) {
+    min-width: min-content;
+    padding-inline: calc(.7rem + 2px);
+}
+
 .vs-record-button .vs-icon {
     width: 1rem;
     height: 1rem;
