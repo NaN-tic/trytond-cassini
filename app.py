@@ -2977,8 +2977,15 @@ class HelpPanel(CassiniEndpoint):
             and conversation.execution_state != 'wait_confirmation'
             and not conversation.stop_requested and not conversation.error)
         url = bus_url() if conversation else None
+        images = [
+            (file.id, file.name, ChatImage.url(
+                    conversation=conversation.id, artifact=file.id))
+            for file in conversation.artifacts
+            if file.mimetype in {'image/png', 'image/jpeg', 'image/webp', 'image/gif'}
+            ] if conversation else []
         with section(
                 id='assistant-chat',
+                data_chat_images=json.dumps(images) if images else None,
                 cls='vs-chat',
                 data_conversation=(
                     conversation.identifier if conversation else None),
@@ -3544,6 +3551,47 @@ class ChatRequest(CassiniEndpoint):
                 render=False).sidebar_response(shell)
         self.engine.save()
         return Pool().get('cassini.help.panel')().tag()
+
+
+class ChatImage(CassiniEndpoint):
+    'Private Conversation Image'
+    __name__ = 'cassini.chat.image'
+    _url = '/help/chat/<int:conversation>/image/<int:artifact>'
+    _method = ['GET']
+
+    conversation = fields.Integer('Conversation')
+    artifact = fields.Integer('Artifact')
+
+    def render(self):
+        Artifact = optional_model('nantic.chat.artifact')
+        if not Artifact:
+            return Response(status=404)
+        with check_access():
+            images = Artifact.search([
+                    ('id', '=', self.artifact),
+                    ('conversation', '=', self.conversation),
+                    *Artifact.get_download_domain(),
+                    ], limit=1)
+            if not images:
+                return Response(status=404)
+            data = bytes(images[0].data or b'')
+        # Determine the format from the bytes, never the supplied MIME type.
+        if data.startswith(b'\x89PNG\r\n\x1a\n'):
+            mime = 'image/png'
+        elif data.startswith(b'\xff\xd8\xff'):
+            mime = 'image/jpeg'
+        elif data.startswith((b'GIF87a', b'GIF89a')):
+            mime = 'image/gif'
+        elif data.startswith(b'RIFF') and data[8:12] == b'WEBP':
+            mime = 'image/webp'
+        else:
+            return Response(status=415)
+        return Response(data, content_type=mime, headers={
+                'Cache-Control': 'private, no-store',
+                'X-Content-Type-Options': 'nosniff',
+                'Cross-Origin-Resource-Policy': 'same-origin',
+                'Content-Security-Policy': "default-src 'none'; sandbox",
+                })
 
 
 class ChatRefresh(CassiniEndpoint):

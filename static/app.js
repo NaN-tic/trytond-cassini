@@ -3418,12 +3418,32 @@
                     }
                 }
             }
+            const images = node.closest(".vs-chat-assistant")
+                ? JSON.parse(node.closest("#assistant-chat")?.dataset.chatImages || "[]") : [];
             const allowed = "p,br,hr,blockquote,code,pre,em,strong,b,i,s,del," +
                 "article,section,header,footer,main,aside,figure,figcaption," +
                 "caption,tfoot,dl,dt,dd,mark,kbd,samp,small,u,ins,time,abbr," +
                 "ul,ol,li,h1,h2,h3,h4,h5,h6,table,thead,tbody,tr,th,td," +
                 "a,details,summary,span,div,sup,sub";
             for (const element of template.content.querySelectorAll("*")) {
+                // Only use URLs from the authenticated conversation, never
+                // copy src, srcset or other attributes from the Markdown.
+                if (images.length && element.matches("img, td em")) {
+                    const source = element.getAttribute("src");
+                    const matches = images.filter(([id, name]) => element.matches("img")
+                        ? source === "artifact:" + id
+                        : !element.childElementCount && element.textContent === name);
+                    if (matches.length === 1) {
+                        const [, name, url] = matches[0];
+                        const image = new Image();
+                        image.className = "vs-chat-image";
+                        image.alt = element.getAttribute("alt") || name;
+                        image.loading = "lazy";
+                        image.src = url;
+                        element.replaceWith(image);
+                        continue;
+                    }
+                }
                 if (!element.matches(allowed) ||
                         element.namespaceURI !== "http://www.w3.org/1999/xhtml") {
                     element.remove();
