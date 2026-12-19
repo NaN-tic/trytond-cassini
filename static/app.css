@@ -7508,6 +7508,12 @@ td > .vs-tree-content {
     overflow-x: auto;
 }
 
+.vs-chat-content .vs-chat-image {
+    display: block;
+    max-width: 100%;
+    height: auto;
+}
+
 .vs-chat-content .vs-chat-diagram {
     display: block;
     width: 100%;
