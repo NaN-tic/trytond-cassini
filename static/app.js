@@ -1844,7 +1844,7 @@
     }
 
     function scheduleWorkspaceStickyOffsets(event) {
-        if (event.target.id === "workspace-tabs") return;
+        if (event.type === "scroll" && event.target.id === "workspace-tabs") return;
         if (workspaceStickyFrame !== null) {
             return;
         }
