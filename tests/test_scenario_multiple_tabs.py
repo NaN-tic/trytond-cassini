@@ -339,10 +339,12 @@ class TestMultipleTabs(WebTestCase):
         page.set_viewport_size({'width': 390, 'height': 800})
         # Mobile navigation does not add entries or replay desktop fragments.
         length = page.evaluate('history.length')
+        mobile_url = self.base_url + urls[0] + '#model=res.group'
         tabs.locator('.vs-tab-title').first.click()
+        # Every draft has a Name input, including the previous tab.
+        expect(page).to_have_url(mobile_url)
         expect(first_name).to_be_visible()
         self.assertEqual(page.evaluate('history.length'), length)
-        mobile_url = page.url
         page.go_back()
         expect(page).to_have_url(mobile_url)
         expect(first_name).to_be_visible()
