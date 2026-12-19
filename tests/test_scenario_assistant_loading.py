@@ -2,7 +2,9 @@ import json
 from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
+from time import time_ns
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from playwright.sync_api import Page, expect
 from trytond import __version__ as tryton_version
@@ -436,7 +438,7 @@ class TestAssistantLoading(ChatTestCase):
         self.assertEqual(subscription.request.headers['x-requested-with'],
             'XMLHttpRequest')
         self.assertEqual(subscription.request.post_data_json['channels'],
-            ['cassini:server', 'notification:1',
+            ['notification:1',
                 'client:' + page.locator('#cassini').get_attribute('data-bus-client'),
                 f'nantic.chat.conversation:{identifier}'])
         # An idle conversation only refreshes when notified.
@@ -463,6 +465,21 @@ class TestAssistantLoading(ChatTestCase):
         expect(message).to_have_value('Unsent follow-up')
         self.assertEqual(upload.evaluate('input => input.files[0].name'),
             'draft.txt')
+        upload.set_input_files([])
+        message.focus()
+        message.evaluate("field => field.setSelectionRange(2, 5)")
+        loaded = page.locator('meta[name="cassini-loaded"]')
+        before = loaded.get_attribute('content')
+        with patch('trytond.modules.cassini.state.SERVER_STARTED',
+                time_ns() // 1_000_000):
+            page.evaluate("window.dispatchEvent(new Event('online'))")
+            expect(loaded).not_to_have_attribute('content', before, timeout=10000)
+        expect(message).to_have_value('Unsent follow-up')
+        expect(message).to_be_focused()
+        self.assertEqual(message.evaluate(
+            'field => [field.selectionStart, field.selectionEnd]'), [2, 5])
+        expect(steps.first).to_be_visible()
+        expect(links.locator('a')).to_be_visible()
         config.set('bus', 'allow_subscribe', 'False')
 
         help_sidebar = page.locator('#help-sidebar')

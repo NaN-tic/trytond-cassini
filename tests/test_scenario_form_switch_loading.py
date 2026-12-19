@@ -163,10 +163,13 @@ class TestFormSwitchLoading(WebTestCase):
                 '**/cassini/version'):
             subscriptions.pop().abort()
         expect(loaded).to_have_attribute('content', before)
+        with page.expect_response('**/cassini/version'):
+            subscriptions.pop().fulfill(json={'channel': None, 'message': None})
+        expect(loaded).to_have_attribute('content', before)
         subscription = subscriptions.pop()
         client = 'client:' + page.locator('#cassini').get_attribute('data-bus-client')
         self.assertEqual(subscription.request.post_data_json['channels'],
-            [state.SERVER_CHANNEL, 'notification:1', client])
+            ['notification:1', client])
         badge = page.locator('.vs-notification-badge')
         for channel, message in [
                 ('notification:1', {'type': 'user-notification', 'count': 2,
@@ -186,6 +189,17 @@ class TestFormSwitchLoading(WebTestCase):
                     message.get('title', 'New assignment'))
             subscription = subscriptions.pop()
 
+        # No interaction and no response from the new long poll. The web
+        # worker is still unavailable on the first reconnect attempt.
+        page.route('**/cassini/version', lambda route: route.abort(), times=1)
+        with patch.object(state, 'SERVER_STARTED', time_ns() // 1_000_000):
+            with page.expect_request('**/bus'):
+                subscription.abort()
+            expect(loaded).not_to_have_attribute('content', before, timeout=10000)
+            expect(name).to_have_value('Edited group')
+            before = loaded.get_attribute('content')
+            subscription = subscriptions.pop()
+
         original = CassiniEngine._form_view
 
         def updated_view(engine, Model, view_id):
@@ -194,8 +208,7 @@ class TestFormSwitchLoading(WebTestCase):
                 '<label string="Updated view"/></form>')
             return view
 
-        started = time_ns() // 1_000_000
-        with patch.object(state, 'SERVER_STARTED', started), patch.object(
+        with patch.object(state, 'SERVER_STARTED', time_ns() // 1_000_000), patch.object(
                 CassiniEngine, '_form_view', updated_view):
             name.fill('Unfinished draft')
             page.evaluate('window.originalDocument = document')
@@ -208,11 +221,13 @@ class TestFormSwitchLoading(WebTestCase):
                 route.fulfill(response=stale)
 
             page.route('**/cassini/app', continue_editing, times=1)
-            subscription.fulfill(json={
-                    'channel': state.SERVER_CHANNEL,
-                    'message': {'type': 'started', 'started': started,
-                        'message_id': 'restart'},
-                    })
+            # A normal empty long poll must also carry the startup time.
+            with patch('trytond.bus.Bus.subscribe',
+                    return_value={'channel': None, 'message': None}):
+                response = subscription.fetch()
+            self.assertEqual(response.status, 200)
+            self.assertEqual(int(response.headers['x-cassini-started']), state.SERVER_STARTED)
+            subscription.fulfill(response=response)
             expect(page.get_by_text('Updated view')).to_be_visible()
             self.assertEqual(name.evaluate(
                 'field => [field.selectionStart, field.selectionEnd]'), [2, 6])
@@ -229,7 +244,7 @@ class TestFormSwitchLoading(WebTestCase):
 
         # A field request may hit the downtime. Recover the draft even
         # when only the HTTP probe sees the next startup.
-        page.route('**/field/name', lambda route: route.abort(), times=1)
+        page.route('**/field/name', lambda route: route.abort(), times=2)
         with page.expect_event('requestfailed',
                 lambda request: request.url.endswith('/field/name')):
             name.fill('Edited while offline')

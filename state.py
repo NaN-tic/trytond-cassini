@@ -22,7 +22,6 @@ from werkzeug.wrappers import Response
 # Compare startup with the time a page/view was built, not with a worker
 # ID. Requests can alternate between workers that were already running.
 SERVER_STARTED = time_ns() // 1_000_000
-SERVER_CHANNEL = 'cassini:server'
 
 # Use a content digest shared by all workers of the same deployment.
 _MODULE = Path(__file__).parent

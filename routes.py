@@ -4,7 +4,6 @@ from functools import lru_cache
 from time import perf_counter
 
 import trytond.config as config
-from trytond.bus import Bus
 from trytond.protocols.wrappers import (
     allow_null_origin, with_pool, with_transaction)
 from trytond.transaction import Transaction
@@ -50,7 +49,16 @@ class CassiniStatic(SharedDataMiddlewareIndex):
             return source.read()
 
     def __call__(self, environ, start_response):
-        name = self.assets.get(environ.get('PATH_INFO'))
+        path = environ.get('PATH_INFO', '')
+        if (path.endswith('/bus') and path.count('/') == 2
+                and environ['REQUEST_METHOD'] == 'POST'):
+            # Include empty long-poll responses, even on a separate bus host.
+            def bus_start(status, headers, exc_info=None):
+                headers.append(('X-Cassini-Started', str(state.SERVER_STARTED)))
+                headers.append(('Access-Control-Expose-Headers', 'X-Cassini-Started'))
+                return start_response(status, headers, exc_info)
+            return super().__call__(environ, bus_start)
+        name = self.assets.get(path)
         if (not name or environ['REQUEST_METHOD'] not in {'GET', 'HEAD'}
                 or environ.get('QUERY_STRING') != 'v=' + CLIENT_VERSION):
             return super().__call__(environ, start_response)
@@ -72,15 +80,6 @@ app.wsgi_app = CassiniStatic(app.wsgi_app, {
         '/cassini-qz/certificate.txt': os.path.join(
             PRIVATE_SAO_PATH, 'nan-tic-qz-digital-certificate.txt'),
         })
-
-
-@lru_cache(maxsize=None)
-def announce_start(database):
-    # Publish once per database, inside the first web transaction. Clients
-    # also check the HTTP headers if they missed the broadcast during downtime.
-    Bus.publish(state.SERVER_CHANNEL, {
-            'type': 'started', 'started': state.SERVER_STARTED,
-            })
 
 
 @app.route('/<database_name>/cassini/push-worker.js', methods=['GET'])
@@ -172,9 +171,6 @@ def web(request, pool, path):
     duration = (perf_counter() - started) * 1000
     response.headers['X-Cassini-Version'] = CLIENT_VERSION
     response.headers['X-Cassini-Started'] = str(state.SERVER_STARTED)
-    if (config.getboolean('bus', 'allow_subscribe')
-            and Transaction().database.has_channel()):
-        announce_start(Transaction().database.name)
     response.headers['Server-Timing'] = (
         'cassini;dur=%.3f' % duration)
     response.headers['X-Cassini-Ms'] = '%.3f' % duration

@@ -44,7 +44,7 @@ from .icons import fullscreen_icon, icon, theme_icon
 from .i18n import javascript_translations
 from .search import date_format, to_local_datetime
 from .state import (
-    CLIENT_VERSION, SERVER_CHANNEL, Fragment, FragmentResponse, current_request,
+    CLIENT_VERSION, Fragment, FragmentResponse, current_request,
     decode_value, encode_value,
     normalize_htmx_markup, render_state_component)
 from .views import (
@@ -2086,7 +2086,7 @@ class Shell(CassiniEndpoint):
                 data_shell_url=type(self).url(),
                 data_push_url=(self.web_prefix() + '/push/device'
                     if optional_model('notification.web.subscription') else None),
-                data_bus_url=bus_url(), data_server_channel=SERVER_CHANNEL,
+                data_bus_url=bus_url(),
                 data_bus_user=Transaction().user,
                 data_bus_client=Transaction().context.get('client'),
                 data_menu_width=shell_state['menu_width'],
