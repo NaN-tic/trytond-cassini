@@ -121,10 +121,14 @@ class TestWebPush(WebTestCase):
                 data=dict(device, endpoint='https://example.com/')).status, 400)
         # Keep the actual service worker. Stub only browser permission
         # and the external push provider so the test never contacts it.
+        # The menu state is persisted by HTMX. Reload only after the
+        # server has closed it, or the next click can close it again.
         menu.click()
+        expect(menu).to_have_attribute('aria-expanded', 'false')
         with page.expect_response(setup_request) as setup:
             page.reload()
         setup.value.finished()
+        expect(menu).to_have_attribute('aria-expanded', 'false')
         expect(offer).to_have_count(0)
         page.evaluate("""device => {
             Notification.requestPermission = async () => {
