@@ -2991,9 +2991,21 @@ class HelpPanel(CassiniEndpoint):
             and conversation.execution_state != 'wait_confirmation'
             and not conversation.stop_requested and not conversation.error)
         url = bus_url() if conversation else None
+        tokens = {}
+        if conversation and conversation.artifacts:
+            from trytond.modules.nantic_connection.chat_tools import RECORD_DELIMITER
+            Reference = Pool().get('nantic.chat.reference')
+            tokens = {
+                ref.reference_id: ref.llm_id[len(RECORD_DELIMITER):-len(RECORD_DELIMITER)]
+                for ref in Reference.search([
+                        ('conversation', '=', conversation.id),
+                        ('database', '=', Reference.get_database_id()),
+                        ('reference_model', '=', 'nantic.chat.artifact'),
+                        ])}
         files = [
             (file.id, file.name, file.mimetype or mimetypes.guess_type(file.name)[0],
-                ChatArtifact.url(conversation=conversation.id, artifact=file.id))
+                ChatArtifact.url(conversation=conversation.id, artifact=file.id),
+                tokens.get(file.id))
             for file in conversation.artifacts
             ] if conversation else []
         with section(

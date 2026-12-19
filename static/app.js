@@ -3430,8 +3430,8 @@
                 // copy src, srcset or other attributes from the Markdown.
                 if (files.length && element.matches("img, td em")) {
                     const source = element.getAttribute("src");
-                    const matches = files.filter(([id, name]) => element.matches("img")
-                        ? source === "artifact:" + id
+                    const matches = files.filter(([id, name, , , token]) => element.matches("img")
+                        ? source === "artifact:" + id || (token && source === "artifact:" + token)
                         : !element.childElementCount && element.textContent === name);
                     if (matches.length === 1) {
                         const [, name, mime, url] = matches[0];
