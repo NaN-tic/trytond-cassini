@@ -42,6 +42,8 @@ class TestPersistentSession(WebTestCase):
 
     @browser()
     def test(self, page: Page):
+        start = f'{self.base_url}/{self.database}/cassini/'
+        guest = page.request.get(start).text()
         self.login(page)
         expect(page.locator('#workspace')).to_be_attached()
 
@@ -67,6 +69,17 @@ class TestPersistentSession(WebTestCase):
         expect(page.get_by_text(
                 'Persistent Session Group', exact=True)).to_be_visible()
         expect(page.locator('.vs-tab')).to_have_count(1)
+
+        # Simulate the OS launching the installed app without sending the
+        # Strict cookie on the first navigation only.
+        app = page.context.new_page()
+        app.add_init_script("Object.defineProperty(navigator, 'standalone', {value: true})")
+        app.route(start, lambda route: route.fulfill(
+                content_type='text/html', body=guest), times=1)
+        app.goto(start, wait_until='commit')
+        app.wait_for_url(start + 'app')
+        expect(app.get_by_text('Persistent Session Group', exact=True)).to_be_visible()
+        app.close()
 
         self.server.stop()
         self.server = ServerThread(self.app)
@@ -199,6 +212,10 @@ class TestPersistentSession(WebTestCase):
         page.get_by_role('menuitem', name='Logout').click()
         expect(page.get_by_role(
             'textbox', name='Username')).to_be_visible()
+        page.add_init_script("Object.defineProperty(navigator, 'standalone', {value: true})")
+        page.goto(f'{self.base_url}/{self.database}/cassini/', wait_until='commit')
+        page.wait_for_url('**/cassini/login')
+        expect(page.locator('#username')).to_be_visible()
         self.assertNotIn('cassini_workspace', {
                 cookie['name'] for cookie in page.context.cookies()})
         self.assertNotIn('tryton_session', {

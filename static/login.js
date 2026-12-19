@@ -6,6 +6,17 @@
         document.documentElement.classList.toggle("dark", event.matches);
     });
 
+    // A standalone launch may omit the Strict session cookie on the first
+    // navigation. Retry from our origin only at the manifest start URL.
+    // The server sends expired sessions to /login, which must not retry.
+    const root = document.documentElement.dataset.cassiniPath;
+    if (location.pathname === root + "/" &&
+            (navigator.standalone || matchMedia("(display-mode: standalone)").matches)) {
+        document.querySelector(".vs-login-form").style.display = "none";
+        location.replace(root + "/app");
+        return;
+    }
+
     // Tryton decides which challenge comes next. Keep previous answers only
     // for this attempt, never in the response markup or browser history.
     let answers = new FormData();
