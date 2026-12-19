@@ -2851,6 +2851,18 @@
 
     function initializeDynamicWidgets(root=document) {
         root.querySelectorAll(".vs-pane-handle:not([aria-valuenow])").forEach(initializePane);
+        // HTMX's intersect trigger keeps the detached table alive when
+        // the user opens a form before scrolling to the last row.
+        for (const loader of root.querySelectorAll(".vs-tree-loader")) {
+            if (loader._cassiniObserver) continue;
+            const observer = new IntersectionObserver(entries => {
+                if (!loader.isConnected || !entries.some(entry => entry.isIntersecting)) return;
+                observer.disconnect();
+                window.htmx.trigger(loader, "cassini-tree-visible");
+            }, {root: loader.closest(".vs-main")});
+            loader._cassiniObserver = observer;
+            observer.observe(loader);
+        }
         initializeCharts(root);
         initializeCodeEditors(root);
     }
@@ -6516,6 +6528,7 @@
         }
         // HTMX visits each descendant. Scanning each subtree again makes
         // closing large trees expensive and disposes editors repeatedly.
+        root._cassiniObserver?.disconnect();
         root._cassiniEditor?.dispose();
         root._cassiniTable?.destroy();
         if (root.dataset?.cassiniChart) {
