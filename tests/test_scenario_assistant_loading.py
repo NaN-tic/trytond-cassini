@@ -77,10 +77,13 @@ class TestAssistantLoading(ChatTestCase):
                         'name': 'Another reader', 'login': 'another-reader',
                         'password': cls.password,
                         }])
-            image, disguised = pool.get('nantic.chat.artifact').create([{
-                        'conversation': conversation.id, 'name': 'spring.png',
-                        'mimetype': 'image/png', 'data': png,
-                        }, {
+            from trytond.modules.nantic_connection.chat_tools import (
+                Artifact, RECORD_DELIMITER)
+            image, _, _, _ = Artifact.execute(conversation, 'spring.png', png)
+            cls.image_usage = image['usage']
+            token = image['tag'][len(RECORD_DELIMITER):-len(RECORD_DELIMITER)]
+            cls.image_token = token
+            disguised, = pool.get('nantic.chat.artifact').create([{
                         'conversation': conversation.id, 'name': 'fake.png',
                         'mimetype': 'image/png', 'data': b'<svg></svg>',
                         }])
@@ -114,7 +117,7 @@ class TestAssistantLoading(ChatTestCase):
                         '- First item\n'
                         '- Second item\n\n'
                         '| A | B |\n| --- | --- |\n'
-                        f'| ![Spring](artifact:{image.id}) | *spring.png* |\n\n'
+                        f'| ![Spring](artifact:{token}) | *spring.png* |\n\n'
                         '![External](https://example.invalid/photo.png)\n\n'
                         f'![Sound](artifact:{audio.id}) ![Movie](artifact:{video.id}) '
                         f'![Report](artifact:{pdf.id}) ![Notes](artifact:{document.id})\n\n'
@@ -568,6 +571,7 @@ class TestAssistantLoading(ChatTestCase):
                 'element => getComputedStyle(element).backgroundColor'),
             'rgba(0, 0, 0, 0)')
         expect(assistant.locator('.vs-chat-table table')).to_be_visible()
+        self.assertIn(f'![description](artifact:{self.image_token})', self.image_usage)
         photos = assistant.locator('td img.vs-chat-image')
         expect(photos).to_have_count(2)
         expect(assistant.locator('img[alt="External"]')).to_have_count(0)
