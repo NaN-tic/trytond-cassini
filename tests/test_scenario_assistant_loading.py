@@ -85,6 +85,15 @@ class TestAssistantLoading(ChatTestCase):
                         'mimetype': 'image/png', 'data': b'<svg></svg>',
                         }])
             cls.disguised_id = disguised.id
+            audio, video, pdf, document = pool.get('nantic.chat.artifact').create([
+                    {'conversation': conversation.id, 'name': name,
+                        'mimetype': mime, 'data': data}
+                    for name, mime, data in [
+                        ('sound.mp3', 'audio/mpeg', b'ID3abcdef'),
+                        ('movie.mp4', 'video/mp4', b'0000ftypisom'),
+                        ('report.pdf', 'application/pdf', b'%PDF-1.4'),
+                        ('notes.html', 'text/html', b'<script>alert(1)</script>'),
+                        ]])
             conversation.add_message({
                     'content': 'First **literal** <test>', 'metadata': {},
                     }, 'user')
@@ -107,6 +116,8 @@ class TestAssistantLoading(ChatTestCase):
                         '| A | B |\n| --- | --- |\n'
                         f'| ![Spring](artifact:{image.id}) | *spring.png* |\n\n'
                         '![External](https://example.invalid/photo.png)\n\n'
+                        f'![Sound](artifact:{audio.id}) ![Movie](artifact:{video.id}) '
+                        f'![Report](artifact:{pdf.id}) ![Notes](artifact:{document.id})\n\n'
                         '```chart\n{"data":[{"type":"value","value":42}]}\n```\n\n'
                         '```chart\n{"data":[{"type":"bar","x":["A","B"],'
                         '"y":[1,2]},{"type":"bar","x":["A","B"],'
@@ -560,15 +571,32 @@ class TestAssistantLoading(ChatTestCase):
         photos = assistant.locator('td img.vs-chat-image')
         expect(photos).to_have_count(2)
         expect(assistant.locator('img[alt="External"]')).to_have_count(0)
-        photos.first.scroll_into_view_if_needed()
-        photos.first.evaluate('image => image.decode()')
         url = self.base_url + photos.first.get_attribute('src')
-        self.assertEqual(page.request.get(url).headers['content-type'], 'image/png')
+        preview = page.request.get(url)
+        self.assertEqual(preview.status, 200, preview.body()[:300])
+        self.assertEqual(preview.headers['content-type'], 'image/png')
+        photos.first.scroll_into_view_if_needed()
+        expect(photos.first).to_have_js_property('naturalWidth', 192)
         prefix, _, image_id = url.rsplit('/', 2)
         self.assertEqual(page.request.get(
-                f'{prefix}/image/{self.disguised_id}').status, 415)
-        self.assertEqual(page.request.get(
-                f"{prefix.rsplit('/', 1)[0]}/0/image/{image_id}").status, 404)
+                f"{prefix.rsplit('/', 1)[0]}/0/artifact/{image_id}").status, 404)
+        for tag, mime in [('audio', 'audio/mpeg'), ('video', 'video/mp4'),
+                ('iframe', 'application/pdf')]:
+            media = assistant.locator('.vs-chat-' + tag)
+            expect(media).to_have_count(1)
+            src = self.base_url + media.get_attribute('src')
+            part = page.request.get(src, headers={'Range': 'bytes=1-3'})
+            self.assertEqual(part.status, 206)
+            self.assertEqual(part.headers['content-type'], mime)
+            self.assertEqual(len(part.body()), 3)
+            self.assertEqual(page.request.get(src, headers={
+                        'Range': 'bytes=999-'}).status, 416)
+        download = assistant.locator('a[download="notes.html"]')
+        for path in [f'{prefix}/artifact/{self.disguised_id}',
+                self.base_url + download.get_attribute('href')]:
+            response = page.request.get(path)
+            self.assertEqual(response.headers['content-type'], 'application/octet-stream')
+            self.assertTrue(response.headers['content-disposition'].startswith('attachment'))
         guest = page.context.browser.new_context()
         try:
             self.assertEqual(guest.request.get(url, max_redirects=0).status, 302)

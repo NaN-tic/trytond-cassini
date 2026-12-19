@@ -33,7 +33,8 @@ from trytond.protocols.wrappers import (
     TRYTON_SESSION_COOKIE, add_auth_cookies, remove_auth_cookies)
 from trytond.transaction import (
     Transaction, check_access, inactive_records, without_check_access)
-from werkzeug.utils import redirect
+from werkzeug.exceptions import RequestedRangeNotSatisfiable
+from werkzeug.utils import redirect, send_file
 from werkzeug.wrappers import Response
 
 from . import push
@@ -2977,15 +2978,14 @@ class HelpPanel(CassiniEndpoint):
             and conversation.execution_state != 'wait_confirmation'
             and not conversation.stop_requested and not conversation.error)
         url = bus_url() if conversation else None
-        images = [
-            (file.id, file.name, ChatImage.url(
-                    conversation=conversation.id, artifact=file.id))
+        files = [
+            (file.id, file.name, file.mimetype or mimetypes.guess_type(file.name)[0],
+                ChatArtifact.url(conversation=conversation.id, artifact=file.id))
             for file in conversation.artifacts
-            if file.mimetype in {'image/png', 'image/jpeg', 'image/webp', 'image/gif'}
             ] if conversation else []
         with section(
                 id='assistant-chat',
-                data_chat_images=json.dumps(images) if images else None,
+                data_chat_files=json.dumps(files) if files else None,
                 cls='vs-chat',
                 data_conversation=(
                     conversation.identifier if conversation else None),
@@ -3553,28 +3553,31 @@ class ChatRequest(CassiniEndpoint):
         return Pool().get('cassini.help.panel')().tag()
 
 
-class ChatImage(CassiniEndpoint):
-    'Private Conversation Image'
-    __name__ = 'cassini.chat.image'
-    _url = '/help/chat/<int:conversation>/image/<int:artifact>'
+class ChatArtifact(CassiniEndpoint):
+    'Private Conversation Artifact'
+    __name__ = 'cassini.chat.artifact'
+    _url = '/help/chat/<int:conversation>/artifact/<int:artifact>'
     _method = ['GET']
 
     conversation = fields.Integer('Conversation')
     artifact = fields.Integer('Artifact')
+
+    download = fields.Boolean('Download')
 
     def render(self):
         Artifact = optional_model('nantic.chat.artifact')
         if not Artifact:
             return Response(status=404)
         with check_access():
-            images = Artifact.search([
+            artifacts = Artifact.search([
                     ('id', '=', self.artifact),
                     ('conversation', '=', self.conversation),
                     *Artifact.get_download_domain(),
                     ], limit=1)
-            if not images:
+            if not artifacts:
                 return Response(status=404)
-            data = bytes(images[0].data or b'')
+            filename = re.sub(r'[\r\n/\\]', '_', artifacts[0].name) or 'file'
+            data = bytes(artifacts[0].data or b'')
         # Determine the format from the bytes, never the supplied MIME type.
         if data.startswith(b'\x89PNG\r\n\x1a\n'):
             mime = 'image/png'
@@ -3584,14 +3587,35 @@ class ChatImage(CassiniEndpoint):
             mime = 'image/gif'
         elif data.startswith(b'RIFF') and data[8:12] == b'WEBP':
             mime = 'image/webp'
+        elif data.startswith(b'%PDF-'):
+            mime = 'application/pdf'
+        elif data.startswith(b'RIFF') and data[8:12] == b'WAVE':
+            mime = 'audio/wav'
+        elif data.startswith(b'OggS'):
+            mime = 'audio/ogg'
+        elif data.startswith(b'ID3') or (len(data) >= 2
+                and data[0] == 255 and data[1] & 0xe6 == 0xe2):
+            mime = 'audio/mpeg'
+        elif data[4:8] == b'ftyp':
+            mime = 'video/mp4'
+        elif data.startswith(b'\x1a\x45\xdf\xa3') and b'webm' in data[:64]:
+            mime = 'video/webm'
         else:
-            return Response(status=415)
-        return Response(data, content_type=mime, headers={
+            mime = 'application/octet-stream'
+        request = current_request()
+        try:
+            response = send_file(io.BytesIO(data), request.environ,
+                mimetype=mime, download_name=filename,
+                as_attachment=self.download or mime == 'application/octet-stream')
+        except RequestedRangeNotSatisfiable as error:
+            return error.get_response(request.environ)
+        response.headers.update({
                 'Cache-Control': 'private, no-store',
                 'X-Content-Type-Options': 'nosniff',
                 'Cross-Origin-Resource-Policy': 'same-origin',
-                'Content-Security-Policy': "default-src 'none'; sandbox",
+                'Content-Security-Policy': "default-src 'none'; frame-ancestors 'self'",
                 })
+        return response
 
 
 class ChatRefresh(CassiniEndpoint):

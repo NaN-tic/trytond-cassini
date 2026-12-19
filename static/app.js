@@ -3418,8 +3418,8 @@
                     }
                 }
             }
-            const images = node.closest(".vs-chat-assistant")
-                ? JSON.parse(node.closest("#assistant-chat")?.dataset.chatImages || "[]") : [];
+            const files = node.closest(".vs-chat-assistant")
+                ? JSON.parse(node.closest("#assistant-chat")?.dataset.chatFiles || "[]") : [];
             const allowed = "p,br,hr,blockquote,code,pre,em,strong,b,i,s,del," +
                 "article,section,header,footer,main,aside,figure,figcaption," +
                 "caption,tfoot,dl,dt,dd,mark,kbd,samp,small,u,ins,time,abbr," +
@@ -3428,19 +3428,50 @@
             for (const element of template.content.querySelectorAll("*")) {
                 // Only use URLs from the authenticated conversation, never
                 // copy src, srcset or other attributes from the Markdown.
-                if (images.length && element.matches("img, td em")) {
+                if (files.length && element.matches("img, td em")) {
                     const source = element.getAttribute("src");
-                    const matches = images.filter(([id, name]) => element.matches("img")
+                    const matches = files.filter(([id, name]) => element.matches("img")
                         ? source === "artifact:" + id
                         : !element.childElementCount && element.textContent === name);
                     if (matches.length === 1) {
-                        const [, name, url] = matches[0];
-                        const image = new Image();
-                        image.className = "vs-chat-image";
-                        image.alt = element.getAttribute("alt") || name;
-                        image.loading = "lazy";
-                        image.src = url;
-                        element.replaceWith(image);
+                        const [, name, mime, url] = matches[0];
+                        const label = element.getAttribute("alt") || name;
+                        const download = document.createElement("a");
+                        download.href = url + "?download=1";
+                        download.download = name;
+                        download.textContent = name;
+                        const type = {
+                            "image/png": "img", "image/jpeg": "img", "image/gif": "img",
+                            "image/webp": "img", "audio/mpeg": "audio", "audio/mp3": "audio",
+                            "audio/wav": "audio", "audio/x-wav": "audio", "audio/ogg": "audio",
+                            "video/mp4": "video", "video/webm": "video", "application/pdf": "iframe",
+                        }[mime];
+                        if (!type || typeof type !== "string") {
+                            element.replaceWith(download);
+                            continue;
+                        }
+                        const media = document.createElement(type);
+                        media.className = "vs-chat-" + (type === "img" ? "image" : type);
+                        media.setAttribute("aria-label", label);
+                        if (type === "img") {
+                            media.alt = label;
+                            media.loading = "lazy";
+                            element.replaceWith(media);
+                        } else if (type === "iframe") {
+                            media.title = label;
+                            media.loading = "lazy";
+                            const open = document.createElement("a");
+                            open.href = url;
+                            open.target = "_blank";
+                            open.rel = "noopener noreferrer";
+                            open.textContent = label;
+                            element.replaceWith(media, open, " · ", download);
+                        } else {
+                            media.controls = true;
+                            media.preload = "none";
+                            element.replaceWith(media, download);
+                        }
+                        media.src = url;
                         continue;
                     }
                 }

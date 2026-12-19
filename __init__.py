@@ -38,7 +38,7 @@ def register():
         app.HelpNanOptions,
         app.HelpSection,
         app.ChatRequest,
-        app.ChatImage,
+        app.ChatArtifact,
         app.ChatRefresh,
         app.ChatNew,
         app.ChatSelect,
