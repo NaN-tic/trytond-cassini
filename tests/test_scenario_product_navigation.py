@@ -142,8 +142,12 @@ class TestProductNavigation(WebTestCase):
         translate.click()
         expect(entry).to_have_value('Discard this translation')
         dialog.get_by_role('button', name='Cancel').click()
+        save = page.get_by_role('button', name='Save', exact=True)
+        expect(save).to_be_enabled()
         page.get_by_role('button', name='Reload/Undo', exact=True).click()
         page.get_by_role('button', name='Discard', exact=True).click()
+        # Wait until the clean form replaces the edited one.
+        expect(save).to_be_disabled()
         translate.click()
         expect(entry).to_have_value(translated)
         dialog.get_by_role('button', name='Cancel').click()
