@@ -75,6 +75,11 @@ class TestWebPush(WebTestCase):
                     'X-Cassini-Push': request.headers['x-cassini-push']})
             route.fulfill(response=response)
 
+        self.addCleanup(config.set, 'bus', 'allow_subscribe',
+            config.get('bus', 'allow_subscribe'))
+        config.set('bus', 'allow_subscribe', 'True')
+        subscriptions = []
+        page.route('**/bus', lambda route: subscriptions.append(route))
         page.route(endpoint, forward)
         self.login(page)
         offer = page.locator('.vs-push-offer')
@@ -173,6 +178,21 @@ class TestWebPush(WebTestCase):
                 payload = json.loads(send.call_args.kwargs['data'])
             self.assertEqual(delivery.state, 'accepted')
             transaction.commit()
+        # The bus refreshes the open menu without a second native notice.
+        page.evaluate('''() => {
+            window.notices = [];
+            window.Notification = class {
+                static permission = 'granted';
+                constructor(title) { window.notices.push(title); }
+            };
+        }''')
+        with page.expect_response('**/shell/notifications'):
+            subscriptions.pop().fulfill(json={'channel': 'notification:1',
+                    'message': {'type': 'user-notification', 'message_id': 'new',
+                        'count': 1, 'content': ['Attention']}})
+        expect(page.locator('.vs-notification-badge')).to_have_text('1')
+        expect(page.locator('.vs-user-menu')).to_contain_text('Attention')
+        self.assertEqual(page.evaluate('window.notices'), [])
         url = payload['url'].replace(origin, self.base_url)
         details = page.request.get(url).json()
         self.assertEqual(details, {
