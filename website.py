@@ -159,7 +159,7 @@ class Site(metaclass=PoolMeta):
     def dispatch(cls, site_type, site_id, request, user_id=None,
             web_prefix=None):
         context = nullcontext()
-        clock = nullcontext()
+        client_context = nullcontext()
         if site_type == 'cassini':
             prefix = (web_prefix or '').rstrip('/')
             authenticated_user = cassini_user_id(request)
@@ -234,9 +234,14 @@ class Site(metaclass=PoolMeta):
                 context = check_access()
                 # Sao displays UTC datetimes in the browser's zone. Keep it
                 # request-local, separate from Voyager's cached preferences.
+                # bus.notify targets the client in the transaction context.
+                # Never expose the session key as a channel name.
+                client = digest(session_id.encode(), b'cassini-bus', 'sha256').hex()
+                local = {'client': client}
                 zone = request.cookies.get('cassini_timezone')
                 if zone in _TIMEZONES:
-                    clock = Transaction().set_context(timezone=zone)
+                    local['timezone'] = zone
+                client_context = Transaction().set_context(**local)
             elif request.path in public_paths or request.path.startswith(
                     prefix + '/login/share/'):
                 Lang = Pool().get('ir.lang')
@@ -252,7 +257,7 @@ class Site(metaclass=PoolMeta):
                         language = match
                         break
                 context = Transaction().set_context(language=language)
-        with context, clock:
+        with context, client_context:
             response = super().dispatch(
                 site_type, site_id, request, user_id, web_prefix)
         if site_type == 'cassini' and response:

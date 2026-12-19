@@ -1829,6 +1829,10 @@ class Shell(CassiniEndpoint):
         with div(
                 id='user-menu-host',
                 cls='vs-user-menu-host',
+                hx_trigger='cassini-notifications' if expanded else None,
+                hx_post=ShellControl.url(action='notifications') if expanded else None,
+                hx_swap='outerHTML' if expanded else None,
+                hx_sync='this:queue all' if expanded else None,
                 data_opening='true' if expanded and opening else None,
                 data_theme=shell_state.get('theme', 'system'),
                 data_dismissible_popup_container='true') as host:
@@ -2069,6 +2073,8 @@ class Shell(CassiniEndpoint):
                 data_push_url=(self.web_prefix() + '/push/device'
                     if optional_model('notification.web.subscription') else None),
                 data_bus_url=bus_url(), data_server_channel=SERVER_CHANNEL,
+                data_bus_user=Transaction().user,
+                data_bus_client=Transaction().context.get('client'),
                 data_menu_width=shell_state['menu_width'],
                 data_help_width=shell_state['help_width'],
                 data_panel_width_url=ShellControl.url(
@@ -2223,6 +2229,10 @@ class ShellControl(CassiniEndpoint):
                 'menu_width': 272,
                 'help_width': 272,
                 })
+        if self.action == 'notifications':
+            if not state.get('user_menu'):
+                return Response('', status=204)
+            return Pool().get('cassini.shell')(render=False).user_menu(state)
         for name in ('menu_width', 'help_width'):
             width = getattr(self, name)
             if width is not None:

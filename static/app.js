@@ -2098,24 +2098,67 @@
         }
     }
 
+    function busNotice(title, body) {
+        if (window.Notification?.permission === "granted") {
+            try {
+                new Notification(title, {body});
+                return;
+            } catch {
+                // Some mobile browsers only support service worker notifications.
+            }
+        }
+        showClientNotice([title, body].filter(Boolean).join(" — "));
+    }
+
+    function updateNotifications(message) {
+        const avatar = document.querySelector("#user-menu-host .vs-user-avatar");
+        if (!avatar || !Number.isInteger(message.count) || message.count < 0) return;
+        let badge = avatar.querySelector(".vs-notification-badge");
+        const previous = Number(badge?.textContent || 0);
+        if (!message.count) {
+            badge?.remove();
+        } else {
+            if (!badge) {
+                badge = document.createElement("span");
+                badge.className = "vs-notification-badge";
+                avatar.append(badge);
+            }
+            badge.textContent = String(message.count);
+        }
+        const host = avatar.closest("#user-menu-host");
+        if (host.querySelector(".vs-user-menu:not([hidden])")) {
+            window.htmx.trigger(host, "cassini-notifications");
+        }
+        // Read/delete events also carry content. Let Web Push handle delivery
+        // on subscribed devices, while always updating the local counter.
+        if (message.count > previous && !pushActive &&
+                Array.isArray(message.content) && message.content.length) {
+            busNotice("Cassini", message.content.join("\n"));
+        }
+    }
+
     let busWatch;
     function syncBus(chat) {
         const app = document.getElementById("cassini");
-        const url = !document.hidden && app &&
-            (app.dataset.busUrl || chat?.dataset.chatBusUrl);
-        const channel = chat?.dataset.chatChannel;
-        if (busWatch?.url === url && busWatch?.channel === channel) return;
+        const url = app && (app.dataset.busUrl || chat?.dataset.chatBusUrl);
+        const channel = !document.hidden && chat?.dataset.chatChannel;
+        const client = app?.dataset.busClient;
+        if (busWatch?.url === url && busWatch?.channel === channel &&
+                busWatch?.client === client) return;
         busWatch?.controller.abort();
         busWatch = null;
         if (!url) return;
-        busWatch = {url, channel, serverChannel: app.dataset.serverChannel,
+        busWatch = {url, channel, client, user: app.dataset.busUser,
+            serverChannel: app.dataset.serverChannel,
             controller: new AbortController()};
         listenForBus(busWatch);
     }
 
     async function listenForBus(watch) {
         const {url, channel, serverChannel} = watch;
-        const channels = [serverChannel, channel].filter(Boolean);
+        const notifications = "notification:" + watch.user;
+        const client = watch.client && "client:" + watch.client;
+        const channels = [serverChannel, notifications, client, channel].filter(Boolean);
         let retry = 1000;
         let lastMessage;
         const signal = watch.controller.signal;
@@ -2143,7 +2186,12 @@
                 if (recovered && channel && chatWatch) refreshChat(chatWatch);
                 if (!event.message) continue;
                 lastMessage = event.message.message_id;
-                if (event.channel === serverChannel && event.message.type === "started" &&
+                if (event.channel === notifications && event.message.type === "user-notification") {
+                    updateNotifications(event.message);
+                } else if (event.message.type === "notification" &&
+                        (event.channel === client || event.channel === "user:" + watch.user)) {
+                    busNotice(event.message.title, event.message.body || "");
+                } else if (event.channel === serverChannel && event.message.type === "started" &&
                         Number(event.message.started) > pageLoaded) {
                     probeVersion();
                 } else if (!recovered && channel && event.channel === channel && chatWatch) {
@@ -3044,6 +3092,7 @@
         return "cassini.push.dismissed:" + pushScope + pushUser;
     }
 
+    let pushActive = false;
     async function offerPush() {
         const url = document.getElementById("cassini")?.dataset.pushUrl;
         if (!url || !window.Notification || !window.PushManager ||
@@ -3066,7 +3115,10 @@
             const registration = await navigator.serviceWorker.getRegistration(options.pushScope);
             const subscription = registration?.scope === new URL(options.pushScope, location.href).href
                 && await registration.pushManager.getSubscription();
-            if (enabled && subscription) return;
+            if (enabled && subscription) {
+                pushActive = true;
+                return;
+            }
             const restore = document.createElement("button");
             Object.assign(restore.dataset, options, {pushEnabled: "false"});
             await changePushSubscription(restore, true);
@@ -3159,6 +3211,7 @@
                 const key = pushPreference(button.dataset);
                 localStorage.setItem(key, enable ? "enabled" : "dismissed");
             } catch {}
+            pushActive = enable;
             button.dataset.pushEnabled = String(enable);
             button.textContent = enable ? tr("Disable notifications on this device")
                 : tr("Enable notifications on this device");
