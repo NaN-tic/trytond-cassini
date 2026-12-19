@@ -2149,16 +2149,15 @@
         busWatch = null;
         if (!url) return;
         busWatch = {url, channel, client, user: app.dataset.busUser,
-            serverChannel: app.dataset.serverChannel,
             controller: new AbortController()};
         listenForBus(busWatch);
     }
 
     async function listenForBus(watch) {
-        const {url, channel, serverChannel} = watch;
+        const {url, channel} = watch;
         const notifications = "notification:" + watch.user;
         const client = watch.client && "client:" + watch.client;
-        const channels = [serverChannel, notifications, client, channel].filter(Boolean);
+        const channels = [notifications, client, channel].filter(Boolean);
         let retry = 1000;
         let lastMessage;
         const signal = watch.controller.signal;
@@ -2183,6 +2182,9 @@
                 retry = 1000;
                 const recovered = watch.unavailable;
                 watch.unavailable = false;
+                const started = response.headers.get("X-Cassini-Started");
+                if (started) checkVersion(null, started);
+                else if (recovered) probeVersion();
                 if (recovered && channel && chatWatch) refreshChat(chatWatch);
                 if (!event.message) continue;
                 lastMessage = event.message.message_id;
@@ -2191,9 +2193,6 @@
                 } else if (event.message.type === "notification" &&
                         (event.channel === client || event.channel === "user:" + watch.user)) {
                     busNotice(event.message.title, event.message.body || "");
-                } else if (event.channel === serverChannel && event.message.type === "started" &&
-                        Number(event.message.started) > pageLoaded) {
-                    probeVersion();
                 } else if (!recovered && channel && event.channel === channel && chatWatch) {
                     if (event.message.type === "activity" && !event.message.finished) {
                         // Heartbeats confirm the worker is alive, not a new reply.
@@ -2207,9 +2206,10 @@
                 watch.unavailable = true;
                 syncChatWatch();
                 await new Promise(resolve => window.setTimeout(resolve, retry));
+                // The next long poll can stay open even after the server
+                // is back. Check the web worker alongside the reconnect.
+                if (!signal.aborted) probeVersion(1);
                 retry = Math.min(15000, retry * 2);
-                // The old connection may have died before the broadcast.
-                if (!signal.aborted) probeVersion();
             }
         }
     }
@@ -6656,6 +6656,10 @@
             }
             fieldRequest.editor.dataset.serverValue = fieldRequest.value;
             delete fieldRequest.editor.dataset.draftPending;
+            retryDelays.delete(fieldRequest.editor);
+        } else if (fieldRequest.editor.dataset.draftPending === "retry" &&
+                (!event.detail.xhr?.status || unavailable.has(event.detail.xhr.status))) {
+            fieldRequest.editor.dataset.draftPending = "true";
         }
         const owner = document.getElementById(fieldRequest.ownerId);
         if (!owner) {
@@ -6792,7 +6796,6 @@
         busWatch?.controller.abort();
         window.clearTimeout(chatWatch?.timer);
         chatWatch = null;
-        window.clearInterval(versionTimer);
         window.clearTimeout(reconnectTimer);
         connectionNotice?.remove();
         window.clearInterval(seasonalLogoTimer);
@@ -6847,6 +6850,30 @@
             if (!app.isConnected || snapshot !== interaction || document.hidden ||
                     busyScreen() || app.querySelector("[data-draft-pending]")) return;
 
+            // Match drafts to their original conversation or record. If the
+            // new layout has no matching composer, defer instead of losing it.
+            const drafts = [];
+            for (const field of app.querySelectorAll(chatEditors)) {
+                if (!field.value && field !== document.activeElement) continue;
+                const selector = field.id === "message" ? "#message" : ".vs-record-chat textarea";
+                const target = shell.querySelector(selector);
+                if (!target || target.disabled ||
+                        target.form?.getAttribute("hx-post") !== field.form?.getAttribute("hx-post") ||
+                        target.closest("#assistant-chat")?.dataset.conversation !==
+                            field.closest("#assistant-chat")?.dataset.conversation) return;
+                drafts.push({selector, value: field.value, active: field === document.activeElement,
+                    start: field.selectionStart, end: field.selectionEnd, direction: field.selectionDirection});
+            }
+            const disclosures = new Map();
+            const detailKey = detail => detail.id || JSON.stringify([
+                detail.closest("[data-chat-markdown]")?.id, detail.className,
+                detail.querySelector("summary")?.textContent,
+            ]);
+            for (const detail of app.querySelectorAll("details")) {
+                const key = detailKey(detail);
+                if (!disclosures.has(key)) disclosures.set(key, []);
+                disclosures.get(key).push(detail.open);
+            }
             const positions = Array.from(app.querySelectorAll(scrollAreas),
                 area => [area.scrollLeft, area.scrollTop]);
             const panel = app.querySelector("#workspace")?.dataset.compactPanel;
@@ -6883,9 +6910,21 @@
             } else {
                 initializeShell();
             }
+            // Markdown disclosures only exist after shell initialization.
+            for (const detail of document.querySelectorAll("#cassini details")) {
+                const states = disclosures.get(detailKey(detail));
+                if (states?.length) detail.open = states.shift();
+            }
             // The refreshed value may have changed on the server. Restore
             // only the cursor, never the old field contents.
             if (focus) focusRenderedField(focus);
+            for (const draft of drafts) {
+                const field = document.querySelector(draft.selector);
+                field.value = draft.value;
+                if (field.id === "message") sizeChatInput(field);
+                if (draft.active) field.focus({preventScroll: true});
+                field.setSelectionRange(draft.start, draft.end, draft.direction);
+            }
             document.querySelectorAll(scrollAreas).forEach((area, i) => {
                 if (positions[i]) area.scrollTo(...positions[i]);
             });
@@ -6909,9 +6948,12 @@
         }
     }, true);
 
+    const chatEditors = "#message, .vs-record-chat textarea";
+    const retryDelays = new WeakMap();
+
     function busyScreen() {
         return deferredScreenActions.size || document.querySelector(
-            ".htmx-request, [data-pending-field-requests], .vs-recording, details[open]") ||
+            ".htmx-request, [data-pending-field-requests], .vs-recording, .vs-filter-popup[open]") ||
             // The filter dialog can have a layout box inside closed details.
             Array.from(document.querySelectorAll("[role=dialog], [role=alertdialog]"))
                 .some(dialog => !dialog.closest("details:not([open])") && isVisible(dialog));
@@ -6920,8 +6962,6 @@
     function refreshWhenReady() {
         if (document.hidden || !navigator.onLine || busyScreen() ||
                 performance.now() - lastInput < 800 ||
-                document.querySelector("#message")?.value ||
-                document.querySelector(".vs-record-chat textarea")?.value ||
                 Array.from(document.querySelectorAll("input[type=file]")).some(input => input.files.length)) {
             window.setTimeout(refreshWhenReady, 500);
             return;
@@ -6934,11 +6974,13 @@
                 draft.dataset.draftPending = "retry";
                 draft.dispatchEvent(new Event("cassini-flush", {bubbles: true}));
             }
-            window.setTimeout(refreshWhenReady, 1000);
+            const delay = retryDelays.get(draft) || 1000;
+            retryDelays.set(draft, Math.min(15000, delay * 2));
+            window.setTimeout(refreshWhenReady, delay);
             return;
         }
         const field = document.activeElement;
-        if (field?.matches(editing) && !field.readOnly &&
+        if (field?.matches(editing) && !field.matches(chatEditors) && !field.readOnly &&
                 (field.isContentEditable || !field.validity?.valid ||
                     field.value !== (field.dataset.serverValue ?? field.defaultValue ?? field.value))) {
             window.setTimeout(refreshWhenReady, 500);
@@ -6949,16 +6991,13 @@
 
     function checkVersion(version, started) {
         if (upgradePending || !clientVersion || !document.getElementById("cassini")) return;
-        // A worker started before this page was rendered is not a restart.
-        const changed = started && pageLoaded ? Number(started) > pageLoaded :
-            version && version !== clientVersion;
-        if (changed) {
+        if ((Number(started) > pageLoaded) || (version && version !== clientVersion)) {
             upgradePending = true;
-            window.setTimeout(refreshWhenReady, 250);
+            window.setTimeout(refreshWhenReady, Math.random() * 3000);
         }
     }
 
-    async function probeVersion() {
+    async function probeVersion(busAttempt = 0) {
         if (checkingVersion || document.hidden || lifetime.signal.aborted) return;
         if (!connectionNotice && (!clientVersion || upgradePending ||
                 !document.getElementById("cassini"))) return;
@@ -6969,6 +7008,7 @@
                 {cache: "no-store", signal: AbortSignal.timeout(6000)});
             const version = response.headers.get("X-Cassini-Version");
             if (response.ok && version && !lifetime.signal.aborted) {
+                busAttempt = 0;
                 connectionRestored();
                 checkVersion(version, response.headers.get("X-Cassini-Started"));
             }
@@ -6980,6 +7020,9 @@
                 window.clearTimeout(reconnectTimer);
                 reconnectDelay = Math.min(15000, reconnectDelay * 2);
                 reconnectTimer = window.setTimeout(probeVersion, reconnectDelay);
+            } else if (busAttempt && busAttempt < 5 && !lifetime.signal.aborted) {
+                reconnectTimer = window.setTimeout(
+                    () => probeVersion(busAttempt + 1), 1000 * 2 ** (busAttempt - 1));
             }
         }
     }
@@ -6988,7 +7031,9 @@
         if (connectionNotice) return probeVersion();
         if (!clientVersion || !document.getElementById("cassini") ||
                 checkingVersion || document.hidden || upgradePending) return;
-        if (busyScreen() || document.querySelector("[data-draft-pending]")) return probeVersion();
+        if (busyScreen() || document.querySelector("details[open], [data-draft-pending]")) {
+            return probeVersion();
+        }
         const focused = document.activeElement?.matches(editing);
         const screen = document.querySelector("#active-panel > [data-refresh-url]");
         if (!focused && screen && !screen.querySelector(".vs-record-chat")) {
@@ -6999,7 +7044,7 @@
                     "X-Cassini-Refresh": "idle",
                     "X-Cassini-Deferred": screen.dataset.refreshDeferred || "",
                 },
-            }).catch(() => {}); // Retry on the next visible interval.
+            }).catch(() => {}); // Retry when the page becomes visible again.
         } else {
             probeVersion();
         }
@@ -7020,8 +7065,7 @@
         }
     });
     listen(document, "visibilitychange", refreshVisibleScreen);
-    listen(window, "online", probeVersion);
-    const versionTimer = window.setInterval(refreshVisibleScreen, 30000);
+    listen(window, "online", () => probeVersion());
 
     function initializeClient() {
         listen(document, "voyager-download", function (event) {

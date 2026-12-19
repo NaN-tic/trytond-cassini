@@ -158,13 +158,15 @@ close with HTTP 204 only if the active screen still matches the browser.
 Closing the active tab loads the replacement workspace. Pending edits still
 require confirmation. The sidebar can change without disturbing the editor.
 
-On returning to a visible page and every 30 seconds, idle clients revalidate
+On returning to a visible page, idle clients revalidate
 the current clean form or first tree page. Changed views and records replace
 the screen, unchanged screens return HTTP 204. Dirty records, open dialogs,
 search drafts and extended lazy trees defer refresh. Office chat polls every
 five seconds when visible. Updates use polling.
-Static URLs include a digest of Cassini code, translations and assets. A changed
-response version schedules an automatic reload when the client is idle.
+Static URLs include a digest of Cassini code, translations and assets. A worker
+started after the page was rendered signals its startup time through the
+X-Cassini-Started header on bus and HTTP responses. The client refreshes in place with
+up to three seconds of jitter. There is no periodic screen or version timer.
 
 Reusable infrastructure
 -----------------------
