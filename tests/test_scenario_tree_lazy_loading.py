@@ -138,6 +138,8 @@ class TestTreeLazyLoading(WebTestCase):
             header.evaluate(
                 'element => getComputedStyle(element).position'),
             'sticky')
+        # The toolbar offset is measured on the next animation frame.
+        expect(header).not_to_have_css('top', '0px')
         main.evaluate('(element) => { element.scrollTop = 200; }')
         expect(header).to_be_visible()
         expect(total_row).to_be_visible()
