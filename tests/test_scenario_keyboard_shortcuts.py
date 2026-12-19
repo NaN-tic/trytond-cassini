@@ -165,7 +165,7 @@ class TestKeyboardShortcuts(WebTestCase):
         expect(page.locator('.vs-screen')).to_have_attribute(
             'data-view', 'form')
         form_input = page.locator('[data-field="name"] input')
-        form_input.press('Control+F1')
+        press_shortcut('F1', 'F1', target=form_input, ctrl=True)
         expect(page.locator('html.vs-accesskeys')).to_have_count(1)
         field = page.locator('.vs-field[data-accesskey]').first
         expect(field).to_be_visible()
