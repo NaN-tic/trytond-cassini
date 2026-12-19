@@ -1,6 +1,7 @@
 import json
 from datetime import datetime, timedelta
 from decimal import Decimal
+from pathlib import Path
 from types import SimpleNamespace
 
 from playwright.sync_api import Page, expect
@@ -71,6 +72,19 @@ class TestAssistantLoading(ChatTestCase):
                 identifier='12345678-1234-1234-1234-123456789012',
                 title='Markdown conversation')
             conversation.save()
+            png = (Path(__file__).parents[1] / 'static' / 'cassini-orbit-192.png').read_bytes()
+            pool.get('res.user').create([{
+                        'name': 'Another reader', 'login': 'another-reader',
+                        'password': cls.password,
+                        }])
+            image, disguised = pool.get('nantic.chat.artifact').create([{
+                        'conversation': conversation.id, 'name': 'spring.png',
+                        'mimetype': 'image/png', 'data': png,
+                        }, {
+                        'conversation': conversation.id, 'name': 'fake.png',
+                        'mimetype': 'image/png', 'data': b'<svg></svg>',
+                        }])
+            cls.disguised_id = disguised.id
             conversation.add_message({
                     'content': 'First **literal** <test>', 'metadata': {},
                     }, 'user')
@@ -90,7 +104,9 @@ class TestAssistantLoading(ChatTestCase):
                         '**Assistant answer**\n\n'
                         '- First item\n'
                         '- Second item\n\n'
-                        '| A | B |\n| --- | --- |\n| 1 | 2 |\n\n'
+                        '| A | B |\n| --- | --- |\n'
+                        f'| ![Spring](artifact:{image.id}) | *spring.png* |\n\n'
+                        '![External](https://example.invalid/photo.png)\n\n'
                         '```chart\n{"data":[{"type":"value","value":42}]}\n```\n\n'
                         '```chart\n{"data":[{"type":"bar","x":["A","B"],'
                         '"y":[1,2]},{"type":"bar","x":["A","B"],'
@@ -541,6 +557,31 @@ class TestAssistantLoading(ChatTestCase):
                 'element => getComputedStyle(element).backgroundColor'),
             'rgba(0, 0, 0, 0)')
         expect(assistant.locator('.vs-chat-table table')).to_be_visible()
+        photos = assistant.locator('td img.vs-chat-image')
+        expect(photos).to_have_count(2)
+        expect(assistant.locator('img[alt="External"]')).to_have_count(0)
+        photos.first.scroll_into_view_if_needed()
+        photos.first.evaluate('image => image.decode()')
+        url = self.base_url + photos.first.get_attribute('src')
+        self.assertEqual(page.request.get(url).headers['content-type'], 'image/png')
+        prefix, _, image_id = url.rsplit('/', 2)
+        self.assertEqual(page.request.get(
+                f'{prefix}/image/{self.disguised_id}').status, 415)
+        self.assertEqual(page.request.get(
+                f"{prefix.rsplit('/', 1)[0]}/0/image/{image_id}").status, 404)
+        guest = page.context.browser.new_context()
+        try:
+            self.assertEqual(guest.request.get(url, max_redirects=0).status, 302)
+            reader = guest.new_page()
+            reader.goto(f'{self.base_url}/{self.database}/cassini/')
+            reader.locator('#username').fill('another-reader')
+            reader.get_by_role('button', name='Sign in').click()
+            reader.locator('#password').fill(self.password)
+            reader.get_by_role('button', name='Sign in').click()
+            reader.wait_for_url('**/cassini/app')
+            self.assertEqual(guest.request.get(url, max_redirects=0).status, 404)
+        finally:
+            guest.close()
         references = assistant.locator('details', has_text='Reference one')
         expect(references.locator('summary')).to_have_css('cursor', 'pointer')
         references.locator('summary').click()
