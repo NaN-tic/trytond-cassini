@@ -70,9 +70,19 @@ class TestPartyNavigation(WebTestCase):
         rows = page.locator('.vs-active-panel .vs-row')
         loaded = rows.count()
         self.assertLess(loaded, 110)
+        page.locator('.vs-tree-loader').evaluate("""loader => {
+            const observer = loader._cassiniObserver;
+            const disconnect = observer.disconnect.bind(observer);
+            window.loaderDisconnected = false;
+            observer.disconnect = () => {
+                disconnect();
+                window.loaderDisconnected = true;
+            };
+        }""")
         rows.last.dispatch_event('dblclick')
         name = page.locator('.vs-screen [data-field="name"] input').first
         expect(name).to_have_value(f'Customer {loaded - 1:03d}')
+        self.assertTrue(page.evaluate('window.loaderDisconnected'))
         page.get_by_role('button', name='Next record', exact=True).click()
         expect(name).to_have_value(f'Customer {loaded:03d}')
         page.reload()

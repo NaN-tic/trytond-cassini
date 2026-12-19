@@ -83,7 +83,7 @@ class TestTreeLazyLoading(WebTestCase):
         expect(rows).to_have_count(100)
         loader = page.locator('.vs-tree-loader')
         expect(loader).to_have_attribute(
-            'hx-trigger', 'intersect once root:.vs-main')
+            'hx-trigger', 'cassini-tree-visible once')
         expect(loader).to_have_attribute('hx-target', 'this')
         self.assertIsNone(loader.get_attribute('hx-select'))
         loader_cell = loader.locator('td')
