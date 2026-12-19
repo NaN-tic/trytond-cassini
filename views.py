@@ -2638,8 +2638,7 @@ class ViewRenderer:
                             'cassini.load.tree.records')
                         LoadTreeRecords(
                             tab=tab['id'], render=False).render_lazy(
-                                hx_trigger=(
-                                    'intersect once root:.vs-main'),
+                                hx_trigger='cassini-tree-visible once',
                                 colspan=len(columns) + 2)
                 if not replace_rows and (not partial_tree or not lazy_tree) and any(
                         node.tag == 'field'
