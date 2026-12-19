@@ -74,7 +74,7 @@ class TestDocumentWidget(WebTestCase):
                             '<field name="boolean_value" invisible="1"/>'
                             '</group>'
                             '<group id="status" col="8" colspan="4">'
-                            '<button name="mark" string="Previous"/>'
+                            '<button name="mark" string="Open" icon="tryton-open"/>'
                             '<field name="selection_value"/>'
                             '<button name="mark" string="Next"/>'
                             '<label name="currency_value"/>'
@@ -195,6 +195,13 @@ class TestDocumentWidget(WebTestCase):
         page.locator('[data-panel-option="menu"]').click()
         expect(page.locator('#cassini')).to_have_class(
             re.compile(r'\bvs-panel-none\b'))
+        opener = page.locator('.vs-record-button', has_text='Open')
+        left_gap, right_gap = opener.evaluate('''button => {
+            const box = button.getBoundingClientRect();
+            return [button.firstElementChild.getBoundingClientRect().left - box.left,
+                box.right - button.lastElementChild.getBoundingClientRect().right];
+        }''')
+        self.assertGreaterEqual(min(left_gap, right_gap), 13)
         invoice = page.get_by_role('button', name='Invoice', exact=True)
         changes = page.get_by_role('button', name='Canvis de tasques de prova')
         expect(changes).to_be_visible()
