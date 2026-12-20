@@ -4126,6 +4126,25 @@ td > .vs-tree-content {
     border: 0;
 }
 
+.vs-assistant-undo {
+    align-self: flex-end;
+}
+
+.vs-chat-undo {
+    display: none;
+}
+
+.vs-panel-help:has(#assistant-chat) .vs-assistant-undo {
+    display: none;
+}
+
+.vs-panel-help:has(#assistant-undo) .vs-chat-undo {
+    display: inline-flex;
+    align-self: center;
+    flex-shrink: 0;
+    margin-block: .4rem;
+}
+
 .vs-chat-messages {
     /* The conversation tracks its own reading position across swaps. */
     overflow-anchor: none;
