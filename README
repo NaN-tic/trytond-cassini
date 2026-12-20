@@ -21,6 +21,38 @@ by the server, without synchronizing later edits. Wizards and modal editors
 stay in the original browser. An empty destination also inherits the menu,
 assistant selection, theme and panel widths.
 
+Assistant interface
+-------------------
+
+When using nantic_connection, upgrade both modules to create the private
+cassini.draft.snapshot table and register interface in the standard
+read/write and all-tools groups. Custom tool lists need both user_context
+and interface to allow edits.
+
+Each request captures the regular window aliases and the current form.
+user_context and interface inspect return this snapshot even if the user
+moves to another tab. The snapshot belongs to the message and workspace
+and is removed when either is deleted.
+
+Pass interface an operations string containing a JSON array, for example::
+
+    [{"action":"open","model":"party.party","as":"customer"},
+     {"action":"new","tab":"customer"},
+     {"action":"set","values":{"name":"Sample"}},
+     {"action":"add","field":"contact_mechanisms",
+      "values":{"type":"email","email":"example@example.org"}}]
+
+Each call applies atomically. Operations default to the original tab or
+the most recently opened window within that call. Subsequent calls can
+reuse aliases. Use conversation tags for existing records. Confirm any
+prerequisite business transaction before referencing the new records.
+The interface tool never saves a business record or runs a wizard.
+
+Undo assistant changes reverses the latest message's operations together
+and leaves unrelated tabs intact. Changes to an affected draft, including
+saving it, can invalidate undo. Confirmed business transactions remain
+independent. Closing a tab with unsaved changes is refused.
+
 Client capabilities
 -------------------
 

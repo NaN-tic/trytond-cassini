@@ -1,0 +1,248 @@
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from playwright.sync_api import expect
+import trytond.config as config
+from trytond.pool import Pool
+from trytond.transaction import Transaction
+
+from trytond.modules.cassini.tests.tools import ChatTestCase
+from trytond.modules.voyager.tests.tools import browser
+
+
+class TestAssistantDraft(ChatTestCase):
+    modules = [*ChatTestCase.modules, "party"]
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        with Transaction().start(cls.database, 1) as transaction:
+            pool = Pool()
+            action, = pool.get('ir.action.act_window').create([{
+                'name': 'Draft groups', 'res_model': 'res.group',
+                'domain': '[]', 'context': '{}', 'search_value': '[]',
+                }])
+            pool.get('ir.ui.menu').create([{
+                'name': 'Draft groups', 'action': str(action),
+                }])
+            transaction.commit()
+
+    @browser()
+    def test(self, page):
+        self.addCleanup(config.set, 'queue', 'worker', config.get('queue', 'worker'))
+        config.set('queue', 'worker', 'True')
+        self.addCleanup(config.set, 'bus', 'allow_subscribe',
+            config.get('bus', 'allow_subscribe'))
+        config.set('bus', 'allow_subscribe', 'True')
+        subscriptions = []
+        page.route('**/bus', lambda route: subscriptions.append(route))
+        self.login(page)
+        page.locator('[data-panel-option="menu"]').click()
+        page.get_by_role('button', name='Draft groups', exact=True).click()
+        page.get_by_role('button', name='New', exact=True).click()
+        name = page.locator('[data-field="name"] input')
+        expect(name).to_be_focused()
+        name.fill('Unsaved group')
+        search = page.get_by_label('Global search')
+        search.fill('Improve the current name')
+        expect(page.locator('[data-global-search-assistant-tip]')).to_be_visible()
+        with page.expect_response(lambda r: r.url.endswith('/help/chat')) as response:
+            search.press('Enter')
+        self.assertTrue(response.value.ok, response.value.text()[:300])
+        chat = page.locator('#assistant-chat')
+        identifier = chat.get_attribute('data-conversation')
+        from trytond.modules.nantic_connection.chat import Assistant
+        with Transaction().start(self.database, 1) as transaction:
+            pool = Pool()
+            conversation, = pool.get('nantic.chat.conversation').search([
+                ('identifier', '=', identifier)])
+            tools = conversation.get_tools()
+            content = tools['user_context'].execute(conversation)[0]
+            self.assertIn('Unsaved group', content)
+            self.assertIn('"is_new": true', content)
+            transaction.commit()
+        with Transaction().start(self.database, 1) as transaction:
+            conversation = pool.get('nantic.chat.conversation')(conversation.id)
+            assistant = Assistant(conversation, {})
+            call = SimpleNamespace(tool_calls={'edit': {
+                'name': 'interface', 'arguments': {'operations':
+                    '[{"action":"set","values":{"name":"Improved group"}}]'},
+                }})
+            try:
+                with patch('trytond.bus.Bus.publish') as publish:
+                    blocked = assistant.run_tool_message(
+                        call, forced_transaction_block_id='pending')
+                    self.assertIn('Not applied', blocked['result']['edit']['content'])
+                    publish.assert_not_called()
+                    result = assistant.run_tool_message(call)
+                self.assertIn('Improved group', result['result']['edit']['content'])
+                self.assertIsNone(result['state'])
+            finally:
+                assistant.stop_tools_transaction()
+            channel, message = publish.call_args.args
+            self.assertIn('Unsaved group', tools['user_context'].execute(conversation)[0])
+            self.assertFalse(pool.get('res.group').search([('name', '=', 'Improved group')]))
+            transaction.commit()
+        subscriptions[-1].fulfill(json={'channel': channel,
+            'message': dict(message, message_id='change')})
+        expect(name).to_have_value('Improved group')
+        undo = chat.get_by_role('button', name='Undo assistant changes')
+        expect(undo).to_be_visible()
+        desktop = page.viewport_size
+        page.set_viewport_size({'width': 390, 'height': 780})
+        expect(page.locator('#assistant-undo button')).to_be_in_viewport()
+        page.locator('[data-panel-option="help"]').click()
+        expect(undo).to_be_in_viewport()
+        undo.click()
+        expect(undo).to_be_hidden()
+        page.set_viewport_size(desktop)
+        expect(name).to_have_value('Unsaved group')
+        expect(page.get_by_role('button', name='Save', exact=True)).to_be_enabled()
+
+        # Once the user saves, even the same tab cannot reuse the old draft.
+        page.get_by_role('button', name='Save', exact=True).click()
+        expect(page.get_by_role('button', name='Save', exact=True)).to_be_disabled()
+        with Transaction().start(self.database, 1):
+            conversation = pool.get('nantic.chat.conversation')(conversation.id)
+            result = tools['interface'].execute(conversation, [
+                {'action': 'set', 'values': {'name': 'Stale'}}])
+            self.assertTrue(result[3])
+            self.assertIn('no longer available', result[0])
+        name.fill('Manual edit')
+        search.fill('Edit this group again')
+        with page.expect_response('**/help/chat'):
+            search.press('Enter')
+        expect(chat).not_to_have_attribute('data-conversation', identifier)
+        identifier = chat.get_attribute('data-conversation')
+        # A second tab for the same model must not retarget this request.
+        page.locator('[data-panel-option="menu"]').click()
+        page.get_by_role('button', name='Draft groups', exact=True).click()
+        expect(page.locator('.vs-tab')).to_have_count(2)
+        page.get_by_role('button', name='New', exact=True).click()
+        expect(name).to_have_value('')
+        with Transaction().start(self.database, 1) as transaction:
+            conversation, = pool.get('nantic.chat.conversation').search([
+                ('identifier', '=', identifier)])
+            tools = conversation.get_tools()
+            content = tools['user_context'].execute(conversation)[0]
+            self.assertIn('Manual edit', content)
+            self.assertIn('"is_new": false', content)
+            parent, = pool.get('res.group').create([{'name': 'Confirmed group'}])
+            tag = pool.get('nantic.chat.reference').get_or_create_llm_id(
+                parent, conversation=conversation)
+            transaction.commit()
+        with Transaction().start(self.database, 1) as transaction:
+            conversation = pool.get('nantic.chat.conversation')(conversation.id)
+            with transaction.set_context(nantic_chat_provisional_record_keys=[
+                    f'res.group:{parent.id}']):
+                rejected = tools['interface'].execute(conversation, [
+                    {'action': 'set', 'values': {'parent': tag}}])
+                self.assertTrue(rejected[3])
+            result = tools['interface'].execute(conversation, [
+                {'action': 'set', 'values': {'name': 'Must roll back'}},
+                {'action': 'set', 'values': {'users': 'invalid'}}])
+            self.assertTrue(result[3])
+            with patch('trytond.bus.Bus.publish') as publish:
+                result = tools['interface'].execute(conversation, [
+                    {'action': 'set', 'values': {'parent': tag.strip('§')}}])
+            self.assertFalse(result[3], result)
+            channel, message = publish.call_args.args
+            transaction.commit()
+        expect(name).to_have_value('')
+        page.locator('.vs-tab-title').first.click()
+        expect(name).to_have_value('Manual edit')
+        parent_field = page.locator('[data-field="parent"] input:visible')
+        expect(parent_field).to_have_value('Confirmed group')
+        page.get_by_role('button', name='Undo assistant changes').click()
+        expect(parent_field).to_have_value('')
+        expect(name).to_have_value('Manual edit')
+
+        # Separate calls for one request share a single undo. The unrelated
+        # second draft must survive both an invalid batch and the undo.
+        search.fill('Prepare a third group')
+        with page.expect_response('**/help/chat'):
+            search.press('Enter')
+        expect(chat).not_to_have_attribute('data-conversation', identifier)
+        identifier = chat.get_attribute('data-conversation')
+        with Transaction().start(self.database, 1) as transaction:
+            conversation, = pool.get('nantic.chat.conversation').search([
+                ('identifier', '=', identifier)])
+            user_tag = pool.get('nantic.chat.reference').get_or_create_llm_id(
+                pool.get('res.user')(1), conversation=conversation)
+            transaction.commit()
+        with Transaction().start(self.database, 1) as transaction:
+            conversation = pool.get('nantic.chat.conversation')(conversation.id)
+            interface = conversation.get_tools()['interface']
+            result = interface.execute(conversation, [
+                {'action': 'open', 'model': 'res.group', 'as': 'groups'},
+                {'action': 'search', 'text': 'Confirmed group'},
+                {'action': 'sort', 'field': 'name', 'direction': 'DESC'},
+                {'action': 'open', 'model': 'res.group', 'as': 'created'},
+                {'action': 'new'},
+                {'action': 'set', 'values': {'name': 'Prepared group'}},
+                {'action': 'add', 'field': 'users', 'record': user_tag}])
+            self.assertFalse(result[3], result)
+            self.assertIn('Prepared group', result[0])
+            result = interface.execute(conversation, [
+                {'action': 'close', 'tab': 'groups'},
+                {'action': 'close', 'tab': 'created'}])
+            self.assertTrue(result[3])
+            with patch('trytond.bus.Bus.publish') as publish:
+                result = interface.execute(conversation, [
+                    {'action': 'close', 'tab': 'groups'},
+                    {'action': 'remove', 'tab': 'created', 'field': 'users', 'index': 0},
+                    {'action': 'open', 'model': 'party.party', 'as': 'party'},
+                    {'action': 'new'},
+                    {'action': 'set', 'values': {'name': 'Draft party'}},
+                    {'action': 'add', 'field': 'contact_mechanisms',
+                        'values': {'type': 'phone', 'other_value': '123456789'}},
+                    {'action': 'focus', 'tab': 'created', 'field': 'name'}])
+            self.assertFalse(result[3], result)
+            self.assertFalse(pool.get('res.group').search([('name', '=', 'Prepared group')]))
+            transaction.commit()
+            self.assertIn('123456789', result[0])
+            channel, message = publish.call_args.args
+        subscriptions[-1].fulfill(json={'channel': channel,
+            'message': dict(message, message_id='batch')})
+        expect(page.locator('.vs-tab')).to_have_count(4)
+        expect(name).to_have_value('Prepared group')
+        page.get_by_role('button', name='Undo assistant changes').click()
+        expect(page.locator('.vs-tab')).to_have_count(2)
+        expect(name).to_have_value('Manual edit')
+
+        # A clean tab closed by the assistant can be restored at its position.
+        page.locator('[data-panel-option="menu"]').click()
+        page.get_by_role('button', name='Draft groups', exact=True).click()
+        expect(page.locator('.vs-tab')).to_have_count(3)
+        search.fill('Close the groups window')
+        with page.expect_response('**/help/chat'):
+            search.press('Enter')
+        expect(chat).not_to_have_attribute('data-conversation', identifier)
+        identifier = chat.get_attribute('data-conversation')
+        with Transaction().start(self.database, 1) as transaction:
+            conversation, = pool.get('nantic.chat.conversation').search([
+                ('identifier', '=', identifier)])
+            reference = pool.get('nantic.chat.reference')
+            menu, = pool.get('ir.ui.menu').search([('name', '=', 'Draft groups')])
+            menu_tag = reference.get_or_create_llm_id(menu, conversation=conversation)
+            group_tag = reference.get_or_create_llm_id(parent, conversation=conversation)
+            transaction.commit()
+        with Transaction().start(self.database, 1) as transaction:
+            conversation = pool.get('nantic.chat.conversation')(conversation.id)
+            interface = conversation.get_tools()['interface']
+            result = interface.execute(conversation, [
+                {'action': 'close'},
+                {'action': 'open', 'menu': menu_tag, 'as': 'list'},
+                {'action': 'search', 'domain': [['name', '=', 'Confirmed group']]},
+                {'action': 'select', 'records': [group_tag]},
+                {'action': 'switch', 'view': 'form'},
+                {'action': 'highlight', 'field': 'name'}])
+            self.assertFalse(result[3], result)
+            self.assertIn('Confirmed group', result[0])
+            result = interface.execute(conversation, [{'action': 'undo'}])
+            self.assertFalse(result[3], result)
+            transaction.commit()
+        page.reload()
+        expect(page.locator('.vs-tab')).to_have_count(3)
+        expect(page.locator('.vs-row').first).to_be_visible()
+        expect(page.get_by_role('button', name='Undo assistant changes')).to_have_count(0)

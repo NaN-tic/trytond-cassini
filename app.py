@@ -3057,6 +3057,9 @@ class HelpPanel(CassiniEndpoint):
                             hx_post=ChatRequest.url(response=response),
                             hx_target='#help-panel',
                             hx_swap='outerHTML')
+            # The workspace owns the current undo target, even when hidden on mobile.
+            button(_('Undo assistant changes'), type='submit', form='assistant-undo',
+                cls='vs-button vs-chat-undo')
             with form(
                     id='chat-form', cls='vs-chat-form',
                     enctype='multipart/form-data',
@@ -3565,8 +3568,13 @@ class ChatRequest(CassiniEndpoint):
             }
         if self.response in {'accepted', 'denied'}:
             body['response'] = self.response
+            original = conversation.get_last_message_of('user')
+            if original:
+                body['metadata'] = dict(original.metadata or {})
         conversation.mark_assistant_messages_as_read()
-        conversation.queue_request(body)
+        if conversation.queue_request(body) and 'response' not in body:
+            Pool().get('cassini.draft.snapshot').capture(
+                self.engine, tab, conversation.get_last_message_id())
         state['conversation'] = identifier
         if from_search:
             shell = self.engine.interface.component('shell')
@@ -3654,11 +3662,16 @@ class ChatRefresh(CassiniEndpoint):
         conversation = panel.conversation(state.get('conversation'))
         headers = current_request().headers
         if (not conversation or state.get('section') != 'assistant'
-                or headers.get('X-Cassini-Conversation') != conversation.identifier
-                or headers.get('X-Cassini-Chat-Revision')
-                == panel.chat_revision(conversation)):
+                or headers.get('X-Cassini-Conversation') != conversation.identifier):
             return Response('', status=204)
-        return html_response(panel.chat(conversation, state, True))
+        # Reconcile a missed bus event using the existing chat poll.
+        change = self.engine.interface.data.get('assistant_change')
+        extra = {}
+        if change:
+            extra['X-Cassini-Draft'] = f'{self.engine.workspace.id}:' + change['revision']
+        if headers.get('X-Cassini-Chat-Revision') == panel.chat_revision(conversation):
+            return Response('', status=204, headers=extra)
+        return html_response(panel.chat(conversation, state, True), headers=extra)
 
 
 class ChatNew(CassiniEndpoint):
@@ -7075,37 +7088,10 @@ class X2ManyAction(CassiniEndpoint):
                 update_value = True
             current = str(record_id)
         elif self.action == 'new':
-            Relation = Pool().get(definition['relation'])
             relation_view = renderer.x2many_view(
                 definition, attributes, state.get('view', modes[0]))
-            field_names = [
-                name for name in relation_view.get('fields', {})
-                if name in Relation._fields]
-            context = self.engine.context(
-                decode_value(tab.get('context', {})))
-            with Transaction().set_context(context):
-                defaults = Relation.default_get(field_names)
-                defaults.update(renderer.relation_defaults(definition))
-                relation_field = (
-                    definition.get('relation_field')
-                    or getattr(field, 'field', None))
-                record_values = self.engine._record_values(
-                    Relation, defaults)
-                changed_defaults = set(defaults)
-                if relation_field:
-                    record_values[relation_field] = self.engine.relation_parent(
-                        tab, stored)
-                    changed_defaults.add(relation_field)
-                relation_record = Relation(**record_values)
-                if changed_defaults:
-                    relation_record.on_change(changed_defaults)
-                dependent = self.engine._dependent_fields(
-                    relation_view, changed_defaults)
-                if dependent:
-                    relation_record.on_change_with(dependent)
-                defaults.update(relation_record._default_values)
-                if relation_field:
-                    defaults.pop(relation_field, None)
+            defaults = self.engine.new_relation_values(
+                tab, stored, renderer, definition, field, relation_view)
             current = 'new-%s' % uuid.uuid4().hex
             defaults['__key__'] = current
             relation_values.append(defaults)
@@ -7787,6 +7773,28 @@ class DuplicateRecord(CassiniEndpoint):
         engine.duplicate(self.tab)
         tab = engine.interface.get_tab(self.tab)
         return screen_response(engine, tab)
+
+
+class UndoDraft(CassiniEndpoint):
+    'Undo Assistant Changes'
+    __name__ = 'cassini.undo.draft'
+    _url = '/help/chat/undo-draft/<int:snapshot>'
+    _method = ['POST']
+
+    snapshot = fields.Integer('Snapshot')
+
+    @handle_endpoint_errors
+    def render(self):
+        engine = self.engine
+        change = engine.interface.data.get('assistant_change', {})
+        if self.snapshot:
+            if change.get('id') != self.snapshot:
+                return Response('', status=204)
+            with without_check_access():
+                snapshot = Pool().get('cassini.draft.snapshot')(self.snapshot)
+            snapshot.undo(engine)
+        return workspace_response(engine,
+            {'HX-Replace-Url': active_workspace_url(engine)})
 
 
 class ReloadTab(CassiniEndpoint):
