@@ -129,6 +129,19 @@ class TestTreePageSelection(WebTestCase):
         self.assertIn('Lazy record 0999', copied[-1])
         expect(rows).to_have_count(32)
 
+        desktop = page.viewport_size
+        page.set_viewport_size({'width': 390, 'height': 760})
+        expect(rows.first.locator('.vs-rec-name')).to_be_visible()
+        page.evaluate('window.copied = null')
+        page.locator('.vs-column-popup > summary').click()
+        page.get_by_role('menuitem', name='Copy Selected Records').click()
+        page.wait_for_function('() => Boolean(window.copied)', timeout=15000)
+        page.evaluate('window.finishCopy()')
+        self.assertEqual(page.evaluate('window.copied').splitlines(), [
+                'Lazy record %04d' % i for i in range(1000) if i != 1])
+        expect(rows).to_have_count(32)
+        page.set_viewport_size(desktop)
+
         page.locator('.vs-window-title').click()
         page.get_by_role('menuitem', name='Export', exact=True).click()
         dialog = page.get_by_role('dialog', name='CSV Export: Cassini Lazy Tree')
