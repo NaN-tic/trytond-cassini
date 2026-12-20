@@ -7021,7 +7021,7 @@ td > .vs-tree-content {
 
     /* Leave room for labels on narrow lists. Explicit and saved widths win. */
     .vs-screen[data-view="tree"] > .vs-table-wrap > .vs-resizable-table
-            > colgroup > col[data-column-field] {
+            > colgroup > col:is([data-column-field], [data-column-button]) {
         width: 7rem;
     }
 
@@ -7233,7 +7233,7 @@ td > .vs-tree-content {
         overflow: visible;
     }
 
-    .vs-form:is([data-record-key], #preferences-form, .vs-wizard-content) .vs-x2many-table > colgroup > col[data-column-field] {
+    .vs-form:is([data-record-key], #preferences-form, .vs-wizard-content) .vs-x2many-table > colgroup > col:is([data-column-field], [data-column-button]) {
         width: 7rem;
     }
 
