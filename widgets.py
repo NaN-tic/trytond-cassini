@@ -1074,9 +1074,8 @@ class WidgetRenderer:
                     key in selected for key, _label in choices)
                 if (
                         not multiple
-                        and (
-                            not required
-                            or not has_selected_choice)):
+                        and (not required or not has_selected_choice)
+                        and not any(key in (None, '') for key, _ in choices)):
                     option('', value='', selected=value in (None, ''))
                 for key, title in choices:
                     option(

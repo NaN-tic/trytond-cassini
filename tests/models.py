@@ -86,6 +86,7 @@ class Widget(ModelSQL, ModelView):
     readonly_url_value = fields.Function(
         fields.Char('Readonly URL'), 'get_readonly_url_value')
     selection_value = fields.Selection([
+            (None, ''),
             ('draft', 'Draft'),
             ('marked', 'Marked'),
             ], 'Selection')
