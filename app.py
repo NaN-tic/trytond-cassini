@@ -1951,7 +1951,7 @@ class Shell(CassiniEndpoint):
                                 hx_post=Pool().get(
                                     'cassini.open.'
                                     'notifications').url(),
-                                hx_target='#cassini',
+                                hx_target='#workspace',
                                 hx_swap='outerHTML'):
                             icon('notification')
                         with a(
@@ -2467,12 +2467,14 @@ class OpenNotifications(CassiniEndpoint):
             'limit': 100,
             }
         tab = self.engine.open_action(action)
-        self.engine.interface.component('shell', {})['user_menu'] = False
+        state = self.engine.interface.component('shell', {})
+        state['user_menu'] = False
         self.engine.save()
-        return html_response(
-            Pool().get('cassini.shell')(render=False).render_app(),
+        shell = Pool().get('cassini.shell')(render=False)
+        return workspace_response(self.engine,
             {'HX-Push-Url': Pool().get(
-                    'cassini.activate.tab').url(tab=tab['id'])})
+                    'cassini.activate.tab').url(tab=tab['id'])},
+            extra_fragments=[Fragment('user-menu-host', shell.user_menu(state))])
 
 
 def nan_popup_menu():
