@@ -779,6 +779,10 @@ class TestAssistantLoading(ChatTestCase):
         self.assertLessEqual(menu['x'] + menu['width'], 390)
         self.assertGreater(nan_item.bounding_box()['y'],
             new_conversation.bounding_box()['y'])
+        self.assertGreater(nan_item.bounding_box()['x'],
+            new_conversation.bounding_box()['x'])
+        expect(page.locator('#help-section-actions .vs-new-conversation-group')
+            ).to_have_css('border-bottom-style', 'solid')
         nan_item.click()
         expect(chat.locator('.vs-nan-conversation-pill')).to_contain_text(nan_name)
         expect(page.locator('#help-section-actions')).to_be_hidden()
