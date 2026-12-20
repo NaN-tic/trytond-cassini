@@ -197,6 +197,12 @@ class TestPartyEmbeddedEditing(WebTestCase):
             contacts.get_by_role('checkbox', name='Select all records').check()
         contacts.locator('.vs-column-popup > summary').click()
         contacts.get_by_role('menuitem', name='Copy Selected Records').click()
+        names = contacts.locator('.vs-x2many-row').evaluate_all(
+            'rows => rows.map(row => row.dataset.recName)')
+        self.assertEqual(page.evaluate('window.copied'), '\n'.join(names))
+        contacts.locator('.vs-list-layout select').select_option('table')
+        contacts.locator('.vs-column-popup > summary').click()
+        contacts.get_by_role('menuitem', name='Copy Selected Records').click()
         copied = page.evaluate('window.copied').splitlines()
         self.assertEqual(len(copied), 2)
         self.assertIn('edited@example.test', copied[0])
