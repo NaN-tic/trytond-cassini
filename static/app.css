@@ -7267,8 +7267,11 @@ td > .vs-tree-content {
         position: fixed;
         inset: auto 0 3.2rem;
         margin: 0 auto;
-        padding: .45rem;
-        overflow: visible;
+        width: min(22rem, 100vw - 1rem);
+        max-height: calc(var(--vs-viewport-height, 100dvh) - 4rem);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding: .35rem;
         border: 1px solid var(--vs-line);
         border-radius: .65rem;
         background: var(--vs-panel);
@@ -7279,23 +7282,67 @@ td > .vs-tree-content {
         margin-left: .45rem;
     }
 
-    [data-help-section="documentation"] .vs-help-heading-actions {
-        right: 25%;
-    }
-
-    [data-help-section="updates"] .vs-help-heading-actions {
-        left: 25%;
-    }
-
     [data-help-section="tickets"] .vs-help-heading-actions {
         margin-right: .45rem;
     }
 
+    .vs-help-heading-actions:popover-open,
+    .vs-help-heading-actions :is(.vs-help-heading-form, .vs-help-heading-group) {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .vs-help-heading-actions .vs-help-heading-separated {
+        margin-left: 0;
+    }
+
+    .vs-help-heading-actions :is(.vs-help-heading-button, .vs-popup-item) {
+        display: flex;
+        align-items: center;
+        gap: .75rem;
+        text-align: start;
+        width: 100%;
+        height: auto;
+        min-height: 2.75rem;
+        padding: .5rem .65rem;
+        border: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .vs-help-heading-actions .vs-help-heading-button::after {
+        content: attr(aria-label);
+    }
+
+    .vs-help-heading-actions .vs-icon {
+        flex-shrink: 0;
+    }
+
+    /* New conversation already starts the default assistant. */
+    .vs-help-heading-actions .vs-nan-toggle,
+    .vs-help-heading-actions .vs-nan-popup-menu > :first-child {
+        display: none;
+    }
+
     .vs-help-heading-actions .vs-nan-popup-menu {
-        inset: auto auto calc(100% + .65rem) 0;
-        min-width: min(20rem, 100vw - 2rem);
-        max-height: min(24rem, 100dvh - 11rem);
-        max-width: calc(100vw - 2rem);
+        position: static;
+        display: block;
+        width: auto;
+        min-width: 0;
+        max-width: none;
+        max-height: none;
+        overflow: visible;
+        border: 0;
+        padding: 0;
+        box-shadow: none;
+        animation: none;
+    }
+
+    .vs-nan-popup-menu .vs-popup-item::before {
+        content: "";
+        flex: 0 0 24px;
+        height: 24px;
+        mask: url("/cassini-help-icons/goblin.svg") center / contain no-repeat;
+        background: var(--vs-icon-color);
     }
 
     .vs-help-current {
@@ -7498,8 +7545,7 @@ td > .vs-tree-content {
             animation: vs-unfold 155ms cubic-bezier(.2, .8, .25, 1);
         }
 
-        .vs-row-tools.vs-open-up,
-        .vs-help-heading-actions .vs-nan-popup-menu {
+        .vs-row-tools.vs-open-up {
             --vs-reveal-from: inset(75% -2rem 0);
         }
     }

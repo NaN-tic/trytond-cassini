@@ -245,6 +245,13 @@ class TestConversationNavigation(ChatTestCase):
             self.assertEqual(arrow, 'solid')
             current.click()
             expect(actions).to_be_visible()
+            buttons = actions.locator('button.vs-help-heading-button:visible')
+            self.assertTrue(buttons.evaluate_all("""items => items.length > 0 &&
+                items.every((button, i) =>
+                    getComputedStyle(button, '::after').content ===
+                        JSON.stringify(button.getAttribute('aria-label')) &&
+                    (!i || button.offsetTop >= items[i-1].offsetTop + items[i-1].offsetHeight))
+                """))
             page.wait_for_function(arrow_settled, arg=True, timeout=5000)
             popup = actions.bounding_box()
             self.assertLessEqual(popup['y'] + popup['height'], boxes[0]['y'])

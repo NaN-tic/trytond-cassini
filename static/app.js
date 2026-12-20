@@ -374,6 +374,15 @@
     ]);
     listen(document, "toggle", function (event) {
         const menu = event.target;
+        if (menu.id === "help-section-actions") {
+            const choices = menu.querySelector(".vs-nan-popup");
+            if (choices) {
+                choices.open = event.newState === "open";
+                if (choices.open) {
+                    window.htmx.trigger(choices.querySelector("summary"), "cassini-refresh-nans");
+                }
+            }
+        }
         if (!menu.open && menu.matches("details.vs-column-popup")) {
             delete menu.dataset.restored;
         }
@@ -6106,6 +6115,8 @@
         }
     });
     listen(document, "click", function (event) {
+        event.target.closest?.(".vs-help-heading-actions:popover-open button")
+            ?.closest("[popover]").hidePopover();
         const option = event.target.closest?.("[data-panel-option]");
         if (!option) return;
         if (compactLayout.matches && document.querySelector("#workspace-tabs .vs-tab")) {
@@ -6433,7 +6444,8 @@
             try { localStorage.setItem(document.documentElement.dataset.themeKey, theme); } catch {}
         }
         // The summary click precedes the native details toggle.
-        if (log.matches(".vs-nan-popup[open] > .vs-nan-toggle")) {
+        if (log.matches(".vs-nan-popup[open] > .vs-nan-toggle") &&
+                event.detail.triggeringEvent?.type === "click") {
             event.preventDefault();
             return;
         }

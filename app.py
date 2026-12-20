@@ -2688,6 +2688,7 @@ class HelpPanel(CassiniEndpoint):
                                 title=_('Start with a NaN'),
                                 aria_label=_('Choose a NaN'),
                                 hx_post=HelpNanOptions.url(),
+                                hx_trigger='click, cassini-refresh-nans',
                                 hx_target='next .vs-nan-popup-menu',
                                 hx_select='.vs-nan-popup-menu > *',
                                 hx_swap='innerHTML'):
