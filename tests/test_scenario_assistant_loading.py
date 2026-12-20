@@ -769,16 +769,19 @@ class TestAssistantLoading(ChatTestCase):
         tools.click()
         expect(chat.get_by_role('button', name='Attach files')).to_be_visible()
         tools.click()
-        page.locator('.vs-help-current').click()
-        with page.expect_response(
-                lambda response: '/help/nans' in response.url):
-            nan_toggle.click()
+        with page.expect_response('**/help/nans'):
+            page.locator('.vs-help-current').click()
+        expect(nan_toggle).to_be_hidden()
         expect(nan_item).to_be_visible()
-        menu = nan_item.locator('..').bounding_box()
+        expect(page.get_by_role('menuitem', name='Default')).to_be_hidden()
+        menu = page.locator('#help-section-actions').bounding_box()
         self.assertGreaterEqual(menu['x'], 0)
         self.assertLessEqual(menu['x'] + menu['width'], 390)
-        nan_toggle.click()
-        page.keyboard.press('Escape')
+        self.assertGreater(nan_item.bounding_box()['y'],
+            new_conversation.bounding_box()['y'])
+        nan_item.click()
+        expect(chat.locator('.vs-nan-conversation-pill')).to_contain_text(nan_name)
+        expect(page.locator('#help-section-actions')).to_be_hidden()
         page.set_viewport_size(desktop)
 
         conversations = page.get_by_role(
@@ -856,6 +859,7 @@ class TestAssistantLoading(ChatTestCase):
             '.vs-tab', has_text='NaNs & Elves')).to_be_visible()
 
         new_conversation.click()
+        expect(heading).not_to_contain_text(nan_name)
         expect(heading.locator('.vs-conversation-title')).to_have_text(
             'New conversation')
         notify.select_option('never')
