@@ -6619,6 +6619,12 @@ td > .vs-tree-content {
         height: var(--vs-viewport-height, 100dvh);
     }
 
+    #help-section-documentation,
+    #help-section-updates {
+        padding-top: calc(.55rem + var(--vs-bars-offset, 0px));
+        overflow-anchor: none;
+    }
+
     .vs-chat-messages {
         padding-top: calc(.25rem + var(--vs-bars-offset, 0px));
         min-height: 0;
