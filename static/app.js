@@ -4862,6 +4862,7 @@
             ".vs-window-heading[data-selected-count]");
         const count = Number(heading?.dataset.selectedCount);
         const remote = loader && count > rows.length;
+        const namesOnly = table.dataset.layout === "name";
         copyingTreeRecords = true;
         const notice = document.createElement("div");
         notice.className = "vs-notice vs-copy-pending";
@@ -4877,12 +4878,15 @@
             if (remote) {
                 const url = new URL(loader.getAttribute("hx-get"), location.href);
                 url.searchParams.set("clipboard", "true");
+                if (namesOnly) url.searchParams.set("layout", "name");
                 const response = await actionFetch(url);
                 if (!response.ok || !response.headers.get("content-type")
                         ?.startsWith("text/plain")) {
                     throw new Error();
                 }
                 data = await response.text();
+            } else if (namesOnly) {
+                data = rows.map(row => row.dataset.recName).join("\n");
             } else {
                 data = rows.map(function (row) {
                     return Array.from(row.children).reduce(

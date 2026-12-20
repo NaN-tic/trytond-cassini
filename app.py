@@ -5391,6 +5391,10 @@ class LoadTreeRecords(CassiniEndpoint):
             extra = dict(tab, records={}, record_order=[], selected=[], order=None)
             self.engine.load_tab(extra, ids=missing, refresh_count=False)
             records.update(extra['records'])
+        if current_request().args.get('layout') == 'name':
+            names = (records[key]['values'].get('rec_name') or key
+                for key in keys)
+            return Response('\n'.join(names), content_type='text/plain')
         view = decode_value(tab['view'])
         root = parse_architecture(view)
         renderer = ViewRenderer(self.engine.interface)
