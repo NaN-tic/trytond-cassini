@@ -1,5 +1,6 @@
 import csv
 import io
+from urllib.parse import quote
 
 from playwright.sync_api import Page, expect
 from trytond.pool import Pool
@@ -32,6 +33,18 @@ class TestConversationNavigation(ChatTestCase):
                         '```xml\n<example/>\n```'}, 'assistant')
             group, other = pool.get('res.group').create([
                     {'name': 'Assistant changes'}, {'name': 'No conversation'}])
+            cls.group_id = group.id
+            domain = quote(f'[["id","in",[{group.id}]]]')
+            conversation.add_message({
+                'content': ('🤔 *Finding groups*\n\n***\n'
+                    '<details class="chat-details"><summary>References</summary>\n'
+                    f'- <a href="/#{cls.database}/model/res.group;domain={domain}">'
+                    'Matching groups</a>\n</details>'),
+                }, 'assistant')
+            conversation.add_message({
+                'content': (f'[Open group]({group.__href__})\n\n'
+                    f'[External](https://example.org/#{cls.database}/model/res.group/1)'),
+                }, 'assistant')
             action, = pool.get('ir.action.act_window').create([{
                         'name': 'History groups', 'res_model': 'res.group',
                         'domain': '[["id","in",[%d,%d]]]' % (group.id, other.id),
@@ -91,7 +104,7 @@ class TestConversationNavigation(ChatTestCase):
             row = rows.filter(has_text=title)
             row.get_by_role('button', name='Open', exact=True).click()
             expect(chat.get_by_role('link', name=title)).to_be_visible()
-            expect(chat.locator('.vs-chat-assistant')).to_contain_text(
+            expect(chat.locator('.vs-chat-assistant').first).to_contain_text(
                 'Answer to ' + title)
             self.assertTrue(panel_handle.evaluate('node => node.isConnected'))
             expect(panel.locator('.vs-row-selected')).to_have_count(1)
@@ -103,7 +116,7 @@ class TestConversationNavigation(ChatTestCase):
                 f'{url}#model=nantic.chat.conversation&id={self.conversation_ids[title]}')
             page.wait_for_function(at_end, timeout=3000)
             # A late chart or diagram must not leave the end off-screen.
-            chat.locator('.vs-chat-assistant').evaluate(
+            chat.locator('.vs-chat-assistant').first.evaluate(
                 'node => node.appendChild(document.createElement("div")).style.height = "400px"')
             page.wait_for_function(at_end, timeout=3000)
             if title == 'First conversation':
@@ -129,6 +142,21 @@ class TestConversationNavigation(ChatTestCase):
         expect(panel.locator('.vs-row-selected')).to_have_count(1)
         expect(panel.locator('.vs-row-current')).to_contain_text(
             'Second conversation')
+
+        expect(chat.get_by_role('link', name='External')).to_have_attribute(
+            'target', '_blank')
+        chat.get_by_role('link', name='Open group').click()
+        expect(page.locator('.vs-tab')).to_have_count(2)
+        expect(panel.locator('[data-field="name"] input')).to_have_value('Assistant changes')
+        page.locator('.vs-tab-active .vs-tab-close').click()
+        expect(page.locator('.vs-tab')).to_have_count(1)
+        chat.get_by_text('References', exact=True).click()
+        chat.get_by_role('link', name='Matching groups').click()
+        expect(page.locator('.vs-tab')).to_have_count(2)
+        expect(rows).to_have_count(1)
+        expect(rows).to_contain_text('Assistant changes')
+        page.locator('.vs-tab-active .vs-tab-close').click()
+        expect(rows).to_have_count(2)
 
         page.locator('[data-panel-option="none"]').click()
         expect(page.locator('#help-sidebar')).to_have_count(0)
