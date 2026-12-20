@@ -1516,6 +1516,7 @@
         bars.offset = offset;
         app.style.setProperty("--vs-bars-offset", offset + "px");
         app.classList.toggle("vs-bars-hidden", offset === bars.height);
+        if (panel === "help") return; // Chat uses padding to preserve message margins.
         if (bars.content !== surface.firstElementChild) {
             bars.content?.style.removeProperty("margin-top");
             bars.content = surface.firstElementChild;
@@ -4038,6 +4039,13 @@
         let offset = saved?.offset || 0;
         let lastTop;
 
+        // The temporary padding compensating for the sliding mobile header
+        // belongs to the viewport, not to the stored message position.
+        function readingTop() {
+            return output.getBoundingClientRect().top +
+                (mobileScreen?.screen === output ? mobileScreen.offset : 0);
+        }
+
         function remember() {
             if (!output.clientHeight || output.scrollTop === lastTop) return;
             lastTop = output.scrollTop;
@@ -4045,7 +4053,7 @@
                 anchor = null;
                 return;
             }
-            const top = output.getBoundingClientRect().top;
+            const top = readingTop();
             anchor = items.find(item => item.getBoundingClientRect().bottom > top);
             if (anchor) offset = anchor.getBoundingClientRect().top - top;
         }
@@ -4053,7 +4061,7 @@
         function restore() {
             if (!output.clientHeight) return;
             output.scrollTop = anchor ? output.scrollTop +
-                anchor.getBoundingClientRect().top - output.getBoundingClientRect().top - offset
+                anchor.getBoundingClientRect().top - readingTop() - offset
                 : output.scrollHeight;
             lastTop = output.scrollTop;
             // Restoring the reading position is not a swipe.
