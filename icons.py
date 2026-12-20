@@ -34,6 +34,8 @@ def icon(name, label=None, cls='vs-icon', icon_ids=None):
                 icons = Icon.search([('name', '=', icon_name)], limit=1)
                 if not icons and name != icon_name:
                     icons = Icon.search([('name', '=', name)], limit=1)
+                    if icons:
+                        cls += ' vs-custom-icon'
                 if icons:
                     data = base64.b64encode(
                         icons[0].icon.encode('utf-8')).decode('ascii')

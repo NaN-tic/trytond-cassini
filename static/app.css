@@ -2114,6 +2114,11 @@ img:is(.vs-icon, .vs-search-result-icon, .vs-global-search-assistant-tip-icon) {
     filter: url("#vs-icon-blue");
 }
 
+/* A module can encode record status in the colors of a tree icon. */
+.vs-tree-affix > img.vs-custom-icon {
+    filter: none;
+}
+
 :is(.vs-button-primary, .vs-button-active:not(.vs-panel-option),
         .vs-chat-send, .vs-chat-stop) > svg.vs-icon {
     color: var(--vs-primary-soft);
