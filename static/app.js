@@ -1515,10 +1515,11 @@
 
     function scrollMobileBars(event) {
         const scroller = event.target;
-        if (!compactLayout.matches || !scroller.matches?.(
-                "#main-menu, #chat-output, .vs-main, .vs-wide-tree, .vs-x2many-content, .vs-attachment-preview")) return;
-        const panel = scroller.id === "main-menu" ? "menu" :
-            scroller.id === "chat-output" ? "help" : "none";
+        if (!compactLayout.matches || !scroller.matches) return;
+        const help = scroller.matches("#chat-output, #help-section-documentation, #help-section-updates");
+        if (!help && !scroller.matches(
+                "#main-menu, .vs-main, .vs-wide-tree, .vs-x2many-content, .vs-attachment-preview")) return;
+        const panel = help ? "help" : scroller.id === "main-menu" ? "menu" : "none";
         const main = panel === "none" ? scroller.closest(".vs-main") : scroller;
         const app = main?.closest("#cassini.vs-panel-" + panel);
         if (!app) return;
@@ -1554,7 +1555,7 @@
         bars.offset = offset;
         app.style.setProperty("--vs-bars-offset", offset + "px");
         app.classList.toggle("vs-bars-hidden", offset === bars.height);
-        if (panel === "help") return; // Chat uses padding to preserve message margins.
+        if (panel === "help") return; // Help sections compensate with padding.
         if (bars.content !== surface.firstElementChild) {
             bars.content?.style.removeProperty("margin-top");
             bars.content = surface.firstElementChild;

@@ -988,6 +988,28 @@ class TestAssistantLoading(ChatTestCase):
                 '/help/section/documentation' in response.url):
             page.get_by_role(
                 'button', name='Documentation', exact=True).click()
+
+        def check_mobile_scroll(section):
+            page.set_viewport_size({'width': 390, 'height': 844})
+            body = page.locator('#help-section-' + section)
+            if help_panel.get_attribute('aria-pressed') == 'false':
+                help_panel.click()
+            expect(body).to_be_visible()
+            # Ensure enough scrollable content even with a short test manual.
+            style = page.add_style_tag(content=(
+                '#help-section-' + section + '::after {content:"";flex:none;height:150vh}'))
+            header = page.locator('#cassini > .vs-header')
+            current = page.locator('.vs-help-current')
+            bottom = current.bounding_box()['y']
+            body.evaluate('el => el.scrollTop = 160')
+            expect(header).to_be_hidden()
+            self.assertAlmostEqual(current.bounding_box()['y'], bottom, delta=1)
+            body.evaluate('el => el.scrollTop = 0')
+            expect(header).to_be_visible()
+            style.evaluate('el => el.remove()')
+            page.set_viewport_size(desktop)
+
+        check_mobile_scroll('documentation')
         documentation_actions = page.locator(
             '[data-help-section="documentation"] '
             '.vs-help-heading-actions')
@@ -1086,6 +1108,7 @@ class TestAssistantLoading(ChatTestCase):
                 lambda response: '/help/section/updates' in response.url):
             page.get_by_role(
                 'button', name='Updates', exact=True).click()
+        check_mobile_scroll('updates')
         update_actions = page.locator(
             '[data-help-section="updates"] .vs-help-heading-actions')
         update_groups = update_actions.locator(
