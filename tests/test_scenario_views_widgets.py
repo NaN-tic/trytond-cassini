@@ -899,6 +899,8 @@ class TestViewsWidgets(WebTestCase):
             expect(page.locator(
                     f'[data-widget="{widget_name}"]').first).to_be_visible()
         page.emulate_media(color_scheme='dark')
+        expect(page.locator(
+            '[data-field="selection_value"] option[value=""]')).to_have_count(1)
         choice = page.locator('[data-field="selection_value"] option[value="draft"]')
         expect(choice).to_have_css('background-color', 'rgb(32, 32, 32)')
         expect(choice).to_have_css('color', 'rgb(232, 241, 238)')
