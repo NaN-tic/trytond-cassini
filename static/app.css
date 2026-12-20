@@ -3975,9 +3975,9 @@ td > .vs-tree-content {
     text-align: left;
 }
 
-.vs-help-accordion-toggle:hover,
-.vs-help-accordion-toggle:focus-visible {
-    background: rgb(255 255 255 / 45%);
+.vs-help-accordion-heading:hover,
+.vs-help-accordion-heading:has(> .vs-help-accordion-toggle:focus-visible) {
+    background: color-mix(in srgb, var(--vs-panel-soft), var(--vs-ink) 6%);
 }
 
 .vs-help-current {
@@ -7598,7 +7598,7 @@ td > .vs-tree-content {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-    .vs-panel-option, .vs-help-accordion-toggle, .vs-help-current {
+    .vs-panel-option, .vs-help-accordion-heading, .vs-help-current {
         transition: background-color 140ms ease;
     }
 
