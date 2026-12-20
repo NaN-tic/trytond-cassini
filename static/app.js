@@ -383,8 +383,32 @@
                 }
             }
         }
-        if (!menu.open && menu.matches("details.vs-column-popup")) {
-            delete menu.dataset.restored;
+        if (menu.matches("details.vs-column-popup")) {
+            const popup = menu.querySelector(".vs-popup-menu");
+            popup.querySelector(".vs-layout-options")?.remove();
+            if (!menu.open) delete menu.dataset.restored;
+            const picker = listPickers.get(menu.closest("table"));
+            if (menu.open && compactLayout.matches && picker) {
+                const group = document.createElement("div");
+                group.className = "vs-layout-options";
+                group.setAttribute("role", "group");
+                group.setAttribute("aria-label", picker.getAttribute("aria-label"));
+                for (const option of picker.options) {
+                    const item = document.createElement("button");
+                    item.type = "button";
+                    item.className = "vs-tree-menu-action";
+                    item.setAttribute("role", "menuitemradio");
+                    item.setAttribute("aria-checked", String(option.selected));
+                    item.textContent = option.text;
+                    item.addEventListener("click", () => {
+                        menu.open = false;
+                        picker.value = option.value;
+                        syncListLayout(document, picker);
+                    });
+                    group.append(item);
+                }
+                popup.prepend(group);
+            }
         }
         if (menu.matches("details.vs-column-popup") &&
                 menu.closest(".vs-x2many-content, .vs-relation-selection-form")) {
@@ -1350,6 +1374,7 @@
 
     // Keep the original cells and controls in place, including editable fields
     // and hierarchy toggles. A layout change never needs another record read.
+    const listPickers = new WeakMap();
     function syncListLayout(app, changed = null) {
         if (!compactLayout.matches && !app.querySelector(".vs-table[data-layout]")) return;
         for (const table of app.querySelectorAll(".vs-log-dialog .vs-table")) {
@@ -1362,7 +1387,10 @@
             const table = dialog ? dialog.querySelector(".vs-relation-search-table")
                 : panel ? panel.querySelector(":scope > .vs-x2many-content > .vs-table-wrap > .vs-table")
                 : picker.closest(".vs-screen")?.querySelector(":scope > .vs-table-wrap > .vs-table");
-            if (table) applyListLayout(table, picker, picker === changed);
+            if (table) {
+                listPickers.set(table, picker);
+                applyListLayout(table, picker, picker === changed);
+            }
         }
     }
 
