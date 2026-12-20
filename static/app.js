@@ -1478,12 +1478,13 @@
     function scrollMobileBars(event) {
         const scroller = event.target;
         if (!compactLayout.matches || !scroller.matches?.(
-                "#main-menu, .vs-main, .vs-wide-tree, .vs-x2many-content, .vs-attachment-preview")) return;
-        const menu = scroller.id === "main-menu";
-        const main = menu ? scroller : scroller.closest(".vs-main");
-        const app = main?.closest(menu ? "#cassini.vs-panel-menu" : "#cassini.vs-panel-none");
+                "#main-menu, #chat-output, .vs-main, .vs-wide-tree, .vs-x2many-content, .vs-attachment-preview")) return;
+        const panel = scroller.id === "main-menu" ? "menu" :
+            scroller.id === "chat-output" ? "help" : "none";
+        const main = panel === "none" ? scroller.closest(".vs-main") : scroller;
+        const app = main?.closest("#cassini.vs-panel-" + panel);
         if (!app) return;
-        const screen = menu ? main : main.querySelector("#active-panel > :first-child");
+        const screen = panel === "none" ? main.querySelector("#active-panel > :first-child") : main;
         if (!screen || (scroller !== main && !screen.contains(scroller))) return;
         if (mobileScreen?.screen !== screen) {
             resetMobileBars();
@@ -4055,6 +4056,8 @@
                 anchor.getBoundingClientRect().top - output.getBoundingClientRect().top - offset
                 : output.scrollHeight;
             lastTop = output.scrollTop;
+            // Restoring the reading position is not a swipe.
+            scrollStarts.set(output, lastTop);
         }
 
         function save() {
