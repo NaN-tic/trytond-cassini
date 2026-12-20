@@ -6616,7 +6616,7 @@ td > .vs-tree-content {
 
     /* Move the header and toolbar together and give the active view the freed space.
        Sticky column headings keep their normal offset inside the workspace. */
-    :is(.vs-panel-none, .vs-panel-menu) > .vs-shell-layout {
+    .vs-app > .vs-shell-layout {
         margin-top: calc(-1 * var(--vs-bars-offset, 0px));
     }
 
@@ -6625,7 +6625,7 @@ td > .vs-tree-content {
         overflow-anchor: none;
     }
 
-    :is(.vs-panel-none, .vs-panel-menu) > .vs-header {
+    .vs-app > .vs-header {
         translate: 0 calc(-1 * var(--vs-bars-offset, 0px));
     }
 
