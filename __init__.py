@@ -1,12 +1,14 @@
 # This file is part of the cassini module for Tryton.
 from trytond.pool import Pool
 
-from . import app, company, push, routes, state, website
+from . import app, company, draft, push, routes, state, website
 
 __all__ = ['register', 'routes']
 
 
 def register():
+    Pool.register(draft.Snapshot, draft.Conversation,
+        module='cassini', type_='model', depends=['nantic_connection'])
     Pool.register(company.Company, module='cassini', type_='model',
         depends=['company'])
     Pool.register(
@@ -116,6 +118,7 @@ def register():
         app.DeleteRecords,
         app.RevertRecord,
         app.DuplicateRecord,
+        app.UndoDraft,
         app.ReloadTab,
         app.RunButton,
         app.RunToolbarAction,

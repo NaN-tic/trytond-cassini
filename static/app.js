@@ -863,6 +863,12 @@
     }
 
     function prepareFocusedPreservation(event) {
+        if (event.detail.requestConfig?.headers?.["X-Cassini-Refresh"] === "draft" ||
+                event.detail.requestConfig?.path?.includes("/undo-draft/")) {
+            event.detail.serverResponse = event.detail.serverResponse
+                .replaceAll(' autofocus="autofocus"', '')
+                .replaceAll(' hx-preserve="true"', '');
+        }
         if (event.detail.requestConfig?.headers?.["X-Cassini-Refresh"] === "idle") {
             if (document.activeElement?.matches(editing)) {
                 event.detail.target.dataset.refreshDeferred = "true";
@@ -2188,7 +2194,9 @@
                 if (recovered && channel && chatWatch) refreshChat(chatWatch);
                 if (!event.message) continue;
                 lastMessage = event.message.message_id;
-                if (event.channel === notifications && event.message.type === "user-notification") {
+                if (event.channel === "user:" + watch.user && event.message.type === "cassini-draft") {
+                    refreshDraft(event.message.workspace, event.message.revision);
+                } else if (event.channel === notifications && event.message.type === "user-notification") {
                     updateNotifications(event.message);
                 } else if (event.message.type === "notification" &&
                         (event.channel === client || event.channel === "user:" + watch.user)) {
@@ -2212,6 +2220,39 @@
                 retry = Math.min(15000, retry * 2);
             }
         }
+    }
+
+    listen(document, "htmx:afterRequest", event => {
+        const draft = event.detail.xhr?.getResponseHeader("X-Cassini-Draft");
+        if (draft) refreshDraft(...draft.split(":"));
+    });
+
+    function refreshDraft(workspace, revision, attempts = 0) {
+        const panel = document.getElementById("workspace");
+        if (!panel || panel.dataset.workspace !== String(workspace) || lifetime.signal.aborted ||
+                panel.dataset.draftRevision === revision) return;
+        if (panel.matches(".htmx-request") ||
+                panel.querySelector(".htmx-request, [data-draft-pending], [data-pending-field-requests]")) {
+            if (attempts < 40) window.setTimeout(() => refreshDraft(workspace, revision, attempts + 1), 250);
+            return;
+        }
+        window.htmx.ajax("POST", panel.dataset.interfaceUrl, {
+            source: panel, target: panel, swap: "outerHTML",
+            headers: {"X-Cassini-Refresh": "draft"},
+        }).then(() => {
+            const updated = document.getElementById("workspace");
+            if (!updated?.dataset.assistantField) return;
+            const field = updated.querySelector("#screen-" + CSS.escape(updated.dataset.assistantTab) +
+                " [data-field=" + CSS.escape(updated.dataset.assistantField) + "]");
+            if (!field) return;
+            field.scrollIntoView({block: "nearest"});
+            if (updated.dataset.assistantAction === "focus") {
+                field.querySelector("input:not([type=hidden]), textarea, select, button")?.focus();
+            } else {
+                field.animate([{backgroundColor: "rgba(255,185,0,.5)"}, {backgroundColor: "transparent"}],
+                    {duration: 2400});
+            }
+        });
     }
 
     function syncChatWatch(heartbeat = false) {
@@ -5910,6 +5951,7 @@
             return false;
         }
         window.htmx.trigger(input, "htmx:abort");
+        if (waitForDraft(input, () => sendGlobalSearchToAssistant(input))) return true;
         const search = input.closest("#global-search");
         window.htmx.ajax("POST", input.dataset.globalSearchAssistant, {
             source: search,
@@ -5918,6 +5960,8 @@
             values: {content: text, response: "global-search"},
         }).then(() => {
             if (input.value.trim() === text && document.querySelector("#help-sidebar")) {
+                // Debounced search may have started while flushing the form.
+                window.htmx.trigger(input, "htmx:abort");
                 input.value = "";
                 updateGlobalSearchAssistantTip(input);
                 search.querySelector("#global-search-results")?.replaceChildren();
@@ -6763,6 +6807,39 @@
     }
 
     listen(document, "click", deferActionUntilFieldsAreStored, true);
+
+    // Snapshot the last keystroke too, even during a debounced on_change.
+    function waitForDraft(source, send) {
+        const screen = document.querySelector("#active-panel > .vs-screen");
+        if (!screen) return false;
+        const pending = () => screen.dataset.pendingFieldRequests ||
+            screen.querySelector(".htmx-request, [data-draft-pending]");
+        if (!pending()) return false;
+        if (source.dataset.waitingForDraft) return true;
+        source.dataset.waitingForDraft = "true";
+        const started = Date.now();
+        const resume = () => {
+            if (source.isConnected && screen.isConnected && pending() && Date.now() - started < 10000) {
+                window.setTimeout(resume, 30);
+                return;
+            }
+            delete source.dataset.waitingForDraft;
+            if (source.isConnected && screen.isConnected && !pending()) send();
+        };
+        for (const field of screen.querySelectorAll('[data-draft-pending="true"]:not(.htmx-request)')) {
+            field.dispatchEvent(new Event("cassini-flush", {bubbles: true}));
+        }
+        window.setTimeout(resume, 0);
+        return true;
+    }
+
+    listen(document, "submit", event => {
+        const form = event.target;
+        if (form.matches("[data-chat-form]") && waitForDraft(form, () => form.requestSubmit())) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+        }
+    }, true);
 
     listen(document, "mousedown", function (event) {
         const option = event.target.closest(

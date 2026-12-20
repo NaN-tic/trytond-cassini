@@ -3975,3 +3975,7 @@ msgstr "Última página"
 msgctxt "xgettext:x:"
 msgid "Page:"
 msgstr "Página:"
+
+msgctxt "xgettext:x:"
+msgid "Undo assistant changes"
+msgstr "Deshacer los cambios del asistente"

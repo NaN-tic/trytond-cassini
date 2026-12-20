@@ -4100,7 +4100,20 @@ class WorkspaceRenderer:
 
     def render(self, include_tabs=False):
         view_renderer = ViewRenderer(self.interface)
-        with div(id='workspace', cls='vs-workspace') as workspace:
+        change = self.interface.data.get('assistant_change', {})
+        Undo = Pool().get('cassini.undo.draft')
+        with div(id='workspace', cls='vs-workspace',
+                data_workspace=getattr(self.interface, 'workspace_id', None),
+                data_draft_revision=change.get('revision', ''),
+                data_interface_url=Undo.url(snapshot=0),
+                data_assistant_field=change.get('field'),
+                data_assistant_tab=change.get('tab'),
+                data_assistant_action=change.get('action')) as workspace:
+            if change:
+                with form(id='assistant-undo', cls='vs-assistant-undo',
+                        hx_post=Undo.url(snapshot=change['id']),
+                        hx_target='#workspace', hx_swap='outerHTML'):
+                    button(_('Undo assistant changes'), type='submit', cls='vs-button')
             tab = self.interface.active_tab
             modal_wizard = (
                 tab if tab

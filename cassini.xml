@@ -9,4 +9,13 @@
             <field name="perm_delete" eval="False"/>
         </record>
     </data>
+    <data depends="nantic_connection">
+        <record model="ir.model.access" id="access_draft_snapshot">
+            <field name="model">cassini.draft.snapshot</field>
+            <field name="perm_read" eval="False"/>
+            <field name="perm_write" eval="False"/>
+            <field name="perm_create" eval="False"/>
+            <field name="perm_delete" eval="False"/>
+        </record>
+    </data>
 </tryton>

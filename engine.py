@@ -161,6 +161,7 @@ class CassiniEngine:
         workspace.revision = values['revision']
         self.workspace = workspace
         self.interface = InterfaceState(decode_value(values['state']))
+        self.interface.workspace_id = workspace.id
         self.initial_tab_strip = self.tab_strip_state()
         if Transaction().check_access:
             for tab in list(self.interface.tabs):
@@ -2116,6 +2117,11 @@ class CassiniEngine:
             if not key:
                 return False
             self._load_form_record(fresh, key)
+            old = tab['records'][key]
+            row = fresh['records'].get(key)
+            if (row and old.get('draft_identity')
+                    and row['values'] == old['values']):
+                row['draft_identity'] = old['draft_identity']
         else:
             if (tab.get('tree_next_offset', 0) - tab.get('offset', 0)
                     > tab.get('tree_initial_limit', TREE_RECORD_CHUNK_SIZE)):
@@ -2929,6 +2935,38 @@ class CassiniEngine:
             return None, None
         return tab.get('relation_parent_field'), self.relation_parent(parent, stored)
 
+    def new_relation_values(self, tab, stored, renderer, definition, field, relation_view):
+        Relation = self.pool.get(definition['relation'])
+        field_names = [
+            name for name in relation_view.get('fields', {})
+            if name in Relation._fields]
+        context = self.context(
+            decode_value(tab.get('context', {})))
+        with Transaction().set_context(context):
+            defaults = Relation.default_get(field_names)
+            defaults.update(renderer.relation_defaults(definition))
+            relation_field = (
+                definition.get('relation_field')
+                or getattr(field, 'field', None))
+            record_values = self._record_values(
+                Relation, defaults)
+            changed_defaults = set(defaults)
+            if relation_field:
+                record_values[relation_field] = self.relation_parent(
+                    tab, stored)
+                changed_defaults.add(relation_field)
+            relation_record = Relation(**record_values)
+            if changed_defaults:
+                relation_record.on_change(changed_defaults)
+            dependent = self._dependent_fields(
+                relation_view, changed_defaults)
+            if dependent:
+                relation_record.on_change_with(dependent)
+            defaults.update(relation_record._default_values)
+            if relation_field:
+                defaults.pop(relation_field, None)
+        return defaults
+
     def relation_parent(self, parent, stored):
         # Both inline and dialog on_change must see the unsaved parent.
         if parent.get('resource_relation'):
@@ -3137,7 +3175,7 @@ class CassiniEngine:
 
     def update_field(
             self, tab_id, record_key, field_name, raw_value,
-            attributes=None):
+            attributes=None, *, persist=True):
         tab = self._tab(tab_id, kind='window')
         stored = tab['records'].get(record_key)
         if not stored:
@@ -3181,7 +3219,8 @@ class CassiniEngine:
         tab['dirty'] = True
         tab['current_record'] = record_key
         tab['notice'] = encode_value(record.on_change_notify())
-        self.save()
+        if persist:
+            self.save()
         return stored, set(changed_values) | {field_name}
 
     def update_binary(
