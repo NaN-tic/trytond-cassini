@@ -7326,6 +7326,12 @@ td > .vs-tree-content {
         flex-shrink: 0;
     }
 
+    .vs-help-heading-actions .vs-new-conversation-group {
+        padding-bottom: .35rem;
+        margin-bottom: .35rem;
+        border-bottom: 1px solid var(--vs-line);
+    }
+
     /* New conversation already starts the default assistant. */
     .vs-help-heading-actions .vs-nan-toggle,
     .vs-help-heading-actions .vs-nan-popup-menu > :first-child {
@@ -7342,6 +7348,7 @@ td > .vs-tree-content {
         overflow: visible;
         border: 0;
         padding: 0;
+        padding-inline-start: 1.5rem;
         box-shadow: none;
         animation: none;
     }
