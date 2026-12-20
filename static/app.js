@@ -3432,6 +3432,30 @@
     }
 
     let showdownPromise;
+    // Handle both Markdown links and the grouped references rendered by Tryton.
+    listen(document, "click", event => {
+        const link = event.target.closest("#assistant-chat a[href]:not([hx-post]):not([download])");
+        if (!link || event.defaultPrevented || event.button !== 0 ||
+                event.altKey || event.shiftKey || event.ctrlKey || event.metaKey) return;
+        const chat = link.closest("#assistant-chat");
+        const url = new URL(link.href);
+        if (!["http:", "https:"].includes(url.protocol) ||
+                (url.origin !== location.origin && url.host !== chat.dataset.trytonHost)) return;
+        const match = /^#([^/]+)\/model\/([\w.-]+)(?:\/(\d+))?(?:;(.*))?$/.exec(url.hash);
+        if (!match || match[1] !== encodeURIComponent(chat.dataset.database)) return;
+        const [, , model, record, query] = match;
+        const params = new URLSearchParams(query);
+        const path = document.documentElement.dataset.cassiniPath + "/open/" + model;
+        event.preventDefault();
+        window.htmx.ajax("POST", record ? path + "/" + record : path, {
+            target: "#workspace", swap: "outerHTML",
+            values: record ? {} : {
+                domain: params.get("domain") || "[]",
+                search_value: params.get("search_value") || "[]",
+            },
+        });
+    });
+
     async function renderChatMarkdown(panel) {
         const nodes = panel.querySelectorAll(
             "[data-chat-markdown]:not([data-markdown-rendered])");

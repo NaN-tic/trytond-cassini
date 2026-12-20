@@ -29,10 +29,12 @@ from trytond.model.exceptions import ValidationError
 from trytond.modules.xgettext import _
 from trytond.modules.voyager.voyager import Component, Endpoint
 from trytond.pool import Pool
+from trytond.protocols.jsonrpc import JSONDecoder
 from trytond.protocols.wrappers import (
     TRYTON_SESSION_COOKIE, add_auth_cookies, remove_auth_cookies)
 from trytond.transaction import (
     Transaction, check_access, inactive_records, without_check_access)
+from trytond.url import HOSTNAME
 from werkzeug.exceptions import RequestedRangeNotSatisfiable
 from werkzeug.utils import redirect, send_file
 from werkzeug.wrappers import Response
@@ -3012,6 +3014,8 @@ class HelpPanel(CassiniEndpoint):
             ] if conversation else []
         with section(
                 id='assistant-chat',
+                data_tryton_host=HOSTNAME,
+                data_database=Transaction().database.name,
                 data_chat_files=json.dumps(files) if files else None,
                 cls='vs-chat',
                 data_conversation=(
@@ -4537,6 +4541,39 @@ class OpenMenu(CassiniEndpoint):
         ActivateTab = Pool().get('cassini.activate.tab')
         return workspace_response(engine, {
                 'HX-Push-Url': ActivateTab.url(tab=tab['id'])})
+
+
+class OpenModel(CassiniEndpoint):
+    'Open a Cassini list from an assistant link'
+    __name__ = 'cassini.open.model'
+    _url = '/open/<string:model>'
+    _method = ['POST']
+
+    model = fields.Char('Model')
+    domain = fields.Text('Domain')
+    search_value = fields.Text('Search Value')
+
+    @handle_endpoint_errors
+    def render(self):
+        login = self.require_user()
+        if login:
+            return login
+        engine = self.engine
+        engine.readable_model(self.model)
+        # Keep the user's session context. Only accept literal search filters
+        # from a message, never executable actions or context overrides.
+        domain = json.loads(self.domain or '[]', object_hook=JSONDecoder())
+        search = json.loads(self.search_value or '[]', object_hook=JSONDecoder())
+        if not isinstance(domain, list) or not isinstance(search, list):
+            raise ValueError(_('Invalid shared tab'))
+        engine.open_action({
+            'type': 'ir.action.act_window',
+            'name': Pool().get('ir.model').get_name(self.model),
+            'res_model': self.model,
+            'pyson_domain': domain,
+            'pyson_search_value': search,
+            })
+        return workspace_response(engine, {'HX-Push-Url': active_workspace_url(engine)})
 
 
 class OpenResource(CassiniEndpoint):
