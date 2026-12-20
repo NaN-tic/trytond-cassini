@@ -2925,7 +2925,11 @@ class HelpPanel(CassiniEndpoint):
         thoughts = []
         references = set()
         reference_label = ''
-        for index, item in enumerate(conversation.get_open_action()['messages']):
+        windows = Pool().get('cassini.chat.window').for_conversation(conversation)
+        with Transaction().set_context(_cassini_chat=True):
+            messages = conversation.get_open_action()['messages']
+        request_message = None
+        for index, item in enumerate(messages):
             kind = item['type']
             key = f'{conversation.id}-{index}'
             text = item.get('content') or ''
@@ -2957,6 +2961,11 @@ class HelpPanel(CassiniEndpoint):
             if thoughts:
                 self.chat_thoughts(thoughts, False)
                 thoughts.clear()
+            # Keep the action below the whole reply, including tool output.
+            if kind == 'user':
+                if request_message:
+                    chat_window_buttons(request_message, windows.get(request_message, []))
+                request_message = item.get('cassini_message')
             with article(data_chat_item=key, cls='vs-chat-message vs-chat-' + kind,
                     aria_label=_('You') if kind == 'user' else _('Assistant')):
                 div(text, id='chat-content-' + key, cls='vs-chat-content',
@@ -2987,6 +2996,8 @@ class HelpPanel(CassiniEndpoint):
                     reference_label = ''
         if thoughts:
             self.chat_thoughts(thoughts, working)
+        if request_message:
+            chat_window_buttons(request_message, windows.get(request_message, []))
 
     def chat(self, conversation, state, enabled):
         ChatRequest = Pool().get('cassini.chat.request')
@@ -7819,6 +7830,59 @@ class DuplicateRecord(CassiniEndpoint):
         return screen_response(engine, tab)
 
 
+def chat_window_buttons(message, links):
+    with div(id=f'chat-windows-{message}', cls='vs-chat-windows') as group:
+        for key, title in links:
+            with button(type='button', cls='vs-button',
+                    data_chat_window=key, data_open=_('Open tab'),
+                    data_activate=_('Activate tab'), data_close=_('Close tab'),
+                    hx_post=OpenChatWindow.url(window=key),
+                    hx_target='#workspace', hx_swap='outerHTML'):
+                span(_('Open tab'))
+                strong(title)
+    return group
+
+
+class OpenChatWindow(CassiniEndpoint):
+    'Reopen a Conversation Window'
+    __name__ = 'cassini.open.chat.window'
+    _url = '/help/chat/window/<int:window>'
+    _method = ['POST']
+
+    window = fields.Integer('Window')
+
+    @handle_endpoint_errors
+    def render(self):
+        login = self.require_user()
+        if login:
+            return login
+        engine = self.engine
+        panel = Pool().get('cassini.help.panel')(render=False)
+        conversation = panel.conversation(
+            engine.interface.component('assistant').get('conversation'))
+        if not conversation:
+            raise ValueError(_('Unknown conversation'))
+        Window = Pool().get('cassini.chat.window')
+        with without_check_access():
+            links = Window.search([
+                ('id', '=', self.window),
+                ('message.conversation', '=', conversation.id),
+                ('message.create_uid', '=', Transaction().user),
+                ], limit=1)
+            if not links:
+                raise ValueError(_('Unknown conversation'))
+            definition = decode_value(json.loads(links[0].definition))
+        for tab in engine.interface.tabs:
+            if tab.get('chat_window') == self.window:
+                engine.activate_tab(tab['id'])
+                break
+        else:
+            tab = Window.open_window(engine, definition, conversation)
+            tab['chat_window'] = self.window
+            engine.save()
+        return workspace_response(engine, {'HX-Push-Url': active_workspace_url(engine)})
+
+
 class UndoDraft(CassiniEndpoint):
     'Undo Assistant Changes'
     __name__ = 'cassini.undo.draft'
@@ -7837,8 +7901,19 @@ class UndoDraft(CassiniEndpoint):
             with without_check_access():
                 snapshot = Pool().get('cassini.draft.snapshot')(self.snapshot)
             snapshot.undo(engine)
+        extra = []
+        if not self.snapshot and (message := change.get('message')):
+            panel = Pool().get('cassini.help.panel')(render=False)
+            conversation = panel.conversation(
+                engine.interface.component('assistant').get('conversation'))
+            if conversation:
+                links = Pool().get('cassini.chat.window').for_conversation(
+                    conversation, message).get(message)
+                if links:
+                    extra.append(Fragment(f'chat-windows-{message}',
+                        chat_window_buttons(message, links)))
         return workspace_response(engine,
-            {'HX-Replace-Url': active_workspace_url(engine)})
+            {'HX-Replace-Url': active_workspace_url(engine)}, extra)
 
 
 class ReloadTab(CassiniEndpoint):

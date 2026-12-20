@@ -4126,6 +4126,24 @@ td > .vs-tree-content {
     align-self: flex-end;
 }
 
+.vs-chat-windows:empty {
+    display: none;
+}
+
+.vs-chat-windows:not(:empty) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .4rem;
+    flex: none;
+}
+
+.vs-chat-windows .vs-button {
+    gap: .5rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: start;
+}
+
 .vs-chat-undo {
     display: none;
 }

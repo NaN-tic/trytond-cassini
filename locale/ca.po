@@ -2496,6 +2496,14 @@ msgid "Open link"
 msgstr "Obre l'enllaç"
 
 msgctxt "xgettext:x:"
+msgid "Activate tab"
+msgstr "Activa la pestanya"
+
+msgctxt "xgettext:x:"
+msgid "Open tab"
+msgstr "Obre la pestanya"
+
+msgctxt "xgettext:x:"
 msgid "Open tabs"
 msgstr "Pestanyes obertes"
 
