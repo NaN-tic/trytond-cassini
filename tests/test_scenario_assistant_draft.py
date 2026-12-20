@@ -247,6 +247,80 @@ class TestAssistantDraft(ChatTestCase):
         expect(page.locator('.vs-row').first).to_be_visible()
         expect(page.get_by_role('button', name='Undo assistant changes')).to_have_count(0)
 
+        search.fill('Show me party names and codes')
+        with page.expect_response('**/help/chat'):
+            search.press('Enter')
+        expect(chat).not_to_have_attribute('data-conversation', identifier)
+        identifier = chat.get_attribute('data-conversation')
+        with Transaction().start(self.database, 1) as transaction:
+            conversation, = pool.get('nantic.chat.conversation').search([
+                ('identifier', '=', identifier)])
+            interface = conversation.get_tools()['interface']
+            with patch('trytond.bus.Bus.publish') as publish:
+                result = interface.execute(conversation, [{
+                    'action': 'open', 'model': 'party.party',
+                    'title': 'Party directory', 'fields': ['name', 'code']}])
+            self.assertFalse(result[3], result)
+            channel, message = publish.call_args.args
+            transaction.commit()
+        subscriptions[-1].fulfill(json={'channel': channel,
+            'message': dict(message, message_id='directory')})
+        link = chat.locator('#chat-output > .vs-chat-windows [data-chat-window]')
+        expect(link).to_contain_text('Close tab')
+        expect(page.locator('#assistant-undo')).to_have_count(0)
+        expect(page.locator('.vs-tab-active')).to_contain_text('Party directory')
+        columns = page.locator('#active-panel col[data-column-field]')
+        self.assertEqual(columns.evaluate_all(
+            'cols => cols.map(col => col.dataset.columnField)'), ['name', 'code'])
+        page.locator('.vs-tab-title').first.click()
+        expect(link).to_contain_text('Activate tab')
+        link.click()
+        expect(link).to_contain_text('Close tab')
+        expect(page.locator('.vs-tab')).to_have_count(4)
+        link.click()
+        expect(link).to_contain_text('Open tab')
+        expect(page.locator('.vs-tab')).to_have_count(3)
+        with Transaction().start(self.database, 1) as transaction:
+            conversation = pool.get('nantic.chat.conversation')(conversation.id)
+            conversation.add_message({'content': 'Here are the parties.'}, 'assistant')
+            transaction.commit()
+        page.reload()
+        expect(chat.locator('.vs-chat-assistant + .vs-chat-windows')).to_be_visible()
+        expect(link).to_contain_text('Open tab')
+        link.click()
+        expect(link).to_contain_text('Close tab')
+        expect(columns).to_have_count(2)
+        panel = page.locator('#active-panel')
+        panel.get_by_role('button', name='New', exact=True).click()
+        entry = panel.locator('[data-field="name"] input').first
+        with page.expect_response('**/field/name'):
+            entry.fill('Never saved')
+            entry.blur()
+        link.click()
+        page.locator('.vs-unsaved-dialog .vs-button-danger').click()
+        expect(link).to_contain_text('Open tab')
+
+        # The link belongs to the message, not to the current workspace.
+        context = page.context.browser.new_context()
+        try:
+            other = context.new_page()
+            other.route('**/bus', lambda route: route.fulfill(status=501))
+            self.login(other)
+            other.locator('[data-panel-option="help"]').click()
+            expect(other.locator('#assistant-chat')).to_be_visible()
+            other.evaluate("""identifier => window.htmx.ajax("POST",
+                document.documentElement.dataset.cassiniPath + "/help/chat/select",
+                {values: {conversation: identifier}, target: "#help-panel",
+                    swap: "outerHTML"})""", identifier)
+            recovered = other.locator('[data-chat-window]')
+            expect(recovered).to_contain_text('Open tab')
+            recovered.click()
+            expect(other.locator('.vs-tab-active')).to_contain_text('Party directory')
+            expect(other.locator('#active-panel col[data-column-field]')).to_have_count(2)
+            expect(link).to_contain_text('Open tab')
+        finally:
+            context.close()
+
         page.set_viewport_size({'width': 390, 'height': 780})
         page.locator('[data-panel-option="help"]').click()
         output = chat.locator('#chat-output')

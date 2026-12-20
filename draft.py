@@ -4,13 +4,14 @@ import hashlib
 import json
 import re
 import uuid
+from xml.etree import ElementTree
 
 from trytond.bus import Bus
 from trytond.model import ModelSQL, fields
 from trytond.pool import Pool, PoolMeta
 from trytond.transaction import Transaction, check_access, without_check_access
 
-from .engine import CassiniEngine
+from .engine import CassiniEngine, chat_view
 from .state import decode_value, encode_value
 from .widgets import WidgetRenderer
 
@@ -38,6 +39,133 @@ def form_fields(renderer):
                 yield name, (definition, dict(child.attrib),
                     locked or readonly or WidgetRenderer.company_field(renderer.Model, name))
     return dict(walk(renderer.root))
+
+
+class ChatWindow(ModelSQL):
+    'Conversation Window'
+    __name__ = 'cassini.chat.window'
+
+    message = fields.Many2One('nantic.chat.message', 'Message',
+        required=True, ondelete='CASCADE')
+    title = fields.Char('Title', required=True)
+    definition = fields.Text('Window Definition', required=True)
+
+    @classmethod
+    def for_conversation(cls, conversation, message=None):
+        # The owner may use these links from any of their workspaces. Never
+        # accept window definitions or record IDs from the browser.
+        domain = [
+            ('message.conversation', '=', conversation.id),
+            ('message.conversation.create_uid', '=', Transaction().user),
+            ('message.create_uid', '=', Transaction().user),
+            ]
+        if message:
+            domain.append(('message', '=', message))
+        result = {}
+        with without_check_access():
+            for link in cls.search(domain, order=[('id', 'ASC')]):
+                result.setdefault(link.message.id, []).append((link.id, link.title))
+        return result
+
+    @staticmethod
+    def open_window(engine, definition, conversation):
+        pool = Pool()
+        data = {}
+        if menu := definition.get('menu'):
+            if not pool.get('ir.ui.menu').search([('id', '=', menu)], limit=1):
+                raise ValueError('Unknown menu item.')
+            actions = pool.get('ir.action.keyword').get_keyword(
+                'tree_open', ('ir.ui.menu', menu))
+            if (not actions or actions[0]['type'] != 'ir.action.act_window'
+                    or definition.setdefault('model', actions[0]['res_model'])
+                    != actions[0]['res_model']):
+                raise ValueError('Only window actions are supported.')
+            action = dict(actions[0])
+            data = {'model': 'ir.ui.menu', 'id': menu, 'ids': [menu]}
+        model = definition['model']
+        if not isinstance(model, str) or not model:
+            raise ValueError('Expected a model.')
+        agent = conversation.get_active_agent()
+        if agent and not agent.has_model_permission(model, 'read'):
+            raise ValueError('Model unavailable.')
+        Model = engine.readable_model(model)
+        if not menu:
+            action = {'type': 'ir.action.act_window', 'res_model': model,
+                'name': pool.get('ir.model').get_name(model)}
+            if record := definition.get('record'):
+                Model.read([record], ['id'])
+                action['res_id'] = record
+        if title := definition.get('title'):
+            if not isinstance(title, str) or len(title) > 200:
+                raise ValueError('Invalid title.')
+            action['name'] = title
+        if 'limit' in definition:
+            limit = definition['limit']
+            if type(limit) is not int or not 1 <= limit <= 1000:
+                raise ValueError('Invalid limit.')
+            action['limit'] = limit
+        if 'domain' in definition:
+            domain = definition['domain']
+            if not isinstance(domain, list):
+                raise ValueError('Expected a domain.')
+            # Keep the menu's own domain when applying additional filters.
+            action['pyson_search_value'] = domain
+        if 'order' in definition:
+            order = definition['order']
+            if not isinstance(order, list) or not all(
+                    isinstance(pair, list) and len(pair) == 2
+                    and pair[0] in Model._fields and pair[1] in ('ASC', 'DESC')
+                    for pair in order):
+                raise ValueError('Invalid order.')
+            action['pyson_order'] = order
+        arches = {}
+        specs = definition.get('views')
+        if 'fields' in definition:
+            names = definition['fields']
+            if (specs is not None or not isinstance(names, list) or not names
+                    or not all(isinstance(n, str) and n in Model._fields for n in names)):
+                raise ValueError('Expected a list of model fields.')
+            root = ElementTree.Element('tree')
+            for name in names:
+                ElementTree.SubElement(root, 'field', name=name)
+            specs = [{'type': 'tree',
+                'arch': ElementTree.tostring(root, encoding='unicode')}, 'form']
+        if specs is not None:
+            if not isinstance(specs, list) or not 1 <= len(specs) <= 2:
+                raise ValueError('Expected tree and/or form views.')
+            views = []
+            for item in specs:
+                if isinstance(item, str):
+                    item = {'type': item}
+                kind = item['type']
+                identifier, arch = item.get('id'), item.get('arch')
+                if kind not in ('tree', 'form') or any(v == kind for _, v in views):
+                    raise ValueError('Invalid view.')
+                if identifier is not None:
+                    if (type(identifier) is not int or identifier <= 0
+                            or arch is not None or not pool.get('ir.ui.view').search([
+                                ('id', '=', identifier), ('model', '=', model),
+                                ('type', '=', kind)], limit=1)):
+                        raise ValueError('Invalid view ID.')
+                if arch is not None:
+                    if (not isinstance(arch, str) or len(arch) > 65536
+                            or not chat_view(model, kind, arch)):
+                        raise ValueError('Invalid view architecture.')
+                    arches[kind] = arch
+                views.append((identifier, kind))
+            action['views'] = views
+        return engine._open_window(action, data, {}, reuse=False, chat_arches=arches)
+
+
+class ChatMessage(metaclass=PoolMeta):
+    __name__ = 'nantic.chat.message'
+
+    def _format(self, format_context=None):
+        items = super()._format(format_context)
+        if self.type == 'user' and Transaction().context.get('_cassini_chat'):
+            for item in items:
+                item['cassini_message'] = self.id
+        return items
 
 
 class Snapshot(ModelSQL):
@@ -367,6 +495,23 @@ class Batch:
                         ('id', '=', marker['id'])])
                     if previous:
                         SnapshotModel.write(previous, {'journal': None})
+                Window = Pool().get('cassini.chat.window')
+                for key, definition in self.journal.get('windows', {}).items():
+                    tab = self.ui.get_tab(key)
+                    if not tab or key not in self.touched:
+                        continue
+                    values = {'title': tab['title'], 'definition': json.dumps(encode_value(definition))}
+                    if tab.get('chat_window'):
+                        Window.write([Window(tab['chat_window'])], values)
+                    else:
+                        link, = Window.create([dict(values, message=self.snapshot.message.id)])
+                        tab['chat_window'] = link.id
+                    self.ui.data['assistant_change']['message'] = self.snapshot.message.id
+                if (self.journal.get('windows') and all(
+                        k in self.journal['windows'] and self.ui.get_tab(k)
+                        and not self.ui.get_tab(k).get('dirty')
+                        for k in self.journal['before'])):
+                    self.ui.data['assistant_change']['windows_only'] = True
                 SnapshotModel.write([self.snapshot], {'journal': encode_value(self.journal)})
                 self.engine.workspace.store(self.ui)
             result = json.dumps(self.results(), ensure_ascii=False)
@@ -431,23 +576,17 @@ class Batch:
             alias = op.get('as', 't%d' % (len(self.aliases) + 1))
             if alias in self.aliases or not re.fullmatch('[a-zA-Z][a-zA-Z0-9_]{0,40}', alias):
                 raise ValueError('Expected a new tab alias.')
-            data = {}
+            definition = {k: op[k] for k in (
+                'title', 'fields', 'views', 'domain', 'order', 'limit') if k in op}
             if 'menu' in op:
-                model, item = self.reference(op['menu'], 'ir.ui.menu')
-                actions = Pool().get('ir.action.keyword').get_keyword('tree_open', (model, item))
-                if not actions or actions[0]['type'] != 'ir.action.act_window':
-                    raise ValueError('Only window actions are supported.')
-                window = actions[0]
-                data = {'model': model, 'id': item, 'ids': [item]}
+                _, definition['menu'] = self.reference(op['menu'], 'ir.ui.menu')
             else:
                 model = op.get('model')
-                identifier = None
                 if op.get('record'):
-                    model, identifier = self.reference(op['record'], model)
-                window = {'type': 'ir.action.act_window', 'res_model': model,
-                    'name': model, 'res_id': identifier}
-            self.access(window['res_model'])
-            tab = engine._open_window(window, data, {}, reuse=False)
+                    model, definition['record'] = self.reference(op['record'], model)
+                definition['model'] = model
+            tab = ChatWindow.open_window(engine, definition, self.conversation)
+            self.journal.setdefault('windows', {})[tab['id']] = definition
             key = self.aliases[alias] = tab['id']
             self.default = alias
             self.journal['before'][key] = None
@@ -473,6 +612,11 @@ class Batch:
                 self.journal['before'][key] = deepcopy(tab)
             with Transaction().set_context(engine.context(decode_value(tab.get('context', {})))):
                 self.change(tab, op)
+        definition = self.journal.get('windows', {}).get(key)
+        if definition and action == 'search':
+            definition['domain'] = decode_value(tab['search_domain'])
+        if definition and action == 'sort':
+            definition['order'] = decode_value(tab['order'])
         self.touched.add(key)
         self.journal['targets'][key] = tab.get('current_record')
         self.journal['after'][key] = stamp(self.ui.get_tab(key))

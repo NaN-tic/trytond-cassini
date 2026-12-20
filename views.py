@@ -4113,7 +4113,7 @@ class WorkspaceRenderer:
                 data_assistant_field=change.get('field'),
                 data_assistant_tab=change.get('tab'),
                 data_assistant_action=change.get('action')) as workspace:
-            if change:
+            if change and not change.get('windows_only'):
                 with form(id='assistant-undo', cls='vs-assistant-undo',
                         hx_post=Undo.url(snapshot=change['id']),
                         hx_target='#workspace', hx_swap='outerHTML'):
@@ -4297,6 +4297,7 @@ class WorkspaceRenderer:
                         continue
                     with li(
                             data_tab_id=tab['id'],
+                            data_chat_window_id=tab.get('chat_window'),
                             cls='vs-tab%s' % (
                                 ' vs-tab-active' if tab['id'] == active_tab
                                 else '')):
