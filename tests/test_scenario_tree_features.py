@@ -24,6 +24,11 @@ class TestTreeFeatures(WebTestCase):
             Node = pool.get('cassini.test.tree.node')
             View = pool.get('ir.ui.view')
 
+            pool.get('ir.ui.icon').create([{
+                        'name': 'cassini-status',
+                        'module': 'cassini',
+                        'path': 'static/cassini-orbit.svg',
+                        }])
             parent, _sibling = Node.create([
                     {
                         'name': 'Tree Parent',
@@ -58,7 +63,7 @@ class TestTreeFeatures(WebTestCase):
                             '<field name="name">'
                             '<prefix id="bullet" string="•"/>'
                             '</field>'
-                            '<field name="amount" sum="1">'
+                            '<field name="amount" sum="1" icon="cassini-status">'
                             '<suffix name="amount" string=" €"/>'
                             '</field>'
                             '<field name="sequence" optional="1"/>'
@@ -202,6 +207,11 @@ class TestTreeFeatures(WebTestCase):
         expect(parent.get_by_role(
                 'checkbox', name='Select record')).to_be_checked()
         expect(parent.get_by_text('•', exact=True)).to_be_visible()
+        status = parent.locator('.vs-tree-affix > img.vs-icon')
+        expect(status).to_be_visible()
+        expect(status).to_have_css('filter', 'none')
+        expect(toolbar.locator('img.vs-icon').first).to_have_css(
+            'filter', 'url("#vs-icon-blue")')
         expect(parent.locator(
             '.vs-tree-affix', has_text='€')).to_be_visible()
         parent.get_by_role(
