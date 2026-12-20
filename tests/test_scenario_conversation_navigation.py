@@ -98,6 +98,15 @@ class TestConversationNavigation(ChatTestCase):
         panel = page.locator('.vs-active-panel')
         rows = panel.locator('.vs-row')
         expect(rows).to_have_count(2)
+        page.set_viewport_size({'width': 390, 'height': 844})
+        panel.locator('.vs-list-layout select').select_option('table')
+        opened = rows.first.get_by_role('button', name='Open', exact=True)
+        expect(opened).to_be_in_viewport(ratio=.99)
+        self.assertTrue(opened.evaluate('''button => {
+            const text = button.querySelector('span');
+            return text.clientWidth >= text.scrollWidth;
+        }'''))
+        page.set_viewport_size(desktop)
         chat = page.locator('#assistant-chat')
         output = chat.locator('#chat-output')
         at_end = '''() => {
