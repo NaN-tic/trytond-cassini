@@ -6868,6 +6868,23 @@ td > .vs-tree-content {
         margin: 0;
     }
 
+    .vs-layout-options {
+        border-bottom: 1px solid var(--vs-line);
+        margin-bottom: .35rem;
+        padding-bottom: .35rem;
+    }
+
+    .vs-layout-options button::before {
+        content: "";
+        display: inline-block;
+        width: 1.5rem;
+        color: var(--vs-primary);
+    }
+
+    .vs-layout-options [aria-checked="true"]::before {
+        content: "✓";
+    }
+
     .vs-list-layout select {
         position: absolute;
         inset: 0;
