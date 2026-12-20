@@ -59,6 +59,7 @@ def register():
         app.GlobalSearch,
         app.GlobalSearchResults,
         app.OpenMenu,
+        app.OpenModel,
         app.OpenResource,
         app.OpenRelationRecord,
         app.TreeRelationNames,
