@@ -13,10 +13,11 @@ from decimal import Decimal, InvalidOperation
 from time import time_ns
 from xml.etree import ElementTree
 
+from lxml import etree
 from sql import Column, For
 from sql.aggregate import Count
 from trytond import backend
-from trytond.model import ChatMixin, ModelSQL, fields
+from trytond.model import ChatMixin, ModelSQL, ModelView, fields
 from trytond.model.exceptions import AccessError
 from trytond.modules.xgettext import _
 from trytond.pool import Pool
@@ -134,6 +135,54 @@ def menu_action_url(menu):
     if action and action.__name__ == 'ir.action.url':
         return action.url
     return None
+
+
+def chat_view(model, view_type, arch):
+    """Resolve a field-only chat view using Tryton's field access rules."""
+    pool = Pool()
+    if (not isinstance(model, str) or view_type not in ('tree', 'form')
+            or not isinstance(arch, str)):
+        return
+    try:
+        Target = pool.get(model)
+        parser = etree.XMLParser(
+            resolve_entities=False, remove_blank_text=True)
+        root = etree.fromstring(arch, parser)
+    except (KeyError, ValueError, etree.XMLSyntaxError):
+        return
+    if (root.tag != view_type or root.getroottree().docinfo.doctype
+            or not issubclass(Target, ModelView)
+            or not pool.get('ir.model.access').check(
+                model, 'read', raise_exception=False)):
+        return
+    # Accept layout and field selection, never actions or widget overrides.
+    allowed = {'tree': {'editable'}, 'form': {'col'},
+        'field': {'name', 'colspan'}, 'label': {'name'}, 'newline': set()}
+    if not root.findall('field') or root.getprevious() is not None:
+        return
+    for node in root.iter():
+        if node is not root:
+            if node.tag not in ('field', 'label', 'newline') or len(node):
+                return
+            if view_type == 'tree' and node.tag != 'field':
+                return
+            if (node.tag != 'newline'
+                    and node.get('name') not in Target._fields):
+                return
+        if ((node.text or '').strip() or (node.tail or '').strip()
+                or set(node.attrib) - allowed[node.tag]):
+            return
+        for key, value in node.attrib.items():
+            if key == 'editable' and value not in ('0', '1'):
+                return
+            if key in ('col', 'colspan') and not (
+                    value.isdecimal() and len(value) <= 2 and int(value)):
+                return
+    arch, fields = Target.parse_view(root, view_type,
+        level=1 if view_type == 'tree' else 0)
+    if fields:
+        return dict(model=model, type=view_type, view_id=None,
+            arch=arch, fields=fields, field_childs=None)
 
 
 class CassiniEngine:
@@ -774,7 +823,8 @@ class CassiniEngine:
     @staticmethod
     def _same_window(tab, values, explicit_view_ids):
         """Match an existing window using Sao's ``Tab.Form.compare`` rules."""
-        if tab.get('kind') != 'window' or tab.get('relation_modal'):
+        if (tab.get('kind') != 'window' or tab.get('relation_modal')
+                or tab.get('chat_window')):
             return False
         try:
             view_index = tab.get('view_types', []).index(
@@ -957,7 +1007,8 @@ class CassiniEngine:
         return tab
 
     def _open_window(
-            self, action, data, extra_context, reuse=True, relation=False):
+            self, action, data, extra_context, reuse=True, relation=False,
+            chat_arches=None):
         self.readable_model(action.get('res_model') or data.get('res_model'))
         base_context = self.context(extra_context, data)
         action_context = evaluate(
@@ -1061,6 +1112,8 @@ class CassiniEngine:
                     self.interface.activate(tab['id'])
                     return tab
 
+        if chat_arches:
+            window['chat_arches'] = chat_arches
         tab = self.interface.add_tab(window)
         if relation:
             # The dialog has its own actions and a known navigation group.
@@ -1742,7 +1795,13 @@ class CassiniEngine:
         with Transaction().set_context(context):
             view = decode_value(tab.get('view', {})) if append else None
             read_fields = tab.get('read_fields') if append else None
-            if not view and tab['view_type'] == 'form':
+            arches = tab.get('chat_arches', {})
+            if not view and tab['view_type'] in arches:
+                view = chat_view(
+                    tab['model'], tab['view_type'], arches[tab['view_type']])
+                if not view:
+                    raise ValueError(_('Invalid shared tab'))
+            elif not view and tab['view_type'] == 'form':
                 view = self._form_view(Model, tab.get('view_id'))
             elif not view:
                 view = Model.fields_view_get(

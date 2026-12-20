@@ -1651,12 +1651,36 @@
     }
 
     let compactView;
+    function syncChatWindows() {
+        for (const button of document.querySelectorAll("#assistant-chat [data-chat-window]")) {
+            const tab = document.querySelector(
+                '#workspace-tabs [data-chat-window-id="' + button.dataset.chatWindow + '"]');
+            const mode = !tab ? "open" : tab.matches(".vs-tab-active") ? "close" : "activate";
+            if (button.dataset.mode === mode) continue;
+            button.dataset.mode = mode;
+            button.firstElementChild.textContent = button.dataset[mode];
+        }
+    }
+
+    // Use normal tab controls, including confirmation for unsaved records.
+    listen(document, "click", event => {
+        const button = event.target.closest("#assistant-chat [data-chat-window]");
+        if (!button) return;
+        const tab = document.querySelector(
+            '#workspace-tabs [data-chat-window-id="' + button.dataset.chatWindow + '"]');
+        if (!tab) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        tab.querySelector(tab.matches(".vs-tab-active") ? ".vs-tab-close" : ".vs-tab-title").click();
+    }, true);
+
     function syncShellState() {
         const app = document.getElementById("cassini");
         if (!app) {
             return;
         }
         syncWorkspaceUrl();
+        syncChatWindows();
         if (compactLayout.matches) {
             const screen = app.querySelector(".vs-active-panel > .vs-screen");
             const view = screen?.dataset.view;
@@ -6231,6 +6255,7 @@
         xhr.addEventListener("loadend", () => {
             if (xhr.status === 204 && xhr.getResponseHeader("X-Cassini-Closed")) {
                 tab.remove();
+                syncChatWindows();
             } else {
                 tab.style.removeProperty("display");
             }
