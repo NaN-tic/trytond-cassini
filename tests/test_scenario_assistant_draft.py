@@ -246,3 +246,24 @@ class TestAssistantDraft(ChatTestCase):
         expect(page.locator('.vs-tab')).to_have_count(3)
         expect(page.locator('.vs-row').first).to_be_visible()
         expect(page.get_by_role('button', name='Undo assistant changes')).to_have_count(0)
+
+        page.set_viewport_size({'width': 390, 'height': 780})
+        page.locator('[data-panel-option="help"]').click()
+        output = chat.locator('#chat-output')
+        expect(output).to_be_visible()
+        # Simulate a long reply without waiting for an external model.
+        output.evaluate("""el => {
+            const reply = document.createElement('div');
+            reply.style.minHeight = '1800px';
+            el.append(reply);
+        }""")
+        header = page.locator('#cassini > .vs-header')
+        output.evaluate('el => el.scrollTop = 0')
+        expect(header).to_be_visible()
+        message = page.get_by_label('Message', exact=True)
+        bottom = message.bounding_box()['y']
+        output.evaluate('el => el.scrollTop = 150')
+        expect(header).to_be_hidden()
+        self.assertAlmostEqual(message.bounding_box()['y'], bottom, delta=1)
+        output.evaluate('el => el.scrollTop = 0')
+        expect(header).to_be_visible()
