@@ -1654,6 +1654,8 @@ class ViewRenderer:
                         cls='vs-input'):
                     option('', value='')
                     for value, text in valid_selection(definition):
+                        if value in (None, ''):
+                            continue
                         option(
                             text, value=value,
                             selected=(
