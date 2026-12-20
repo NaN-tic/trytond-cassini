@@ -1074,6 +1074,7 @@ class ViewRenderer:
                                             attachment_count)
                                         if attachment_count else
                                         _('Attachments')),
+                                    data_tool_label=_('Attachments'),
                                     data_shortcut_action='attach'):
                                 icon('attach')
                                 if attachment_count:
@@ -1184,6 +1185,7 @@ class ViewRenderer:
                                 title=_('Attachments'),
                                 aria_label=_('Attachments'),
                                 disabled=True,
+                                data_tool_label=_('Attachments'),
                                 data_shortcut_action='attach'):
                             icon('attach')
                     note_count = resource_counts['note_count']
@@ -1201,6 +1203,7 @@ class ViewRenderer:
                             aria_label=note_title,
                             disabled=(
                                 not record or record.get('new') or None),
+                            data_tool_label=_('Notes'),
                             data_shortcut_action='note',
                             hx_post=OpenRelated.url(
                                 tab=tab['id'], resource='notes'),
@@ -1217,10 +1220,10 @@ class ViewRenderer:
                                     ' vs-resource-badge-unread'
                                     if note_unread else ''),
                                 aria_hidden='true')
-                    for category, image, title in (
-                            ('action', 'launch', _('Action')),
-                            ('relate', 'link', _('Relate')),
-                            ('print', 'print', _('Print'))):
+                    for category, image, title, tool_label in (
+                            ('action', 'launch', _('Action'), _('Actions')),
+                            ('relate', 'link', _('Relate'), _('Related')),
+                            ('print', 'print', _('Print'), _('Print'))):
                         items, action_count = action_definitions(category)
                         with details(
                                 cls='vs-popup vs-action-popup',
@@ -1228,6 +1231,7 @@ class ViewRenderer:
                             with summary(
                                     cls='vs-icon-button',
                                     title=title, aria_label=title,
+                                    data_tool_label=tool_label,
                                     data_shortcut_action=category):
                                 icon(image)
                                 span(

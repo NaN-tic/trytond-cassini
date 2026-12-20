@@ -24,6 +24,13 @@ class TestMobileToolbar(WebTestCase):
                     {'name': 'Mobile Beta'},
                     ])
             cls.alpha_id, cls.beta_id = alpha.id, beta.id
+            pool.get('ir.attachment').create([{
+                        'name': 'mobile.txt', 'type': 'data',
+                        'data': b'Mobile', 'resource': str(alpha),
+                        }])
+            pool.get('ir.note').create([{
+                        'message': 'Mobile note', 'resource': str(alpha),
+                        }])
             actions = ActionWindow.create([
                     {
                         'name': title,
@@ -104,9 +111,24 @@ class TestMobileToolbar(WebTestCase):
         search.click()
         expect(bar).to_be_hidden()
         expect(popup).to_be_hidden()
-        tools.click()
-        expect(popup).to_be_visible()
-        expect(popup.locator(':scope > *')).to_have_count(5)
+
+        def check_tools():
+            tools.click()
+            expect(popup).to_be_visible()
+            entries = popup.locator(':scope > button, :scope > details > summary')
+            expect(entries).to_have_count(5)
+            expect(popup.locator(':scope > details[open]')).to_have_count(0)
+            rows = entries.evaluate_all("""items => items.map(item => ({
+                text: getComputedStyle(item, '::after').content,
+                top: item.getBoundingClientRect().top,
+                bottom: item.getBoundingClientRect().bottom
+            }))""")
+            self.assertEqual([row['text'] for row in rows], [
+                    '"Attachments"', '"Notes"', '"Actions"', '"Related"', '"Print"'])
+            for previous, current in zip(rows, rows[1:]):
+                self.assertGreaterEqual(current['top'], previous['bottom'] - 1)
+
+        check_tools()
         action = popup.locator('[data-action-category=action]')
         action.locator('summary').click()
         expect(action.locator('.vs-popup-menu')).to_be_visible()
@@ -163,14 +185,14 @@ class TestMobileToolbar(WebTestCase):
         self.assertNotEqual(screen.get_attribute('data-tab'), original_tab)
         layout.select_option('name')
 
-        def hold(target):
+        def hold(target, y):
             # Release before the toolbar response is available.
             pending = []
             page.route('**/record/*/select?*', lambda route: pending.append(route),
                 times=1)
             target.dispatch_event('pointerdown', {
                 'pointerType': 'touch', 'isPrimary': True, 'button': 0,
-                'clientX': 140, 'clientY': 240})
+                'clientX': 140, 'clientY': y})
             expect(screen.locator('.vs-row-selected .vs-rec-name')).to_have_text(
                 target.text_content())
             target.dispatch_event('pointerup', {'pointerType': 'touch'})
@@ -180,10 +202,14 @@ class TestMobileToolbar(WebTestCase):
             expect(popup).to_be_visible()
             expect(popup.locator(':scope > *')).to_have_count(6)
 
-        hold(names.last)
+            box = popup.bounding_box()
+            self.assertGreaterEqual(box['y'], 0)
+            self.assertLessEqual(box['y'] + box['height'], 754)
+
+        hold(names.last, 240)
         switch = popup.locator('.vs-row-switch').bounding_box()
         attachments = popup.locator('.vs-attachment-popup').bounding_box()
-        self.assertGreater(attachments['x'] - switch['x'] - switch['width'], 4)
+        self.assertGreater(attachments['y'] - switch['y'] - switch['height'], 4)
         expect(screen.locator('.vs-row-selected .vs-rec-name')).to_have_text(
             'Mobile Beta')
         action.locator('summary').click()
@@ -193,7 +219,7 @@ class TestMobileToolbar(WebTestCase):
         tools.click()
         expect(popup.locator(':scope > *')).to_have_count(5)
         tools.click()
-        hold(names.first)
+        hold(names.first, 690)
         popup.get_by_role('button', name='Switch view').click()
         expect(actions.locator('.vs-list-layout')).to_have_count(0)
         expect(search).to_have_count(0)
@@ -203,6 +229,13 @@ class TestMobileToolbar(WebTestCase):
         expect(screen.locator('.vs-form [autofocus], .vs-form :focus')
             ).to_have_count(0)
 
+        check_tools()
+        badges = popup.locator('.vs-resource-badge')
+        expect(badges).to_have_count(2)
+        for badge in badges.all():
+            expect(badge).to_be_visible()
+            expect(badge).to_contain_text('1')
+        tools.click()
         active_tab = screen.get_attribute('data-tab')
         base = page.url.split('#')[0]
         url = f'{base}#model=res.group&id={self.alpha_id}'

@@ -1039,6 +1039,7 @@
         shortcut.type = "button";
         shortcut.className = "vs-icon-button vs-row-switch";
         shortcut.title = switchView.title;
+        shortcut.dataset.toolLabel = switchView.title;
         shortcut.setAttribute("aria-label", switchView.title);
         shortcut.disabled = switchView.disabled;
         shortcut.append(switchView.firstElementChild.cloneNode(true));

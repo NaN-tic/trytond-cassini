@@ -1737,6 +1737,10 @@ msgid "Action"
 msgstr "Acció"
 
 msgctxt "xgettext:x:"
+msgid "Actions"
+msgstr "Accions"
+
+msgctxt "xgettext:x:"
 msgid "Add"
 msgstr "Afegeix"
 
@@ -2591,6 +2595,10 @@ msgstr "Registres"
 msgctxt "xgettext:x:"
 msgid "Relate"
 msgstr "Relacionat"
+
+msgctxt "xgettext:x:"
+msgid "Related"
+msgstr "Relacionats"
 
 msgctxt "xgettext:x:"
 msgid "Relation actions"
