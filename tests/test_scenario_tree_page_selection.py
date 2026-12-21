@@ -121,7 +121,7 @@ class TestTreePageSelection(WebTestCase):
         page.wait_for_function('() => Boolean(window.copied)', timeout=15000)
         expect(notice).to_have_text('Copying 999 records to the clipboard…')
         page.evaluate('window.finishCopy()')
-        expect(notice).to_have_text('Copied to the clipboard.')
+        expect(notice).to_have_text('Copied 999 records to the clipboard.')
         copied = page.evaluate('window.copied').splitlines()
         self.assertEqual(len(copied), 999)
         self.assertIn('Lazy record 0002', copied[1])

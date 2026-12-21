@@ -1435,12 +1435,17 @@ button.vs-menu-group:focus-visible {
     grid-auto-rows: max-content;
 }
 
-.vs-window-menu-list [data-shortcut]::after {
+.vs-window-menu-list [data-shortcut]::after,
+.vs-tree-menu-action[data-shortcut]::after {
     content: attr(data-shortcut) / "";
     margin-left: auto;
     font-size: .85em;
     color: var(--vs-muted);
     white-space: nowrap;
+}
+
+.vs-tree-menu-action[data-shortcut]::after {
+    padding-inline-start: 1rem;
 }
 
 .vs-window-menu-list .vs-popup-item {
@@ -6565,6 +6570,17 @@ td > .vs-tree-content {
     border: 1px solid var(--vs-line);
     border-radius: .55rem;
     background: var(--vs-panel);
+}
+
+.vs-notice-success {
+    background: var(--vs-success-bg);
+    color: #236331;
+    border-color: #87bb8a;
+}
+
+[data-theme="dark"] .vs-notice-success {
+    color: #a4ebbc;
+    border-color: #508d68;
 }
 
 .vs-notice-error {
