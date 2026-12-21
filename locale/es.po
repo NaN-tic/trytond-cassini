@@ -2000,8 +2000,8 @@ msgid "Continuing without saving permanently discards the current draft."
 msgstr "Continuar sin guardar descarta definitivamente el borrador actual."
 
 msgctxt "xgettext:x:"
-msgid "Conversation artifacts"
-msgstr "Artefactos de la conversación"
+msgid "Documents and attachments"
+msgstr "Documentos y adjuntos"
 
 msgctxt "xgettext:x:"
 msgid "Conversations"

@@ -3152,8 +3152,8 @@ class HelpPanel(CassiniEndpoint):
                             with button(
                                     type='button',
                                     cls='vs-chat-action',
-                                    title=_('Conversation artifacts'),
-                                    aria_label=_('Conversation artifacts'),
+                                    title=_('Documents and attachments'),
+                                    aria_label=_('Documents and attachments'),
                                     disabled=(
                                         not enabled or not conversation or None),
                                     data_chat_artifacts='true',
@@ -3920,7 +3920,7 @@ class HelpResource(CassiniEndpoint):
             'conversations': 'nantic.chat.conversation',
             'agents': 'nantic.agent',
             'tickets': 'nantic.ticket',
-            'artifacts': 'nantic.chat.artifact',
+            'artifacts': 'ir.attachment',
             'updates': 'nantic_connection.notification',
             }
         if self.resource not in resources:
@@ -3941,11 +3941,11 @@ class HelpResource(CassiniEndpoint):
             if (self.conversation
                     and self.conversation != conversation.identifier):
                 return Response('', status=204)
-            domain = [['conversation', '=', conversation.id]]
+            domain = [['chat_origins.conversation', '=', conversation.id]]
         ActionWindow = Pool().get('ir.action.act_window')
         action_windows = ActionWindow.search([
-                ('usage', '=', 'sao')
-                if self.resource == 'updates'
+                ('usage', '=', 'chat_documents') if self.resource == 'artifacts'
+                else ('usage', '=', 'sao') if self.resource == 'updates'
                 else ('res_model', '=', model),
                 ], order=[('id', 'ASC')], limit=1)
         if not action_windows:
@@ -3954,6 +3954,9 @@ class HelpResource(CassiniEndpoint):
         action = action_windows[0].action.get_action_value()
         if domain is not None:
             action['pyson_domain'] = json.dumps(domain)
+        if self.resource == 'artifacts':
+            action['pyson_context'] = json.dumps({
+                'resource': str(conversation), 'chat_documents': True})
         previous = {tab['id'] for tab in self.engine.interface.tabs}
         tab = self.engine.open_action(action)
         if (self.resource == 'artifacts' and tab['id'] in previous
