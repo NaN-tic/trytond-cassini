@@ -3331,20 +3331,20 @@ class HelpPanel(CassiniEndpoint):
                 manual_url += '?kind=' + quote(kind, safe='')
             if anchor := document.get('target_id'):
                 manual_url += '#' + quote(anchor, safe='')
+            with div(cls='vs-help-document-nav'):
+                with button(
+                        type='button', cls='vs-link',
+                        hx_post=(HelpDocumentation.url(
+                                tab=wizard, action='documentation')
+                            if wizard else HelpDocumentation.url(action='back')),
+                        hx_target=target, hx_swap='outerHTML'):
+                    icon('back')
+                    span(_('Back'))
+                with a(href=manual_url, target='_blank', rel='noopener',
+                        cls='vs-icon-button', title=_('Full manual'),
+                        aria_label=_('Full manual')):
+                    icon('open')
             with article(cls='vs-help-document'):
-                with div(cls='vs-help-document-nav'):
-                    with button(
-                            type='button', cls='vs-help-document-back',
-                            hx_post=(HelpDocumentation.url(
-                                    tab=wizard, action='documentation')
-                                if wizard else HelpDocumentation.url(action='back')),
-                            hx_target=target, hx_swap='outerHTML'):
-                        icon('back')
-                        span(_('Back'))
-                    with a(href=manual_url, target='_blank', rel='noopener',
-                            cls='vs-icon-button', title=_('Full manual'),
-                            aria_label=_('Full manual')):
-                        icon('launch')
                 h4(document.get('title') or _('Documentation'))
                 content = document.get('content_html')
                 if isinstance(content, (bytes, bytearray)):

@@ -4571,13 +4571,20 @@ td > .vs-tree-content {
 .vs-help-document-nav {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    width: 100%;
+    flex-shrink: 0;
 }
 
-.vs-help-document-nav .vs-help-document-back {
+.vs-help-document-nav > .vs-link {
     display: inline-flex;
     align-items: center;
     gap: .35rem;
+    padding: .3rem 0;
+    white-space: nowrap;
+}
+
+.vs-help-document-nav > .vs-icon-button {
+    margin-inline-start: auto;
 }
 
 .vs-help-document-back {
