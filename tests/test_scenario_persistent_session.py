@@ -141,11 +141,7 @@ class TestPersistentSession(WebTestCase):
             # even if this browser still has the original signed marker.
             other.clear_cookies()
             other.add_cookies([marker])
-            device.goto(f'{self.base_url}/{self.database}/cassini/')
-            device.locator('#username').fill('other-cassini-user')
-            device.get_by_role('button', name='Sign in').click()
-            device.locator('#password').fill(self.password)
-            device.get_by_role('button', name='Sign in').click()
+            self.login(device, username='other-cassini-user')
             expect(device.locator('#workspace')).to_be_attached()
             expect(device.locator('.vs-tab')).to_have_count(0)
             device.get_by_role('button', name='User menu').click()
