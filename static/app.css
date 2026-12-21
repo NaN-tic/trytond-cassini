@@ -2330,12 +2330,18 @@ img:is(.vs-icon, .vs-search-result-icon, .vs-global-search-assistant-tip-icon) {
 }
 
 .vs-label,
+.vs-standalone-label,
+.vs-notebook-tabs .vs-local-tab-title,
+.vs-x2many-string {
+    font-size: 14px;
+}
+
+.vs-label,
 .vs-standalone-label {
     display: flex;
     align-items: center;
     margin-bottom: .28rem;
     color: var(--vs-muted);
-    font-size: 14px;
     font-weight: 400;
 }
 
@@ -2826,7 +2832,6 @@ textarea.vs-input {
 .vs-x2many-string {
     min-width: 8rem;
     color: var(--vs-muted);
-    font-size: .8rem;
     font-weight: 400;
 }
 
