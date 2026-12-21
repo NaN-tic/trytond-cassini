@@ -3620,8 +3620,14 @@ td > .vs-tree-content {
     flex: 1;
 }
 
-.vs-tree-content > .vs-value {
+.vs-tree-content > .vs-value,
+.vs-tree-content .vs-monetary-amount,
+.vs-tree-content input.vs-input:not(:focus),
+.vs-tree-total-selected,
+.vs-tree-total-page {
     min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .vs-table[data-layout="name"] > thead .vs-row-size {
@@ -3696,7 +3702,6 @@ td > .vs-tree-content {
 .vs-tree-content > .vs-tree-text {
     white-space: pre;
     max-height: 1lh;
-    overflow: hidden;
 }
 
 .vs-tree-text > .vs-text-tail {
@@ -6100,11 +6105,6 @@ td > .vs-tree-content {
 
 .vs-log-dialog col[data-column-field="action"] {
     width: 35%;
-}
-
-.vs-log-dialog .vs-tree-content > .vs-value {
-    overflow: hidden;
-    text-overflow: ellipsis;
 }
 
 .vs-remote-notebook > .vs-page {
