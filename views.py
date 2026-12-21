@@ -2060,6 +2060,8 @@ class ViewRenderer:
                                         role='menuitem',
                                         disabled=(
                                             not tab.get('selected') or None),
+                                        data_shortcut='Ctrl+C',
+                                        aria_keyshortcuts='Control+C',
                                         data_copy_selected_records='true'):
                                         icon('copy')
                                     if expandable:

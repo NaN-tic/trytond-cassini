@@ -4925,6 +4925,7 @@
             ".vs-window-heading[data-selected-count]");
         const count = Number(heading?.dataset.selectedCount);
         const remote = loader && count > rows.length;
+        const total = remote ? count : rows.length;
         const namesOnly = table.dataset.layout === "name";
         copyingTreeRecords = true;
         const notice = document.createElement("div");
@@ -4932,7 +4933,7 @@
         notice.setAttribute("role", "status");
         const timer = window.setTimeout(function () {
             notice.textContent = tr("Copying %(count)s records to the clipboard…", {
-                count: remote ? count : rows.length,
+                count: total,
             });
             document.getElementById("notifications")?.append(notice);
         }, 150);
@@ -4963,11 +4964,12 @@
                 }).join("\n");
             }
             await navigator.clipboard.writeText(data);
-            if (notice.isConnected) {
-                notice.classList.remove("vs-copy-pending");
-                notice.textContent = tr("Copied to the clipboard.");
-                window.setTimeout(() => notice.remove(), 2000);
-            }
+            notice.classList.replace("vs-copy-pending", "vs-notice-success");
+            notice.textContent = total === 1
+                ? tr("Copied 1 record to the clipboard.")
+                : tr("Copied %(count)s records to the clipboard.", {count: total});
+            if (!notice.isConnected) document.getElementById("notifications")?.append(notice);
+            window.setTimeout(() => notice.remove(), 2000);
         } catch {
             notice.remove();
             showClientNotice(tr(
