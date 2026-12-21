@@ -6897,6 +6897,7 @@ class X2ManyAction(CassiniEndpoint):
     field = fields.Char('Field')
     visible = fields.Boolean('Visible')
     action = fields.Char('Action')
+    button = fields.Char('Button')
     item = fields.Char('Item')
     target = fields.Char('Target')
     position = fields.Char('Position')
@@ -7012,6 +7013,50 @@ class X2ManyAction(CassiniEndpoint):
                 current = self.item
                 selected = [self.item]
             state['selected'] = selected
+        elif self.action == 'button':
+            if (readonly or not relation_access['read']
+                    or decode_value(tab.get('context', {})).get('_datetime')
+                    or state.get('view', modes[0]) != 'tree'):
+                raise ValueError(_('This relation field is read-only'))
+            Relation = Pool().get(definition['relation'])
+            with check_access():
+                relation_view, rows = renderer.x2many_rows(
+                    definition, attributes, relation_values, state, 'tree',
+                    item_key=self.item)
+                row = next((r for r in rows if r['key'] == self.item), None)
+                if (not row or row['deleted'] or not row['id']
+                        or row.get('dirty')):
+                    raise ValueError(_('Select a saved record first'))
+                root = parse_architecture(relation_view)
+                child = WidgetRenderer(
+                    dict(tab, model=definition['relation'], relation_origin={
+                        'parent_eval': renderer.parent_eval(self.field, definition),
+                        }), row, relation_view, endpoint='x2many', root=root)
+                if self.button not in Relation._buttons:
+                    raise ValueError(_('Unknown button %s') % self.button)
+                for node in root.findall('button'):
+                    if (node.get('name') == self.button
+                            and node.get('type', 'class') == 'class'):
+                        locked, _required, hidden = child.states({}, node.attrib)
+                        if not locked and not hidden:
+                            break
+                else:
+                    raise ValueError(_('Unknown button %s') % self.button)
+                result = getattr(Relation, self.button)([Relation(row['id'])])
+            current = self.item
+            if result:
+                state.update(current=current, selected=[current])
+                if isinstance(result, str):
+                    self.engine.client_action(tab, result)
+                else:
+                    self.engine.open_action(result, {
+                        'model': definition['relation'],
+                        'ids': [row['id']], 'id': row['id'],
+                        })
+                self.engine.save()
+                return workspace_response(self.engine, {
+                    'HX-Retarget': '#workspace',
+                    'HX-Push-Url': active_workspace_url(self.engine)})
         elif self.action == 'sort':
             if not relation_access['read']:
                 raise ValueError(_('This relation is not readable'))

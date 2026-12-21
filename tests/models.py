@@ -209,6 +209,25 @@ class WidgetChild(ModelSQL, ModelView):
     widget = fields.Many2One(
         'cassini.test.widget', 'Widget',
         required=True, ondelete='CASCADE')
+    reviewed = fields.Boolean('Reviewed')
+
+    @classmethod
+    def __setup__(cls):
+        super().__setup__()
+        cls._buttons.update({
+            'review': {'invisible': Bool(Eval('reviewed')), 'depends': ['reviewed']},
+            'reopen': {'invisible': ~Bool(Eval('reviewed')), 'depends': ['reviewed']},
+            })
+
+    @classmethod
+    @ModelView.button
+    def review(cls, children):
+        cls.write(children, {'reviewed': True})
+
+    @classmethod
+    @ModelView.button
+    def reopen(cls, children):
+        cls.write(children, {'reviewed': False})
 
 
 class TreeNode(ModelSQL, ModelView):
