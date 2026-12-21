@@ -2345,7 +2345,8 @@ img:is(.vs-icon, .vs-search-result-icon, .vs-global-search-assistant-tip-icon) {
     font-weight: 400;
 }
 
-.vs-label-required {
+.vs-label-required:not(:has(+ .vs-field)),
+.vs-standalone-label:has(+ .vs-field[data-required-editable]) {
     font-weight: 700;
 }
 
@@ -3100,10 +3101,6 @@ textarea.vs-input {
 
 .vs-standalone-label:has(+ .vs-field.vs-hidden) {
     display: none;
-}
-
-.vs-standalone-label:has(+ .vs-field .vs-input[required]) {
-    font-weight: 700;
 }
 
 .vs-group,

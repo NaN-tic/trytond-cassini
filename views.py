@@ -3204,7 +3204,8 @@ class ViewRenderer:
                             renderer.record['key'], name) + '-input'
                         if name else None),
                     cls='vs-standalone-label%s' % (
-                        ' vs-label-required' if required else ''),
+                        ' vs-label-required' if required and renderer.editable
+                        and not state_readonly else ''),
                     data_accesskey=attributes['_accesskey'],
                     title=attributes.get('help'),
                     style=layout_style))
