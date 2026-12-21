@@ -79,14 +79,20 @@ class WebTestCase(voyager.WebTestCase):
         }''')
         self.assertIsNone(blocker)
 
-    def login(self, page):
+    def login(self, page, username=None):
         page.goto(
             f'{self.base_url}/{self.database}/cassini/',
             wait_until='domcontentloaded')
-        page.locator('#username').fill(self.user)
-        page.get_by_role('button', name='Sign in').click()
-        page.locator('#password').fill(self.password)
-        page.get_by_role('button', name='Sign in').click()
+        # A cold browser can still move the button as the logo loads.
+        # Submit each challenge from its own input, including after a DOM swap.
+        for selector, value in (
+                ('#username', username or self.user),
+                ('#password', self.password)):
+            field = page.locator(selector)
+            field.fill(value)
+            with page.expect_response('**/cassini/login-request') as response:
+                field.press('Enter')
+            self.assertTrue(response.value.ok, response.value.status)
 
 
 @unittest.skipUnless('nantic_connection' in get_modules(),
