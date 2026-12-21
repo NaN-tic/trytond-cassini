@@ -3588,7 +3588,12 @@ class ChatRequest(CassiniEndpoint):
             body['response'] = self.response
             original = conversation.get_last_message_of('user')
             if original:
-                body['metadata'] = dict(original.metadata or {})
+                # queue_request expects the wire format even when replaying
+                # a domain already decoded and stored by the original request.
+                metadata = dict(original.metadata or {})
+                if isinstance(metadata.get('domain'), (list, tuple)):
+                    metadata['domain'] = json.dumps(metadata['domain'])
+                body['metadata'] = metadata
         conversation.mark_assistant_messages_as_read()
         if conversation.queue_request(body) and 'response' not in body:
             Pool().get('cassini.draft.snapshot').capture(

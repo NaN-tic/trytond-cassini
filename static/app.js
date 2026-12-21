@@ -3530,11 +3530,13 @@
                 "/cassini-static/showdown.min.js?v=" + clientVersion
             ).catch(error => showClientNotice(error.message, true));
             await showdownPromise;
-            if (!window.showdown) return;
+            if (!window.showdown) {
+                for (const node of nodes) node.dataset.markdownRendered = "plain";
+                return;
+            }
         }
         for (const node of nodes) {
             if (!node.isConnected || node.dataset.markdownRendered) continue;
-            node.dataset.markdownRendered = "true";
             node.cassiniMarkdown = node.textContent;
             const converter = new window.showdown.Converter({
                 tables: true,
@@ -3647,6 +3649,7 @@
                 scroll.append(table);
             }
             node.replaceChildren(template.content);
+            node.dataset.markdownRendered = "true";
             if (node.closest(".vs-chat-assistant")) {
                 for (const code of node.querySelectorAll("pre > code[class]")) {
                     renderAssistantBlock(code);
