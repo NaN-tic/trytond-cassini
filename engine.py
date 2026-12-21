@@ -2718,15 +2718,16 @@ class CassiniEngine:
 
     def navigate_calendar(self, tab_id, direction):
         tab = self._tab(tab_id, kind='window')
-        current = date.fromisoformat(
-            tab.get('calendar_date') or date.today().isoformat())
+        today = self.pool.get('ir.date').today()
+        current = (date.fromisoformat(tab['calendar_date'])
+            if tab.get('calendar_date') else today)
         view = decode_value(tab.get('view', {}))
         root = ElementTree.fromstring(
             view.get('arch') or '<calendar/>')
         mode = tab.get(
             'calendar_mode', root.attrib.get('mode', 'month'))
         if direction == 'today':
-            current = date.today()
+            current = today
         elif direction == 'previous':
             if mode == 'day':
                 current -= timedelta(days=1)

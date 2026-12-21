@@ -3680,8 +3680,10 @@ class ViewRenderer:
         end_name = root.attrib.get('dtend')
         field_nodes = [
             node for node in root if node.tag == 'field']
-        current = date.fromisoformat(
-            tab.get('calendar_date') or date.today().isoformat())
+        title_node = field_nodes.pop(0) if field_nodes else None
+        today = self.pool.get('ir.date').today()
+        current = (date.fromisoformat(tab['calendar_date'])
+            if tab.get('calendar_date') else today)
         mode = tab.get(
             'calendar_mode', root.attrib.get('mode', 'month'))
         Navigate = self.pool.get('cassini.navigate.calendar')
@@ -3801,6 +3803,7 @@ class ViewRenderer:
                                 ' vs-calendar-day-outside'
                                 if mode == 'month'
                                 and day.month != current.month else ''),
+                            aria_current='date' if day == today else None,
                             aria_label=day.isoformat()):
                         h3(str(day.day))
                         if editable:
@@ -3859,8 +3862,12 @@ class ViewRenderer:
                                                         + tab['id']),
                                                     hx_swap='outerHTML'):
                                                 icon(image)
+                                title = (renderer.display(
+                                        title_node.attrib['name'],
+                                        title_node.attrib, text_only=True)
+                                    if title_node is not None else None)
                                 button(
-                                    values.get('rec_name') or key,
+                                    title or values.get('rec_name') or key,
                                     type='button',
                                     cls='vs-link-button',
                                     hx_post=SelectRecord.url(

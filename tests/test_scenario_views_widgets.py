@@ -1911,6 +1911,11 @@ class TestViewsWidgets(WebTestCase):
         expect(page.locator('.vs-calendar')).to_be_visible()
         expect(page.locator('#active-panel .vs-search-input')).to_be_focused()
         expect(page.locator('.vs-calendar-event')).to_have_count(2)
+        today = page.locator('.vs-calendar-day[aria-current="date"]')
+        expect(today).to_have_attribute('aria-label', self.today.isoformat())
+        expect(today.locator('.vs-calendar-event .vs-link-button',
+                has_text='List Form Draft')).to_be_visible()
+        expect(page.locator('.vs-calendar-detail')).to_have_count(0)
         desktop = page.viewport_size
         page.set_viewport_size({'width': 390, 'height': 560})
         main = page.locator('.vs-main')
