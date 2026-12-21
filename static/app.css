@@ -5167,8 +5167,8 @@ td > .vs-tree-content {
 }
 
 .vs-link-button .vs-icon {
-    width: 1rem;
-    height: 1rem;
+    width: 20px;
+    height: 20px;
 }
 
 .vs-link-title {

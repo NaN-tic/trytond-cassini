@@ -1061,6 +1061,9 @@ class TestViewsWidgets(WebTestCase):
         for center, expected in zip(centers, (1/6, 1/2, 5/6)):
             self.assertAlmostEqual(center, expected, delta=.02)
         form_link = form_link.first
+        icon = form_link.locator('.vs-icon')
+        expect(icon).to_have_css('width', '20px')
+        expect(icon).to_have_css('height', '20px')
         expect(form_link).to_be_visible()
         link_content = form_link.evaluate(
             '''element => {
