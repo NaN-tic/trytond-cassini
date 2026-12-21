@@ -3730,6 +3730,11 @@ td > .vs-tree-content {
     text-align: end;
 }
 
+/* Keep prefixes at the start while numbers and their suffixes align at the end. */
+.vs-tree-content > .vs-tree-affix + :is(.vs-numeric-value, .vs-monetary-value) {
+    margin-inline-start: auto;
+}
+
 .vs-tree-total-row {
     position: sticky;
     z-index: 3;
