@@ -1513,7 +1513,7 @@ class LoginForm(CassiniComponent):
                 img(src='/cassini-private-images/logo.png',
                     alt='NaN-tic', cls='vs-login-logo')
                 if self.error:
-                    p(self.error, role='alert',
+                    p(self.error, role='alert', data_login_failed='true',
                         cls='vs-notice vs-notice-error')
                 with form(
                         method='post', action=Login.url(),
@@ -1524,6 +1524,10 @@ class LoginForm(CassiniComponent):
                     if self.next:
                         input_(type='hidden', name='next', value=self.next)
                     if self.challenge:
+                        restart = Pool().get('cassini.login.page').url()
+                        if self.next:
+                            restart = Pool().get('cassini.share.login').url(
+                                payload=self.next.rsplit('/', 1)[-1])
                         input_(
                             type='hidden', name='username',
                             value=self.username or '')
@@ -1546,8 +1550,7 @@ class LoginForm(CassiniComponent):
                                 cls='vs-button', data_authenticator='browser')
                             button(_('Use USB security key'), type='button',
                                 cls='vs-button', data_authenticator='usb')
-                            a(_('Cancel'), href=Pool().get(
-                                'cassini.login.page').url(), id='cancel-login',
+                            a(_('Cancel'), href=restart, id='cancel-login',
                                 cls='vs-button')
                             script(src=STATIC + '/webauthn.js?v='
                                 + CLIENT_VERSION,
@@ -1582,6 +1585,10 @@ class LoginForm(CassiniComponent):
                     button(
                         _('Sign in'), type='submit',
                         cls='vs-button vs-button-primary vs-button-wide')
+                    if self.challenge:
+                        with a(href=restart, cls='vs-button'):
+                            span(cls='vs-icon vs-login-back', aria_hidden='true')
+                            span(_('Change username'))
         return page
 
 
@@ -1636,11 +1643,16 @@ class Login(CassiniEndpoint):
             }
         LoginForm = Pool().get('cassini.login.form')
         next_url = target if self.next else None
+        error = None
         try:
-            user_id = User.get_login(
-                self.username or '', parameters)
+            user_id = User.get_login(self.username or '', parameters)
+            if not user_id and parameters:
+                # Restart the configured authentication sequence for this login.
+                error = _('The user or password is incorrect.')
+                user_id = User.get_login(self.username or '', {})
         except LoginException as exception:
             return LoginForm.render_login(
+                error=error,
                 challenge=exception.name,
                 challenge_message=exception.message,
                 challenge_type=exception.type,

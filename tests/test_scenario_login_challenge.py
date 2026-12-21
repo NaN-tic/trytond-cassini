@@ -43,10 +43,24 @@ class TestLoginChallenge(WebTestCase):
             expect(page.get_by_label('Verification code')).to_be_visible()
             login.assert_called_once_with(self.user, {})
             expect(page.locator('input[type="password"]')).to_have_count(0)
-        page.reload(wait_until='domcontentloaded')
+        change_user = page.get_by_role('link', name='Change username')
+        change_user.click()
         page.locator('#username').fill(self.user)
         page.get_by_role('button', name='Sign in').click()
-        page.locator('#password').fill(self.password)
+        password = page.locator('#password')
+        password.fill('incorrect-password')
+        page.get_by_role('button', name='Sign in').click()
+        expect(page.get_by_role('alert')).to_have_text(
+            'The user or password is incorrect.')
+        expect(password).to_have_value('')
+        expect(password).to_be_focused()
+        expect(page.locator('[name="username"]')).to_have_value(self.user)
+        change_user.click()
+        expect(page.locator('#username')).to_be_visible()
+        expect(password).to_have_count(0)
+        page.locator('#username').fill(self.user)
+        page.get_by_role('button', name='Sign in').click()
+        password.fill(self.password)
         challenge = LoginException('webauthn', json.dumps({
                     'prompt': 'Register your authenticator',
                     'qr_url': ('data:image/svg+xml,'
