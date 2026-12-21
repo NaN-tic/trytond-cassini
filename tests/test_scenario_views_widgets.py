@@ -1178,6 +1178,7 @@ class TestViewsWidgets(WebTestCase):
         notebook_tab = notebook.get_by_role(
             'tab', name='Character', exact=True)
         expect(notebook_tab).to_be_visible()
+        expect(notebook_tab).to_have_css('font-size', '14px')
         expect(notebook_tab).to_have_attribute('aria-selected', 'true')
         expect(notebook.locator(
             '.vs-notebook-tabs')).to_have_css('overflow-y', 'hidden')
@@ -1302,8 +1303,9 @@ class TestViewsWidgets(WebTestCase):
         one2many = page.locator('[data-field="one2many_value"]')
         expect(one2many.locator('.vs-x2many-panel')).to_be_visible()
         expect(one2many.locator('col[data-column-field="widget"]')).to_have_count(0)
-        expect(one2many.locator(
-            '.vs-x2many-string')).to_have_text('One to Many')
+        relation_label = one2many.locator('.vs-x2many-string')
+        expect(relation_label).to_have_text('One to Many')
+        expect(relation_label).to_have_css('font-size', '14px')
         relation_actions = one2many.get_by_role(
             'toolbar', name='Relation actions')
         for action in (
