@@ -114,8 +114,7 @@ class TestTreePageSelection(WebTestCase):
                 window.finishCopy = resolve;
             })}
         })''')
-        page.locator('.vs-column-popup > summary').click()
-        page.get_by_role('menuitem', name='Copy Selected Records').click()
+        page.keyboard.press('Control+c')
         expect(page.locator('.vs-column-popup')).not_to_have_attribute('open')
         notice = page.locator('#notifications [role="status"]')
         expect(notice).to_have_text('Copying 999 records to the clipboard…')

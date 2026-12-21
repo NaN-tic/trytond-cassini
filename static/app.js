@@ -4900,6 +4900,13 @@
         return values.length ? values.join(" ") : cell.innerText;
     }
 
+    // A row click need not focus anything, and selecting rows can replace
+    // the whole relation panel. Keep its stable ID across that swap.
+    let copyPanelId;
+    listen(document, "pointerdown", event => {
+        copyPanelId = event.target.closest(".vs-x2many-panel")?.id;
+    }, true);
+
     let copyingTreeRecords = false;
 
     async function copySelectedTreeRecords(action) {
@@ -5693,6 +5700,29 @@
     }, true);
     listen(document, "keydown", function (event) {
         if (event.defaultPrevented || event.isComposing || event.repeat) {
+            return;
+        }
+        if (matchesShortcut(event, {key: "c", ctrl: true})) {
+            const target = event.target;
+            if (target.isContentEditable || !window.getSelection().isCollapsed ||
+                    (target.matches("input, textarea, select") &&
+                        !target.closest(".vs-select-column"))) {
+                return;
+            }
+            const scope = Array.from(document.querySelectorAll(".vs-modal-backdrop"))
+                .filter(isVisible).at(-1) || document.querySelector(".vs-active-panel");
+            if (!scope) return;
+            const panel = copyPanelId && document.getElementById(copyPanelId);
+            const table = target.closest(".vs-resizable-table") ||
+                (panel && scope.contains(panel) && isVisible(panel)
+                    ? panel.querySelector(".vs-resizable-table")
+                    : scope.querySelector(".vs-resizable-table:not(.vs-x2many-table)"));
+            if (!table || !scope.contains(table) || !isVisible(table)) return;
+            const action = table.tHead?.querySelector("[data-copy-selected-records]");
+            if (action && !action.disabled) {
+                event.preventDefault();
+                copySelectedTreeRecords(action);
+            }
             return;
         }
         const definition = shortcutDefinitions.find(
