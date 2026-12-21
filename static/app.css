@@ -3187,6 +3187,10 @@ textarea.vs-input {
     content: '';
 }
 
+.vs-notebook-tabs .vs-local-tab-title {
+    padding-block: .35rem;
+}
+
 .vs-notebook-tabs .vs-tab-list {
     position: relative;
     z-index: 1;
