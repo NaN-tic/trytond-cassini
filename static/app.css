@@ -4739,6 +4739,11 @@ td > .vs-tree-content {
     color: white;
 }
 
+/* HTMX inserts the source before the Markdown renderer runs. */
+[data-chat-markdown]:not([data-markdown-rendered]) {
+    display: none;
+}
+
 .vs-chat-content {
     margin: 0;
     white-space: pre-wrap;

@@ -100,7 +100,8 @@ class TestAssistantLoading(ChatTestCase):
                         ('notes.html', 'text/html', b'<script>alert(1)</script>'),
                         ]])
             conversation.add_message({
-                    'content': 'First **literal** <test>', 'metadata': {},
+                    'content': 'First **literal** <test>',
+                    'metadata': {'domain': [['id', 'in', [1, 2]]]},
                     }, 'user')
             Pool().get('nantic.chat.message').create([{
                         'conversation': conversation.id,
@@ -137,6 +138,8 @@ class TestAssistantLoading(ChatTestCase):
                         '```tabulator\n{"columns":[]}\n```\n\n'
                         '```mermaid\n%%{init: {}}%%\ngraph LR\nA --> B\n```'),
                     tool_calls=None), 'assistant')
+            conversation.set_execution_state('wait_confirmation')
+            cls.markdown_id = conversation.id
             action, = ActionWindow.create([{
                         'name': 'Open assistant conversation',
                         'res_model': 'nantic.chat.conversation',
@@ -589,6 +592,17 @@ class TestAssistantLoading(ChatTestCase):
                 'element => getComputedStyle(element).backgroundColor'),
             'rgba(0, 0, 0, 0)')
         expect(assistant.locator('.vs-chat-table table')).to_be_visible()
+        # Simulate the interval between a swap and the Markdown conversion.
+        self.assertFalse(assistant.locator('.vs-chat-content').evaluate('''node => {
+            const pending = node.cloneNode(false);
+            pending.removeAttribute("id");
+            pending.removeAttribute("data-markdown-rendered");
+            pending.textContent = "<details>Pending</details>";
+            node.after(pending);
+            const visible = pending.getClientRects().length > 0;
+            pending.remove();
+            return visible;
+        }'''))
         self.assertIn(f'![description](artifact:{self.image_token})', self.image_usage)
         photos = assistant.locator('td img.vs-chat-image')
         expect(photos).to_have_count(3)
@@ -678,6 +692,18 @@ class TestAssistantLoading(ChatTestCase):
             items.first.evaluate(
                 'element => getComputedStyle(element).listStyleType'),
             'disc')
+
+        with page.expect_response('**/help/chat?response=accepted') as accepted:
+            page.locator('.vs-chat-confirmation').get_by_role(
+                'button', name='Allow').click()
+        self.assertTrue(accepted.value.ok)
+        expect(page.locator('.vs-chat-confirmation')).to_have_count(0)
+        with Transaction().start(self.database, 1):
+            conversation = Pool().get('nantic.chat.conversation')(self.markdown_id)
+            self.assertEqual(conversation.execution_state, 'tools_accepted')
+            original = conversation.get_last_message_of('user')
+            self.assertEqual(json.dumps(original.metadata['domain']),
+                json.dumps([['id', 'in', [1, 2]]]))
 
         new_conversation = page.get_by_role(
             'button', name='New conversation')
