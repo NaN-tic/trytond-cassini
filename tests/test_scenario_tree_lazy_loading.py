@@ -319,11 +319,17 @@ class TestTreeLazyLoading(WebTestCase):
         expect(total.locator(
                 '.vs-tree-total-page')).to_have_text('2,255.00')
 
+        long_name = rows.nth(125).locator('.vs-tree-content').first
+        value = long_name.locator('.vs-value')
+        self.assertTrue(value.evaluate('node => node.scrollWidth > node.clientWidth'))
+        expect(value).to_have_css('text-overflow', 'ellipsis')
+        long_name.hover()
+        expect(long_name).to_have_attribute('title', 'Lazy record 125 <tag> & "quotes"')
         with page.expect_response('**/tree/columns/width'):
             fit.dblclick()
         wider = name_header.bounding_box()['width']
         self.assertGreater(wider, fitted + 30)
-        self.assertTrue(rows.nth(125).locator('.vs-tree-content').first.evaluate(
+        self.assertTrue(value.evaluate(
             'node => node.scrollWidth <= node.clientWidth'))
         page.reload()
         self.assertAlmostEqual(name_header.bounding_box()['width'], wider, delta=1)
