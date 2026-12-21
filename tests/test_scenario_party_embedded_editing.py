@@ -195,8 +195,7 @@ class TestPartyEmbeddedEditing(WebTestCase):
         with page.expect_response(
                 lambda response: response.url.endswith('/x2many/select')):
             contacts.get_by_role('checkbox', name='Select all records').check()
-        contacts.locator('.vs-column-popup > summary').click()
-        contacts.get_by_role('menuitem', name='Copy Selected Records').click()
+        page.keyboard.press('Control+c')
         names = contacts.locator('.vs-x2many-row').evaluate_all(
             'rows => rows.map(row => row.dataset.recName)')
         self.assertEqual(page.evaluate('window.copied'), '\n'.join(names))
@@ -207,6 +206,11 @@ class TestPartyEmbeddedEditing(WebTestCase):
         self.assertEqual(len(copied), 2)
         self.assertIn('edited@example.test', copied[0])
         self.assertIn('second@example.test', copied[1])
+        page.evaluate('window.copied = null')
+        editor = inline_contact.locator('[data-field="value"] input')
+        editor.select_text()
+        editor.press('Control+c')
+        self.assertIsNone(page.evaluate('window.copied'))
         page.set_viewport_size(desktop)
 
         types = contacts.locator('.vs-x2many-row [data-field="type"] select')
