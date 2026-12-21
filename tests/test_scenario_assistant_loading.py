@@ -967,8 +967,11 @@ class TestAssistantLoading(ChatTestCase):
             'title', 'Only if records have been updated')
         expect(indicator).not_to_be_visible()
         page.locator('[data-chat-files]').set_input_files([
-                {'name': f'file-{i}.txt', 'mimeType': 'text/plain',
-                    'buffer': b'Attachment'} for i in range(6)])
+                {'name': 'picture.png', 'mimeType': 'image/png',
+                    'buffer': (Path(__file__).parents[1] / 'static'
+                        / 'cassini-orbit-192.png').read_bytes()},
+                *[{'name': f'file-{i}.txt', 'mimeType': 'text/plain',
+                    'buffer': b'Attachment'} for i in range(1, 6)]])
         with page.expect_response(
                 lambda response: '/help/resource/artifacts' in response.url,
                 timeout=5000) as artifacts:
@@ -977,10 +980,13 @@ class TestAssistantLoading(ChatTestCase):
             artifacts.value.status, 200, artifacts.value.text()[:300])
         expect(page.locator('.vs-chat-attachments li')).to_have_count(6)
         expect(page.locator('.vs-tab-active')).to_contain_text('Artifacts')
-        expect(page.locator('#active-panel').get_by_role(
-            'textbox', name='Filename')).to_have_count(6)
-        expect(page.locator(
-            '#active-panel input[value="file-5.txt"]')).to_be_visible()
+        rows = page.locator('#active-panel .vs-row')
+        expect(rows).to_have_count(6)
+        expect(rows.filter(has_text='file-5.txt')).to_be_visible()
+        expect(rows.locator('.vs-tree-binary a')).to_have_count(6)
+        thumbnail = rows.locator('img.vs-tree-image')
+        expect(thumbnail).to_have_count(1)
+        expect(thumbnail).to_have_js_property('naturalWidth', 96)
         expect(indicator).to_be_visible()
 
         with page.expect_response(
