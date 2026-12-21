@@ -2266,7 +2266,7 @@ img:is(.vs-icon, .vs-search-result-icon, .vs-global-search-assistant-tip-icon) {
 .vs-form {
     display: grid;
     grid-template-columns: repeat(12, minmax(0, 1fr));
-    gap: .9rem 1rem;
+    gap: .6rem 1rem;
     align-items: start;
 }
 
@@ -3118,7 +3118,7 @@ textarea.vs-input {
     display: grid;
     align-content: start;
     grid-template-columns: repeat(12, minmax(0, 1fr));
-    gap: .9rem 1rem;
+    gap: .6rem 1rem;
 }
 
 .vs-group:not(.vs-expandable) {
@@ -3178,7 +3178,7 @@ textarea.vs-input {
 .vs-group-body {
     display: grid;
     grid-template-columns: repeat(12, minmax(0, 1fr));
-    gap: .9rem 1rem;
+    gap: .6rem 1rem;
     padding-top: .8rem;
 }
 
@@ -3187,7 +3187,7 @@ textarea.vs-input {
 .vs-container {
     display: grid;
     grid-template-columns: repeat(12, minmax(0, 1fr));
-    gap: .9rem 1rem;
+    gap: .6rem 1rem;
 }
 
 .vs-notebook-tabs {
