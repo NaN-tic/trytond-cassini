@@ -4580,10 +4580,11 @@ td > .vs-tree-content {
     align-items: center;
     gap: .35rem;
     padding: .3rem 0;
+    font-size: 14px;
     white-space: nowrap;
 }
 
-.vs-help-document-nav > .vs-icon-button {
+.vs-help-document-nav > a {
     margin-inline-start: auto;
 }
 

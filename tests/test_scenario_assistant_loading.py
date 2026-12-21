@@ -872,6 +872,9 @@ class TestAssistantLoading(ChatTestCase):
             expect(manual_link.locator('.vs-icon')).to_have_attribute(
                 'src', '/cassini-icons/tryton-open.svg')
             expect(back).to_have_css('background-color', 'rgba(0, 0, 0, 0)')
+            expect(back).to_have_css('font-size', '14px')
+            expect(manual_link).to_have_css('border-style', 'none')
+            expect(manual_link).to_have_css('background-color', 'rgba(0, 0, 0, 0)')
             offsets = nav.evaluate('''nav => {
                 const box = el => el.getBoundingClientRect();
                 const center = el => box(el).top + box(el).height / 2;
