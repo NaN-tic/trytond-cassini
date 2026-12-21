@@ -2818,7 +2818,7 @@ textarea.vs-input {
     gap: .55rem 1rem;
     align-items: center;
     justify-content: space-between;
-    padding: .55rem .65rem;
+    padding: .3rem .65rem;
     border-bottom: 1px solid var(--vs-line);
     background: var(--vs-panel-soft);
 }
@@ -2905,7 +2905,7 @@ textarea.vs-input {
     @container (max-width: 26rem) {
         .vs-x2many-menu {
             gap: .25rem;
-            padding: .35rem;
+            padding: .2rem .35rem;
         }
 
         .vs-x2many-toolbar .vs-icon-button {
@@ -7223,7 +7223,7 @@ td > .vs-tree-content {
 
     .vs-form:is([data-record-key], #preferences-form, .vs-wizard-content) .vs-x2many-menu {
         gap: .35rem;
-        padding: .4rem;
+        padding: .2rem .4rem;
     }
 
     .vs-x2many-menu > .vs-x2many-string {
