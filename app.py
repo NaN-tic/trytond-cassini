@@ -379,6 +379,18 @@ def x2many_source(engine, tab_id, record_key, field_name, *, popup=False):
         renderer.Model, field, 'nested')
 
 
+def checked_relation_dialog(engine, dialog, tab, record, field):
+    """Only act on the child currently shown for this parent field."""
+    child = engine.interface.active_tab
+    origin = (child or {}).get('relation_origin', {})
+    if (not child or child['id'] != dialog or not child.get('relation_draft')
+            or not child.get('relation_navigation') or origin.get('readonly')
+            or origin.get('tab') != tab or origin.get('record') != record
+            or origin.get('field') != field):
+        raise ValueError(_('Unknown related record'))
+    return child
+
+
 def store_relation_values(engine, endpoint, tab, record, field, values):
     """Restore row keys and draft values after on_change."""
     if endpoint == 'record':
@@ -4706,9 +4718,16 @@ class OpenRelationRecord(CassiniEndpoint):
                     definition.get('relation_field') or field.field)
                 origin['exclude_fields'] = renderer.relation_excluded_fields(
                     definition, field)
+                attrs = field_attributes(view, self.field)
                 origin['readonly'] = (
-                    not renderer.editable or renderer.states(
-                        definition, field_attributes(view, self.field))[0])
+                    not renderer.editable or renderer.states(definition, attrs)[0]
+                    or bool(decode_value(_tab.get('context', {})).get('_datetime')))
+                if _endpoint in {'record', 'wizard'} and not origin['readonly']:
+                    access = renderer.model_access(self.model)
+                    for action in ('create', 'delete'):
+                        origin[action] = (access[action]
+                            and str(attrs.get(action, '1')).lower()
+                            not in {'0', 'false', 'no'})
             if field._type in {'one2many', 'many2many'}:
                 values = stored.get('values', {}).get(self.field)
                 record_ids = []
@@ -6739,6 +6758,7 @@ class OpenRelationNew(CassiniEndpoint):
     tab = fields.Char('Tab')
     record = fields.Char('Record')
     field = fields.Char('Field')
+    dialog = fields.Char('Dialog')
     item = fields.Char('Item')
     query = fields.Char('Query')
 
@@ -6766,6 +6786,11 @@ class OpenRelationNew(CassiniEndpoint):
                         'create', '1')).lower()
                 in {'0', 'false', 'no'}):
             raise ValueError(_('Creating related records is not allowed'))
+        if self.dialog:
+            checked_relation_dialog(
+                self.engine, self.dialog, self.tab, self.record, self.field)
+            # Keep the current edits in the parent draft before opening New.
+            self.engine.save_relation_draft(self.dialog)
         draft_values = None
         if self.item:
             parent_values = (
@@ -6903,6 +6928,7 @@ class X2ManyAction(CassiniEndpoint):
     visible = fields.Boolean('Visible')
     action = fields.Char('Action')
     button = fields.Char('Button')
+    dialog = fields.Char('Dialog')
     item = fields.Char('Item')
     target = fields.Char('Target')
     position = fields.Char('Position')
@@ -6954,6 +6980,15 @@ class X2ManyAction(CassiniEndpoint):
                         in {'0', 'false', 'no'})):
                 raise ValueError(
                     _('Creating related records is not allowed'))
+        deleting_from_dialog = self.action == 'delete' and self.dialog
+        if deleting_from_dialog:
+            child = checked_relation_dialog(
+                self.engine, self.dialog, self.tab, self.record, self.field)
+            if child['current_record'] != self.item:
+                raise ValueError(_('Unknown related record'))
+            # Undelete should also restore edits made in this dialog.
+            if child.get('dirty'):
+                self.engine.save_record(self.dialog, self.item)
         values = decode_value(stored.get('values', {}))
         relation_values = list(values.get(self.field) or [])
         modes, state = renderer.x2many_state(
@@ -7110,7 +7145,11 @@ class X2ManyAction(CassiniEndpoint):
         elif self.action in {'delete', 'remove'}:
             linked = {key for key, _value in active if key.isdigit()}
             selected_keys = set(selected).intersection(k for k, _ in active)
-            if self.mode == 'confirm':
+            if deleting_from_dialog:
+                if self.item not in linked:
+                    raise ValueError(_('Unknown related record'))
+                selected_keys = {self.item}
+            elif self.mode == 'confirm':
                 selected_keys = set(current_request().form.getlist('value'))
                 if not selected_keys or not selected_keys <= linked:
                     raise ValueError(_('Unknown related record'))
@@ -7261,6 +7300,9 @@ class X2ManyAction(CassiniEndpoint):
             store_relation_values(
                 self.engine, endpoint, tab, stored,
                 self.field, relation_values)
+            if deleting_from_dialog:
+                self.engine.close_tab(self.dialog)
+                return workspace_response(self.engine)
             self.engine.save()
             if endpoint == 'record' and tab.get('view_type') == 'tree':
                 return screen_and_close_modal_response(self.engine, tab)

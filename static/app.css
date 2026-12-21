@@ -6054,6 +6054,11 @@ td > .vs-tree-content {
     width: min(max(72rem, 85vw), calc(100vw - 4rem));
 }
 
+/* Keep sibling navigation stationary as the form changes height. */
+.vs-o2m-dialog {
+    align-self: start;
+}
+
 .vs-relation-record-dialog > .vs-screen {
     display: grid;
     gap: 1rem;
@@ -6191,10 +6196,16 @@ td > .vs-tree-content {
     white-space: nowrap;
 }
 
-.vs-relation-dialog-header .vs-relation-navigation {
-    display: inline-flex;
+.vs-relation-dialog-header:has(.vs-relation-navigation) {
+    gap: .45rem;
+}
+
+.vs-relation-dialog-header > .vs-toolbar-group {
     flex: none;
-    align-items: center;
+}
+
+.vs-relation-dialog-header > .vs-relation-navigation {
+    margin-inline-start: auto;
 }
 
 .vs-relation-dialog-resource-actions {
