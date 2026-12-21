@@ -2647,6 +2647,11 @@ class WidgetRenderer:
                 return self.humanize_binary_size(value) if present else ''
             if not present:
                 return span('', cls='vs-value vs-tree-binary')
+            if widget == 'image' and (src := self.binary_href(name, value)):
+                return img(src=src, alt=definition.get('string', name),
+                    width=attributes.get('width', 300),
+                    height=attributes.get('height', 100),
+                    loading='lazy', cls='vs-tree-image')
             filename_field = (
                 attributes.get('filename')
                 or definition.get('filename')
