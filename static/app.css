@@ -5486,6 +5486,12 @@ td > .vs-tree-content {
     border-radius: 0 .5rem .5rem 0;
 }
 
+.vs-tree-image {
+    max-width: 100%;
+    margin-inline: auto;
+    object-fit: contain;
+}
+
 .vs-tree-content:has(.vs-tree-binary) {
     justify-content: flex-end;
     text-align: end;
