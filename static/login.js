@@ -42,7 +42,9 @@
             const doc = new DOMParser().parseFromString(await response.text(), "text/html");
             const page = doc.querySelector(".vs-login-page");
             if (!page) throw new Error();
-            if (page.querySelector("#username")) answers = new FormData();
+            if (page.querySelector("#username, [data-login-failed]")) {
+                answers = new FormData();
+            }
             document.querySelector(".vs-login-page").replaceWith(page);
             page.querySelector("[autofocus]")?.focus();
             if (page.querySelector("#webauthn")) {

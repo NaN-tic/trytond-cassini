@@ -6675,6 +6675,15 @@ td > .vs-tree-content {
     text-align: center;
 }
 
+.vs-login-form .vs-button {
+    gap: .4rem;
+}
+
+.vs-login-back {
+    background-color: currentColor;
+    mask: url("/cassini-icons/tryton-back.svg") center / contain no-repeat;
+}
+
 .vs-login-form > img {
     background-color: #fff;
     justify-self: center;
