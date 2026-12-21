@@ -444,6 +444,8 @@ class WidgetRenderer:
                     ' vs-hidden' if invisible else ''),
                 data_field=name,
                 data_widget=widget,
+                data_required_editable='true' if required and not readonly
+                    and not compact else None,
                 data_accesskey=attributes.get('_accesskey'),
                 title=help_text,
                 style=style) as wrapper:
@@ -1963,7 +1965,7 @@ class WidgetRenderer:
                     or definition.get('string')
                     or name,
                     cls='vs-x2many-string%s' % (
-                        ' vs-label-required' if required else ''))
+                        ' vs-label-required' if required and not readonly else ''))
                 with div(
                         cls='vs-x2many-toolbar',
                         role='toolbar',
