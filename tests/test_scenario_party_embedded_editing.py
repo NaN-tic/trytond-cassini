@@ -337,8 +337,18 @@ class TestPartyEmbeddedEditing(WebTestCase):
         self.assertTrue(contact.evaluate('el => el.isConnected'))
         expect(dialog.locator(
             '.vs-relation-navigation-position')).to_have_text('2 / 3')
-        dialog.get_by_role('button', name='Next', exact=True).click()
+        next_button = dialog.get_by_role('button', name='Next', exact=True)
+        dialog.evaluate('node => Promise.all(node.getAnimations().map(a => a.finished))')
+        self.assertAlmostEqual(dialog.bounding_box()['y'], 30, delta=4)
+        before = next_button.bounding_box()
+        next_button.click()
         expect(email).to_have_value('second@example.test')
+        after = next_button.bounding_box()
+        for axis in ('x', 'y'):
+            self.assertAlmostEqual(before[axis], after[axis], delta=1)
+        self.assertAlmostEqual(dialog.locator(
+            '.vs-relation-navigation-position').bounding_box()['height'],
+            after['height'], delta=1)
 
         # On iOS the browser controls and keyboard can shrink and pan
         # the visible area without resizing the layout viewport.
@@ -437,6 +447,25 @@ class TestPartyEmbeddedEditing(WebTestCase):
         expect(email).to_have_value('discard@example.test')
         dialog.get_by_role('button', name='Cancel', exact=True).click()
         expect(contact_values.nth(1)).to_have_value('discard@example.test')
+        contact_values.nth(1).dblclick()
+        dialog.get_by_role('button', name='New', exact=True).click()
+        expect(dialog.locator('.vs-relation-navigation')).to_have_count(0)
+        expect(dialog).to_have_count(1)
+        dialog.get_by_role('button', name='Cancel', exact=True).click()
+        page.get_by_role('alertdialog').get_by_role(
+            'button', name='Close without saving', exact=True).click()
+        expect(dialog).to_have_count(0)
+        contact_values.nth(1).dblclick()
+        email.fill('pending@example.test')
+        email.blur()
+        dialog.get_by_role('button', name='Delete', exact=True).click()
+        expect(dialog).to_have_count(0)
+        pending = contacts.locator('[data-pending-relation="delete"]')
+        expect(pending).to_have_count(1)
+        expect(pending.locator('[data-field="value"] input')).to_have_value(
+            'pending@example.test')
+        with Transaction().start(self.database, 1):
+            self.assertEqual(Contact(contact_id).value, 'popup@example.test')
         page.locator('.vs-tab-close').click()
         page.get_by_role('alertdialog').get_by_role(
             'button', name='Close without saving', exact=True).click()
