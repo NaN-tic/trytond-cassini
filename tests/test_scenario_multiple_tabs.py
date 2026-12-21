@@ -134,7 +134,7 @@ class TestMultipleTabs(WebTestCase):
         expect(first_name).to_have_value('First unsaved tab')
         self.assertEqual(page.evaluate('history.length'), history_length)
 
-        page.locator('.vs-tab-close').nth(1).click()
+        page.locator('.vs-tab-title').nth(1).click(button='middle')
         dialog = page.get_by_role(
             'alertdialog', name='Unsaved changes')
         expect(dialog).to_be_visible()
@@ -161,7 +161,7 @@ class TestMultipleTabs(WebTestCase):
         editor = first_name.element_handle()
         with page.expect_response(
                 lambda response: response.url.endswith('/close')) as close:
-            page.locator('.vs-tab-close').last.click()
+            page.locator('.vs-tab-title').last.click(button='middle')
         self.assertEqual(close.value.status, 204)
         expect(page.locator('.vs-tab')).to_have_count(1)
         for panel in ('none', 'menu'):
@@ -219,7 +219,7 @@ class TestMultipleTabs(WebTestCase):
         page.reload()
         expect(sidebar).to_be_hidden()
         expect(tabs).to_be_visible()
-        page.locator('.vs-tab-active .vs-tab-close').click()
+        page.locator('.vs-tab-active .vs-tab-title').click(button='middle')
         expect(first_name).to_have_value('First unsaved tab')
         page.locator('.vs-tab-close').click()
         page.get_by_role('button', name='Close without saving').click()
