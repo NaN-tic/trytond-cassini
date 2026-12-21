@@ -3996,3 +3996,7 @@ msgstr "Pàgina:"
 msgctxt "xgettext:x:"
 msgid "Undo assistant changes"
 msgstr "Desfés els canvis de l'assistent"
+
+msgctxt "xgettext:x:"
+msgid "Change username"
+msgstr "Canvia el nom d'usuari"
