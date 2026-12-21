@@ -469,7 +469,7 @@ class ViewRenderer:
                     icon('switch')
             if tab.get('relation_navigation'):
                 with div(
-                        cls='vs-relation-navigation',
+                        cls='vs-toolbar-group vs-relation-navigation',
                         role='group',
                         aria_label=_('Relation actions')):
                     with button(
@@ -499,6 +499,23 @@ class ViewRenderer:
                             hx_target='#screen-' + tab['id'],
                             hx_swap='outerHTML'):
                         icon('forward')
+                origin = tab.get('relation_origin', {})
+                if tab.get('relation_draft') and not origin.get('readonly'):
+                    params = dict(tab=origin['tab'], record=origin['record'],
+                        field=origin['field'], dialog=tab['id'])
+                    with div(cls='vs-toolbar-group vs-record-controls'):
+                        for action, title, image, url in (
+                                ('create', _('New'), 'create', self.pool.get(
+                                    'cassini.open.relation.new').url(**params)),
+                                ('delete', _('Delete'), 'delete', self.pool.get(
+                                    'cassini.x2many.action').url(
+                                        action='delete', item=current, **params))):
+                            with button(type='button', cls='vs-icon-button',
+                                    title=title, aria_label=title,
+                                    disabled=not origin.get(action) or None,
+                                    hx_post=url, hx_target='#workspace',
+                                    hx_swap='outerHTML'):
+                                icon(image)
         return header_
 
     def relation_dialog_actions(self, tab):
@@ -4196,7 +4213,8 @@ class WorkspaceRenderer:
                         role='dialog', aria_modal='true',
                         aria_label=tab['title'],
                         cls='vs-modal vs-relation-record-dialog' + (
-                            ' vs-log-dialog' if tab.get('log_info') else '')):
+                            ' vs-log-dialog' if tab.get('log_info') else
+                            ' vs-o2m-dialog' if tab.get('relation_draft') else '')):
                     ViewRenderer(self.interface).screen(tab)
         return host
 
