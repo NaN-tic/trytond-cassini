@@ -1110,8 +1110,11 @@ class TestShellDemo(WebTestCase):
             value: {writeText: async text => { window.copiedRows = text; }},
         })''')
         page.locator('[aria-label="Columns"]').click()
-        page.get_by_role(
-            'menuitem', name='Copy Selected Records').click()
+        copy = page.get_by_role('menuitem', name='Copy Selected Records')
+        expect(copy).to_have_attribute('data-shortcut', 'Ctrl+C')
+        copy.click()
+        expect(page.get_by_role('status').filter(
+            has_text='Copied 1 record to the clipboard.')).to_be_visible()
         expect(page.locator('details.vs-column-popup')).not_to_have_attribute(
             'open')
         self.assertTrue(selected_name)

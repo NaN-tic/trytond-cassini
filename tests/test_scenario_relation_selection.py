@@ -316,6 +316,8 @@ class TestRelationSelection(WebTestCase):
             widget.locator('.vs-column-popup > summary').click()
             copy = widget.get_by_role('menuitem', name='Copy Selected Records')
             copy.click()
+            expect(page.locator('#notifications .vs-notice-success').last
+                ).to_have_text(f'Copied {count} records to the clipboard.')
             copied = page.evaluate('window.copied').splitlines()
             self.assertEqual(len(copied), count)
             self.assertIn(first, copied[0])

@@ -2008,6 +2008,14 @@ msgid "Conversations"
 msgstr "Converses"
 
 msgctxt "xgettext:x:"
+msgid "Copied 1 record to the clipboard."
+msgstr "S’ha copiat 1 registre al porta-retalls."
+
+msgctxt "xgettext:x:"
+msgid "Copied %(count)s records to the clipboard."
+msgstr "S’han copiat %(count)s registres al porta-retalls."
+
+msgctxt "xgettext:x:"
 msgid "Copied to the clipboard."
 msgstr "S'ha copiat al porta-retalls."
 

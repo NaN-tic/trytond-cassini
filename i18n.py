@@ -43,6 +43,9 @@ def javascript_translations():
         'Error': _('Error'),
         "Don't show again": _("Don't show again"),
         'Keep editing': _('Keep editing'),
+        'Copied 1 record to the clipboard.': _('Copied 1 record to the clipboard.'),
+        'Copied %(count)s records to the clipboard.': _(
+            'Copied %(count)s records to the clipboard.'),
         'Copied to the clipboard.': _('Copied to the clipboard.'),
         'Copying %(count)s records to the clipboard…': _(
             'Copying %(count)s records to the clipboard…'),
