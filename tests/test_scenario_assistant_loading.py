@@ -865,6 +865,22 @@ class TestAssistantLoading(ChatTestCase):
             expect(links).to_have_count(0)
             title = content.locator(f'h{level}')
             expect(title).to_be_visible()
+            nav = page.locator('.vs-help-document-nav')
+            back = nav.get_by_role('button', name='Back')
+            manual_link = nav.get_by_role('link', name='Full manual')
+            expect(back.locator('.vs-icon')).to_be_visible()
+            expect(manual_link.locator('.vs-icon')).to_be_visible()
+            anchor = content.locator('[id^="doc-paragraph-"]').first.get_attribute('id')
+            self.assertTrue(manual_link.get_attribute('href').endswith(
+                '/documentation/?kind=manual#' + anchor))
+            if level == 2:
+                with page.expect_popup() as popup:
+                    manual_link.click()
+                full = popup.value
+                try:
+                    expect(full.locator(f'#manual-content #{anchor}')).to_be_in_viewport()
+                finally:
+                    full.close()
             sizes.append(title.evaluate(
                 'node => parseFloat(getComputedStyle(node).fontSize)'))
             box = title.bounding_box()

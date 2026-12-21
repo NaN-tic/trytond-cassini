@@ -4577,6 +4577,18 @@ td > .vs-tree-content {
     text-decoration: underline;
 }
 
+.vs-help-document-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.vs-help-document-nav .vs-help-document-back {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+}
+
 .vs-help-document-back {
     padding: .3rem 0;
     border: 0;
