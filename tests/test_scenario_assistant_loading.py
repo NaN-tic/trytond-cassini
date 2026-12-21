@@ -869,7 +869,24 @@ class TestAssistantLoading(ChatTestCase):
             back = nav.get_by_role('button', name='Back')
             manual_link = nav.get_by_role('link', name='Full manual')
             expect(back.locator('.vs-icon')).to_be_visible()
-            expect(manual_link.locator('.vs-icon')).to_be_visible()
+            expect(manual_link.locator('.vs-icon')).to_have_attribute(
+                'src', '/cassini-icons/tryton-open.svg')
+            expect(back).to_have_css('background-color', 'rgba(0, 0, 0, 0)')
+            offsets = nav.evaluate('''nav => {
+                const box = el => el.getBoundingClientRect();
+                const center = el => box(el).top + box(el).height / 2;
+                const button = nav.querySelector('button');
+                const link = nav.querySelector('a');
+                return [
+                    box(button).left - box(nav).left,
+                    box(nav).right - box(link).right,
+                    center(button) - center(link),
+                    center(button.querySelector('img'))
+                        - center(button.querySelector('span')),
+                ];
+            }''')
+            for offset in offsets:
+                self.assertAlmostEqual(offset, 0, delta=1)
             anchor = content.locator('[id^="doc-paragraph-"]').first.get_attribute('id')
             self.assertTrue(manual_link.get_attribute('href').endswith(
                 '/documentation/?kind=manual#' + anchor))
