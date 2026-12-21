@@ -3341,7 +3341,7 @@ class HelpPanel(CassiniEndpoint):
                     icon('back')
                     span(_('Back'))
                 with a(href=manual_url, target='_blank', rel='noopener',
-                        cls='vs-icon-button', title=_('Full manual'),
+                        cls='vs-link', title=_('Full manual'),
                         aria_label=_('Full manual')):
                     icon('open')
             with article(cls='vs-help-document'):
