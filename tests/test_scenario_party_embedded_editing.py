@@ -113,6 +113,8 @@ class TestPartyEmbeddedEditing(WebTestCase):
             building_name.locator('input').blur()
         expect(building_name).to_be_hidden()
         page.set_viewport_size(desktop)
+        self.assertGreater(street.evaluate('''input =>
+            input.offsetWidth / input.closest('.vs-group').clientWidth'''), .95)
         expect(content).not_to_have_css('max-height', 'none')
 
         contacts = page.locator('[data-field="contact_mechanisms"]')
