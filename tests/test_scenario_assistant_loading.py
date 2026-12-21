@@ -182,7 +182,7 @@ class TestAssistantLoading(ChatTestCase):
             artifact_update.save()
             pool.get('nantic_connection.notification.model').create([{
                         'notification': artifact_update.id,
-                        'name': 'nantic.chat.artifact',
+                        'name': 'ir.attachment',
                         }])
             version = '.'.join(tryton_version.split('.')[:2])
             version_update = Update(
@@ -1041,7 +1041,7 @@ class TestAssistantLoading(ChatTestCase):
         self.assertEqual(
             artifacts.value.status, 200, artifacts.value.text()[:300])
         expect(page.locator('.vs-chat-attachments li')).to_have_count(6)
-        expect(page.locator('.vs-tab-active')).to_contain_text('Artifacts')
+        expect(page.locator('.vs-tab-active')).to_contain_text('Documents and attachments')
         rows = page.locator('#active-panel .vs-row')
         expect(rows).to_have_count(6)
         expect(rows.filter(has_text='file-5.txt')).to_be_visible()

@@ -25,6 +25,7 @@ class TestArtifactOffice(ChatTestCase):
             _, report = Pool().get('nantic.chat.artifact').create([
                     {'name': name, 'conversation': conversation.id, 'data': b'test'}
                     for name in ('example.txt', 'example.xlsx')])
+            attachment_id = report.attachment.id
             transaction.commit()
         self.login(page)
         page.locator('[data-panel-option="help"]').click()
@@ -48,10 +49,10 @@ class TestArtifactOffice(ChatTestCase):
             page.locator('[data-chat-artifacts]').dispatch_event('click')
             rows = page.locator('#active-panel .vs-row')
             expect(rows).to_have_count(2)
-            buttons = rows.get_by_role('button', name='Open in online office')
+            buttons = rows.get_by_role('button', name='Open', exact=True)
             expect(buttons).to_have_count(1)
             with page.context.expect_page() as popup:
                 buttons.click()
             opened = popup.value
             expect(opened.frame_locator('iframe').locator('body')).to_have_text('Opened')
-            self.assertIn(f'/wopi/open/nantic.chat.artifact/{report.id}/data', opened.url)
+            self.assertIn(f'/wopi/open/ir.attachment/{attachment_id}/data', opened.url)
