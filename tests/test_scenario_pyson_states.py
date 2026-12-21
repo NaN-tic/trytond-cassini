@@ -22,6 +22,7 @@ class TestPysonStates(WebTestCase):
             PysonState = pool.get('cassini.test.pyson_state')
 
             record, = PysonState.create([{
+                        'street_number_value': '12',
                         'street_area_value': 'Central',
                         }])
             view, = View.create([{
@@ -70,6 +71,8 @@ class TestPysonStates(WebTestCase):
             '[data-field="street_name_value"]')).to_be_visible()
         expect(page.locator(
             '[data-field="street_number_value"] input')).to_be_enabled()
+        number_label = page.get_by_text('Street Number', exact=True)
+        expect(number_label).to_have_css('font-weight', '700')
         self.assertIsNone(page.locator(
             '[data-field="street_area_value"] input').get_attribute(
                 'required'))
@@ -87,6 +90,7 @@ class TestPysonStates(WebTestCase):
             '[data-field="street_name_value"]')).to_be_visible()
         expect(page.locator(
             '[data-field="street_number_value"] input')).to_be_disabled()
+        expect(number_label).to_have_css('font-weight', '400')
         expect(page.locator(
             '[data-field="street_area_value"] input')).to_have_attribute(
                 'required', 'required')

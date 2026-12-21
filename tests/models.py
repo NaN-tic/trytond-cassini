@@ -158,7 +158,7 @@ class PysonState(ModelSQL, ModelView):
                 Eval('street_unstructured') & ~Eval('street_name_value')),
             })
     street_number_value = fields.Char(
-        'Street Number',
+        'Street Number', required=True,
         states={'readonly': Bool(Eval('street_unstructured'))})
     street_area_value = fields.Char(
         'Street Area',
