@@ -4744,8 +4744,12 @@ td > .vs-tree-content {
     text-align: center;
 }
 
-.vs-help-ticket-schedule + .vs-help-ticket-schedule {
-    margin-top: 4px;
+#help-section-tickets {
+    gap: 1rem;
+}
+
+#help-section-tickets > p {
+    margin: 0;
 }
 
 .vs-chat-message {
