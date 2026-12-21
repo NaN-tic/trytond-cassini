@@ -3281,6 +3281,19 @@ class ViewRenderer:
                     group_class = 'vs-group'
                     if self.is_button_group(child):
                         group_class += ' vs-button-group'
+                    elif (group_columns == '-1' and len(child)
+                            and all(item.tag == 'link' for item in child)):
+                        group_class += ' vs-link-group'
+                    elif (group_columns == '2' and len(child) == 2
+                            and child[0].tag == 'field'
+                            and child[1].tag == 'group'
+                            and not child[1].get('string')
+                            and all(item.tag in {'field', 'label', 'newline'}
+                                for item in child[1])
+                            and all(item.get('colspan', '1') == '1'
+                                and item.get('xexpand', '1') == '1'
+                                for item in child)):
+                        group_class += ' vs-field-pair'
                     with fieldset(
                             cls=group_class, style=group_style) as group:
                         if attributes.get('string'):

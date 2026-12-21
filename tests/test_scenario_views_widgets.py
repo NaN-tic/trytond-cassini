@@ -275,8 +275,12 @@ class TestViewsWidgets(WebTestCase):
                             '<button name="change_character" '
                             'string="Change Character" type="instance" '
                             'icon="tryton-ok"/>'
+                            '<group id="links" col="-1" colspan="6">'
                             '<link name="cassini.test_widget_link" '
                             'icon="tryton-open"/>'
+                            '<link name="cassini.test_widget_link"/>'
+                            '<link name="cassini.test_widget_link"/>'
+                            '</group>'
                             '</form>'),
                         },
                     {
@@ -1048,6 +1052,15 @@ class TestViewsWidgets(WebTestCase):
         expect(binary.locator('[data-binary-select]')).to_have_count(0)
         form_link = page.locator(
             '.vs-link-button', has_text='Cassini Widget Link')
+        expect(form_link).to_have_count(3)
+        centers = form_link.evaluate_all('''links => links.map(link => {
+            const row = link.parentElement.getBoundingClientRect();
+            const box = link.getBoundingClientRect();
+            return (box.left + box.width / 2 - row.left) / row.width;
+        })''')
+        for center, expected in zip(centers, (1/6, 1/2, 5/6)):
+            self.assertAlmostEqual(center, expected, delta=.02)
+        form_link = form_link.first
         expect(form_link).to_be_visible()
         link_content = form_link.evaluate(
             '''element => {

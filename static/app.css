@@ -3127,6 +3127,22 @@ textarea.vs-input {
     border-radius: 0;
 }
 
+/* The alternative address fields can disappear after an on-change. */
+.vs-field-pair > .vs-group:not(:has(> .vs-field:not(.vs-hidden))) {
+    display: none;
+}
+
+.vs-group.vs-field-pair,
+.vs-group.vs-link-group {
+    display: flex;
+}
+
+.vs-field-pair > :is(.vs-field, .vs-group),
+.vs-link-group > .vs-link-button {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
 /* Let visible actions share the row without reserving hidden columns. */
 .vs-group.vs-button-group {
     display: flex;
