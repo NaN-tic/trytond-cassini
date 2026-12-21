@@ -2627,7 +2627,9 @@ class ViewRenderer:
                                                     is_expanded,
                                                     extra_class=(
                                                         'vs-tree-hierarchy'))
-                                    elif not embedded:
+                                    elif not embedded or (
+                                            relation_origin and fixed_rows is None
+                                            and node.get('type', 'class') == 'class'):
                                         attributes = dict(node.attrib)
                                         readonly, _required, invisible = (
                                             renderer.states({}, attributes))
@@ -2636,7 +2638,7 @@ class ViewRenderer:
                                                 readonly)
                                             self.record_button(
                                                 tab, record, attributes,
-                                                renderer)
+                                                renderer, origin=relation_origin)
                             if cells:
                                 raw(''.join(cells))
                     if lazy_tree and not replace_rows:
@@ -3602,8 +3604,20 @@ class ViewRenderer:
                                 cls='vs-link-count')
         return control
 
-    def record_button(self, tab, record, attributes, renderer=None):
-        RunButton = self.pool.get('cassini.run.button')
+    def record_button(self, tab, record, attributes, renderer=None, *, origin=None):
+        name = attributes.get('name', '')
+        kind = attributes.get('type', 'class')
+        if origin:
+            url = self.pool.get('cassini.x2many.action').url(
+                tab=tab['id'], record=origin['record'], field=origin['field'],
+                action='button', item=record['key'], button=name)
+            disabled = (not origin['editable'] or record.get('deleted')
+                or record.get('dirty') or not record.get('id')
+                or decode_value(tab.get('context', {})).get('_datetime'))
+        else:
+            url = self.pool.get('cassini.run.button').url(
+                tab=tab['id'], button=name, kind=kind, record=record['key'])
+            disabled = record.get('new') and kind != 'instance'
         icon_name = attributes.get('icon')
         if renderer:
             state_values = renderer.evaluate(
@@ -3618,16 +3632,10 @@ class ViewRenderer:
                 cls=classes,
                 title=attributes.get('help'),
                 style=attributes.get('_layout_style'),
-                disabled=(
-                    record.get('new')
-                    and attributes.get('type', 'class') != 'instance')
-                or attributes.get('_state_readonly') or None,
+                disabled=disabled or attributes.get('_state_readonly') or None,
                 hx_confirm=attributes.get('confirm'),
-                hx_post=RunButton.url(
-                    tab=tab['id'], button=attributes.get('name', ''),
-                    kind=attributes.get('type', 'class'),
-                    record=record['key']),
-                hx_target='#workspace',
+                hx_post=url,
+                hx_target=origin['target'] if origin else '#workspace',
                 hx_swap='outerHTML') as control:
             if icon_name:
                 icon(icon_name.removeprefix('tryton-'))

@@ -169,7 +169,11 @@ class TestViewsWidgets(WebTestCase):
             View.create([{
                         'model': 'cassini.test.widget.child',
                         'type': 'tree',
-                        'data': '<tree><field name="widget"/><field name="name"/></tree>',
+                        'data': (
+                            '<tree><field name="widget"/><field name="name"/>'
+                            '<button name="review" string="Review"/>'
+                            '<button name="reopen" string="Reopen"/>'
+                            '</tree>'),
                         }])
             (
                 tree_view, form_view, list_form_view, calendar_view,
@@ -1313,6 +1317,18 @@ class TestViewsWidgets(WebTestCase):
             '.vs-x2many-badge')).to_have_text('1 / 2')
         expect(one2many.locator(
             'summary[aria-label="Columns"]')).to_be_visible()
+        first = one2many.locator('tr.vs-row').filter(has_text='Beta Child One')
+        second = one2many.locator('tr.vs-row').filter(has_text='Beta Child Two')
+        review = first.get_by_role('button', name='Review', exact=True)
+        reopen = first.get_by_role('button', name='Reopen', exact=True)
+        expect(reopen).to_have_count(0)
+        review.click()
+        expect(reopen).to_be_visible()
+        expect(review).to_have_count(0)
+        expect(second.get_by_role('button', name='Review')).to_be_visible()
+        reopen.click()
+        expect(review).to_be_visible()
+        expect(text_input).to_have_value('Text draft without replacing the input')
         one2many_add_input = one2many.locator(
             '[data-x2many-add-input]')
         expect(one2many_add_input).to_be_editable()
