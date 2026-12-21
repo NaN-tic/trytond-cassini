@@ -75,7 +75,7 @@ class TestTreeFeatures(WebTestCase):
                             '<tree sequence="sequence">'
                             '<field name="name"/>'
                             '<field name="sequence" optional="0" '
-                            'string="Main sequence"/>'
+                            'string="Main sequence" icon="cassini-status"/>'
                             '<field name="sequence" optional="1" '
                             'string="Extra sequence"/>'
                             '</tree>'),
@@ -302,6 +302,16 @@ class TestTreeFeatures(WebTestCase):
         expect(flat_rows).to_have_count(2)
         expect(flat_rows.nth(0).locator(
             'text=Tree Sibling')).to_be_visible()
+        numbers = flat_rows.locator('.vs-tree-affix + .vs-numeric-value')
+        expect(numbers).to_have_count(2)
+        for number in numbers.all():
+            left, right = number.evaluate('''value => {
+                const cell = value.parentElement.getBoundingClientRect();
+                const icon = value.previousElementSibling.getBoundingClientRect();
+                return [icon.left - cell.left, cell.right - value.getBoundingClientRect().right];
+            }''')
+            self.assertAlmostEqual(left, 0, delta=1)
+            self.assertAlmostEqual(right, 0, delta=1)
         panel = page.locator('.vs-active-panel')
         panel.locator('[aria-label="Columns"]').click()
         options = panel.locator('.vs-column-option')
