@@ -6192,6 +6192,17 @@
         window.clearTimeout(sidebarWidthTimer);
         sidebarWidthTimer = null;
     }, true);
+    // Suppress native autoscroll on press, then close only on a completed click.
+    for (const type of ["mousedown", "auxclick"]) {
+        listen(document, type, event => {
+            if (event.button !== 1) return;
+            const tab = event.target.closest("#workspace-tabs .vs-tab");
+            if (!tab) return;
+            event.preventDefault();
+            if (type === "auxclick") tab.querySelector(".vs-tab-close")?.click();
+        });
+    }
+
     // HTMX queues requests on their original elements. A closing window
     // replaces the entire strip, so resolve subsequent clicks by tab ID.
     let closingTabRequest;
