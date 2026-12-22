@@ -581,7 +581,7 @@ class TestRecordActions(WebTestCase):
         expect(name).to_have_value('Unsaved Action Group')
 
         page.get_by_role(
-            'button', name='Reload/Undo', exact=True).click()
+            'button', name='Discard changes', exact=True).click()
         confirmation = page.get_by_role(
             'alertdialog', name='Confirm action')
         expect(confirmation).to_contain_text(
@@ -591,7 +591,7 @@ class TestRecordActions(WebTestCase):
         keep.click()
         expect(name).to_have_value('Unsaved Action Group')
         page.get_by_role(
-            'button', name='Reload/Undo', exact=True).click()
+            'button', name='Discard changes', exact=True).click()
         confirmation.get_by_role(
             'button', name='Discard', exact=True).click()
         expect(page.locator(

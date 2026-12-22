@@ -108,6 +108,7 @@ class TestPersistentSession(WebTestCase):
             expect(device.locator('.vs-tab')).to_have_count(0)
 
             device.set_viewport_size({'width': 360, 'height': 780})
+            expect(device.locator('#workspace')).to_have_attribute('data-compact', 'true')
             device.get_by_role('button', name='User menu').click()
             device.get_by_role('menuitem', name='Sessions').click()
             dialog = device.get_by_role('dialog', name='Sessions')
@@ -116,6 +117,8 @@ class TestPersistentSession(WebTestCase):
             dialog.get_by_role('button', name='Restore tabs').click()
             copy = device.locator('[data-field="name"] input')
             expect(copy).to_have_value('Unsaved group')
+            device.get_by_role('button', name='Unlock', exact=True).click()
+            expect(copy).to_be_editable()
             with device.expect_response('**/field/name'):
                 copy.fill('Independent copy')
                 copy.blur()

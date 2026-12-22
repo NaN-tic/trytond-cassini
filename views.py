@@ -26,7 +26,7 @@ from .engine import (
     RECORD_COUNT_LIMIT, combine_domains, evaluate,
     menu_action_url, search_field_definitions)
 from .icons import (
-    calendar_mode_icon, filter_icon, icon, share_icon, toolbox_icon)
+    calendar_mode_icon, filter_icon, icon, lock_icon, share_icon, toolbox_icon)
 from .search import (
     date_format, search_domain_parser, search_selection, time_format,
     to_local_datetime, valid_selection)
@@ -270,7 +270,7 @@ class ViewRenderer:
         record = tab['records']['resource']
         renderer = WidgetRenderer(
             tab, record, view, root=root,
-            editable=tab.get('access', {}).get('write', True))
+            editable=self.interface.window_access(tab).get('write', True))
         with div(cls='vs-resource-relation') as content:
             content.add(renderer.render(relation['field']))
         return content
@@ -600,9 +600,9 @@ class ViewRenderer:
             record_status += humanize(total_count)
             exact_count = self.pool.get('ir.lang').get().format_number(
                 total_count, digits=0, grouping=True)
-        access = tab.get('access', {
-                'read': True, 'write': True,
-                'create': True, 'delete': True})
+        locked = self.interface.is_locked(tab)
+        access = self.interface.window_access(tab) or {
+            'read': True, 'write': True, 'create': True, 'delete': True}
         revision = decode_value(
             tab.get('context', {})).get('_datetime')
         view_types = tab.get('view_types', [])
@@ -672,7 +672,7 @@ class ViewRenderer:
                 attributes = dict(node.attrib)
                 if attributes.get('keyword', 'action') != category:
                     continue
-                readonly = not record or not has_selection
+                readonly = locked or not record or not has_selection
                 invisible = False
                 if renderer:
                     state_readonly, _required, invisible = renderer.states(
@@ -702,14 +702,17 @@ class ViewRenderer:
                         })
             return items, action_count
 
+        discard = bool(dirty_records)
         controls = (
             ('create', _('New'), NewRecord.url(tab=tab['id']),
-                not access['create'] or not view_creatable
+                not tab.get('access', {}).get('create', True)
+                or not view_creatable or (record and record.get('new'))
                 or bool(revision), None),
             ('save', _('Save'), SaveRecords.url(tab=tab['id']),
                 not tab.get('dirty') or not can_save or bool(revision),
                 None),
-            ('refresh', _('Reload/Undo'), (
+            ('undo' if discard else 'refresh',
+                _('Discard changes') if discard else _('Reload/Undo'), (
                     RevertRecord.url(
                         tab=tab['id'], record=current)
                     if record and record.get('dirty')
@@ -834,7 +837,7 @@ class ViewRenderer:
                                     data_shortcut_action={
                                         'create': 'new',
                                         'save': 'save',
-                                        'refresh': 'reload',
+                                        'refresh': 'reload', 'undo': 'reload',
                                         'copy': 'duplicate',
                                         'delete': 'delete',
                                         }[image],
@@ -1033,18 +1036,29 @@ class ViewRenderer:
                                 hx_swap='outerHTML'):
                             icon('forward')
                 with div(cls='vs-toolbar-group vs-record-controls', role='group'):
+                    if self.interface.auto_lock:
+                        label_text = _('Unlock') if locked else _('Lock')
+                        with button(
+                                type='button', cls='vs-icon-button vs-window-lock',
+                                title=label_text, aria_label=label_text,
+                                hx_post=self.pool.get('cassini.toggle.lock').url(
+                                    tab=tab['id']),
+                                hx_target='#screen-' + tab['id'],
+                                hx_swap='outerHTML'):
+                            lock_icon(locked)
                     for (
                             image, title, url,
                             disabled, confirm) in controls[:3]:
                         with button(
                                 type='button',
                                 cls='vs-icon-button',
-                                title=title, aria_label=title,
+                                title=_('Discard') if image == 'undo' else title,
+                                aria_label=title,
                                 disabled=disabled or None,
                                 data_shortcut_action={
                                     'create': 'new',
                                     'save': 'save',
-                                    'refresh': 'reload',
+                                    'refresh': 'reload', 'undo': 'reload',
                                     }[image],
                                 hx_confirm=confirm,
                                 hx_post=url,
@@ -1856,10 +1870,13 @@ class ViewRenderer:
             tree_target
             if embedded or tab.get('relation_modal') or view.get('field_childs')
             else '#toolbar-heading-state-' + tab['id'])
+        # Embedded trees already inherit their parent's effective permissions.
+        access = (self.interface.window_access(tab) if self.interface
+            else tab.get('access', {}))
         editable = (
             not relation_search_origin
             and root.attrib.get('editable') in {'top', 'bottom', '1'}
-            and tab.get('access', {}).get('write', True)
+            and access.get('write', True)
             and (
                 not relation_origin
                 or relation_origin.get('editable', True))
@@ -1884,7 +1901,7 @@ class ViewRenderer:
         reorderable = bool(
             sequence_field
             and not relation_search_origin
-            and tab.get('access', {}).get('write', True)
+            and access.get('write', True)
             and not decode_value(tab.get('context', {})).get('_datetime')
             and (
                 not relation_origin
@@ -2330,7 +2347,7 @@ class ViewRenderer:
                                 field=relation_origin['field'])
                         elif (relation_origin.get('type') == 'one2many'
                                 and relation_origin.get('editable')
-                                and tab['access']['create']):
+                                and access.get('create', True)):
                             row_open_url = OpenRelationNew.url(
                                 tab=tab['id'], record=relation_origin['record'],
                                 field=relation_origin['field'], item=key)
@@ -2698,6 +2715,7 @@ class ViewRenderer:
         editable = (
             root.get('editable') in {'top', 'bottom', '1'}
             and tab.get('access', {}).get('write', True)
+            and not (self.interface and self.interface.is_locked(tab))
             and not decode_value(tab.get('context', {})).get('_datetime'))
         with div(
                 id=target, cls='vs-tree-multiple-actions',
@@ -2935,7 +2953,7 @@ class ViewRenderer:
         if not key or key not in tab.get('records', {}):
             return p(_('No record selected'), cls='vs-empty')
         record = tab['records'][key]
-        access = tab.get('access', {})
+        access = self.interface.window_access(tab)
         editable = (
             access.get('create', True) if record.get('new')
             else access.get('write', True))
@@ -2991,14 +3009,14 @@ class ViewRenderer:
                             ' vs-hidden' if scan_invisible else ''),
                         style='grid-column:1/-1;grid-row:1'):
                     input_(
-                        type='text', name='code',
+                        type='text', name='code', disabled=not editable or None,
                         placeholder=_('Scan or enter a code'),
                         aria_label=_('Code'), cls='vs-input',
                         autocomplete='off')
                     with button(
                             type='button',
                             cls='vs-icon-button vs-button-primary',
-                            disabled=scan_readonly or None,
+                            disabled=scan_readonly or not editable or None,
                             title=_('Scan'), aria_label=_('Scan'),
                             hx_post=ScanCode.url(
                                 tab=tab['id'], record=record['key']),
@@ -3042,7 +3060,7 @@ class ViewRenderer:
                         if str(key) == str(record_key)), None)
             if record is None:
                 raise ValueError(_('Unknown notebook page'))
-            access = tab.get('access', {})
+            access = self.interface.window_access(tab)
             editable = (
                 access.get('create', True) if record.get('new')
                 else access.get('write', True))
@@ -3666,7 +3684,8 @@ class ViewRenderer:
                 cls=classes,
                 title=attributes.get('help'),
                 style=attributes.get('_layout_style'),
-                disabled=disabled or attributes.get('_state_readonly') or None,
+                disabled=disabled or (self.interface and self.interface.is_locked(tab))
+                or attributes.get('_state_readonly') or None,
                 hx_confirm=attributes.get('confirm'),
                 hx_post=url,
                 hx_target=origin['target'] if origin else '#workspace',
@@ -3687,7 +3706,7 @@ class ViewRenderer:
         with div(cls='vs-list-form') as tag:
             for key in tab.get('record_order', []):
                 record = tab['records'][key]
-                access = tab.get('access', {})
+                access = self.interface.window_access(tab)
                 editable = (
                     access.get('create', True) if record.get('new')
                     else access.get('write', True))
@@ -3728,12 +3747,14 @@ class ViewRenderer:
         MoveCalendarRecord = self.pool.get(
             'cassini.move.calendar.record')
         SelectRecord = self.pool.get('cassini.select.record')
-        editable = (
+        creatable = (
             str(root.attrib.get('editable', '1')).lower()
             not in {'0', 'false', 'no'}
             and tab.get('access', {}).get('create', True)
             and not decode_value(
                 tab.get('context', {})).get('_datetime'))
+        editable = creatable and not self.interface.is_locked(tab)
+        current_record = tab.get('records', {}).get(tab.get('current_record'), {})
         if mode == 'day':
             days = [current]
         elif mode == 'week':
@@ -3843,7 +3864,7 @@ class ViewRenderer:
                             aria_current='date' if day == today else None,
                             aria_label=day.isoformat()):
                         h3(str(day.day))
-                        if editable:
+                        if creatable and not current_record.get('new'):
                             button(
                                 '+', type='button',
                                 cls='vs-calendar-new',
@@ -4161,6 +4182,8 @@ class WorkspaceRenderer:
         change = self.interface.data.get('assistant_change', {})
         Undo = Pool().get('cassini.undo.draft')
         with div(id='workspace', cls='vs-workspace',
+                data_compact='true' if self.interface.data['components'].get(
+                    'shell', {}).get('compact') else 'false',
                 data_workspace=getattr(self.interface, 'workspace_id', None),
                 data_draft_revision=change.get('revision', ''),
                 data_interface_url=Undo.url(snapshot=0),
