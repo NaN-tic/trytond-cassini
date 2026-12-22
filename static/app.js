@@ -5528,11 +5528,12 @@
         window.clearTimeout(rowClickTimer);
         rowClickTimer = null;
         if (row.dataset.rowOpenUrl) {
+            row.classList.add("vs-row-opening");
             window.htmx.ajax("POST", row.dataset.rowOpenUrl, {
                 source: row,
                 target: row.dataset.rowOpenTarget,
                 swap: "outerHTML",
-            });
+            }).finally(() => row.classList.remove("vs-row-opening"));
         }
     }, true);
     listen(document, "keydown", function (event) {

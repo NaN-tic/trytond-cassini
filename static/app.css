@@ -6695,10 +6695,15 @@ td > .vs-tree-content {
 }
 
 /* Typing, completion and row selection run in the background. */
+.vs-row-opening.htmx-request,
 .htmx-request:not(input, textarea, select, [data-row-select-url],
         .vs-menu-toggle, .vs-menu-group, [data-chat-poll-url]) {
     cursor: progress;
     opacity: .68;
+}
+
+.vs-row-opening.htmx-request > td {
+    cursor: progress;
 }
 
 @media (max-width: 991px), (pointer: coarse) {
