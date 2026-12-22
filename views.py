@@ -25,7 +25,8 @@ from trytond.transaction import Transaction, without_check_access
 from .engine import (
     RECORD_COUNT_LIMIT, combine_domains, evaluate,
     menu_action_url, search_field_definitions)
-from .icons import filter_icon, icon, share_icon, toolbox_icon
+from .icons import (
+    calendar_mode_icon, filter_icon, icon, share_icon, toolbox_icon)
 from .search import (
     date_format, search_domain_parser, search_selection, time_format,
     to_local_datetime, valid_selection)
@@ -3774,12 +3775,6 @@ class ViewRenderer:
                     if str(root.attrib.get('width', '')).isdigit()
                     else None)) as calendar:
             with header(cls='vs-calendar-header'):
-                button(
-                    _('Previous'), type='button', cls='vs-button',
-                    hx_post=Navigate.url(
-                        tab=tab['id'], direction='previous'),
-                    hx_target='#screen-' + tab['id'],
-                    hx_swap='outerHTML')
                 language = self.pool.get('ir.lang').get()
                 if mode == 'day':
                     title = language.strftime(current, '%A, %d %B %Y')
@@ -3788,7 +3783,22 @@ class ViewRenderer:
                         'date': language.strftime(current, '%d %B %Y')}
                 else:
                     title = language.strftime(current, '%B %Y')
-                h2(title)
+                with div(cls='vs-calendar-period'):
+                    button(
+                        icon('arrow-left'), _('Previous'),
+                        type='button', cls='vs-button',
+                        hx_post=Navigate.url(
+                            tab=tab['id'], direction='previous'),
+                        hx_target='#screen-' + tab['id'],
+                        hx_swap='outerHTML')
+                    h2(title)
+                    button(
+                        _('Next'), icon('arrow-right'),
+                        type='button', cls='vs-button',
+                        hx_post=Navigate.url(
+                            tab=tab['id'], direction='next'),
+                        hx_target='#screen-' + tab['id'],
+                        hx_swap='outerHTML')
                 with nav(
                         cls='vs-calendar-modes',
                         aria_label=_('Calendar mode')):
@@ -3797,7 +3807,7 @@ class ViewRenderer:
                             ('week', _('Week')),
                             ('month', _('Month'))):
                         button(
-                            title,
+                            calendar_mode_icon(candidate), title,
                             type='button',
                             cls='vs-button%s' % (
                                 ' vs-button-active'
@@ -3809,15 +3819,9 @@ class ViewRenderer:
                             hx_target='#screen-' + tab['id'],
                             hx_swap='outerHTML')
                 button(
-                    _('Today'), type='button', cls='vs-button',
+                    icon('date'), _('Today'), type='button', cls='vs-button',
                     hx_post=Navigate.url(
                         tab=tab['id'], direction='today'),
-                    hx_target='#screen-' + tab['id'],
-                    hx_swap='outerHTML')
-                button(
-                    _('Next'), type='button', cls='vs-button',
-                    hx_post=Navigate.url(
-                        tab=tab['id'], direction='next'),
                     hx_target='#screen-' + tab['id'],
                     hx_swap='outerHTML')
             with div(cls='vs-calendar-grid'):
