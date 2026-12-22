@@ -317,7 +317,19 @@ class WidgetRenderer:
         if definition.get('type') != 'one2many':
             return {}
         inverse = definition.get('relation_field') or self.Model._fields[name].field
-        return {'_parent_' + inverse: self.record_context} if inverse else {}
+        if not inverse:
+            return {}
+        # A draft omits the inverse from its write payload, but PYSON needs
+        # both Eval(inverse) and the parent's fields, even before the first save.
+        parent = self.record_context
+        context = {'_parent_' + inverse: parent}
+        field = self.pool.get(definition['relation'])._fields.get(inverse)
+        if field and parent['id'] is not None:
+            if field._type == 'many2one':
+                context[inverse] = parent['id']
+            elif field._type == 'reference':
+                context[inverse] = '%s,%s' % (self.Model.__name__, parent['id'])
+        return context
 
     @cached_property
     def state_context(self):
