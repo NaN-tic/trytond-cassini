@@ -615,8 +615,8 @@ html[data-theme="light"] .vs-switch-light {
 
 .vs-menu-children,
 .vs-hierarchy-children {
-    margin: .15rem 0 .3rem 1rem;
-    padding-left: .75rem;
+    margin: .15rem 0 .3rem .85rem;
+    padding-left: .25rem;
     border-left: 1px solid var(--vs-line);
 }
 
@@ -3851,13 +3851,13 @@ td > .vs-tree-content {
 .vs-tree-hierarchy {
     position: relative;
     width: 100%;
-    padding-left: calc(var(--vs-hierarchy-depth) * 1.55rem);
+    padding-left: calc(var(--vs-hierarchy-depth) * 1.125rem);
 }
 
 .vs-tree-hierarchy.vs-hierarchy-child {
     background-image: linear-gradient(var(--vs-line), var(--vs-line));
     background-position:
-        calc((var(--vs-hierarchy-depth) - .5) * 1.55rem) 0;
+        calc((var(--vs-hierarchy-depth) - 1) * 1.125rem + .85rem) 0;
     background-repeat: no-repeat;
     background-size: 1px 100%;
 }
