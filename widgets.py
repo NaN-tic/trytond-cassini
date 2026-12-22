@@ -1296,7 +1296,12 @@ class WidgetRenderer:
                     'style': ';'.join(style) or None,
                     }
                 with div(cls='vs-document-widget') as control:
-                    if mimetype and mimetype.startswith('image/'):
+                    if attributes.get('assistant_markdown') == '1':
+                        div(self.values.get('content') or '',
+                            cls='vs-document-content vs-chat-content',
+                            style=content_attributes['style'],
+                            data_document_markdown='true')
+                    elif mimetype and mimetype.startswith('image/'):
                         img(
                             src=href or None,
                             alt=filename or definition.get('string') or name,
