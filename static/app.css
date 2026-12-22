@@ -2578,6 +2578,32 @@ input.vs-input[type="checkbox"] {
     object-position: center top;
 }
 
+[data-document-markdown] {
+    overflow: auto;
+    overflow-wrap: anywhere;
+}
+
+[data-document-markdown][data-markdown-rendered="true"] {
+    white-space: normal;
+}
+
+[data-document-markdown] :is(h1, h2, h3, h4, h5, h6) {
+    margin: 1em 0 .45em;
+    font-weight: 650;
+    line-height: 1.25;
+}
+
+[data-document-markdown] h1 { font-size: 2em; }
+[data-document-markdown] h2 { font-size: 1.55em; }
+[data-document-markdown] h3 { font-size: 1.3em; }
+[data-document-markdown] h4 { font-size: 1.15em; }
+[data-document-markdown] h5 { font-size: 1.05em; }
+[data-document-markdown] h6 { font-size: 1em; }
+
+[data-document-markdown] > :first-child {
+    margin-top: 0;
+}
+
 textarea.vs-input {
     min-height: 6.5rem;
     resize: vertical;

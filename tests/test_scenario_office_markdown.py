@@ -1,0 +1,92 @@
+import unittest
+
+from playwright.sync_api import Page, expect
+import trytond.config as config
+from trytond.modules import get_modules
+from trytond.pool import Pool
+from trytond.transaction import Transaction
+
+from trytond.modules.cassini.tests.tools import WebTestCase
+from trytond.modules.voyager.tests.tools import browser
+
+
+@unittest.skipUnless('office' in get_modules(), 'Requires office')
+class TestOfficeMarkdown(WebTestCase):
+    modules = ['cassini', 'office']
+
+    @browser()
+    def test(self, page: Page):
+        with Transaction().start(self.database, 1) as transaction:
+            pool = Pool()
+            action = pool.get('ir.model.data').get_id('office', 'action_attachment')
+            pool.get('ir.ui.menu').create([{'name': 'Markdown documents',
+                        'action': 'ir.action.act_window,%s' % action}])
+            attachment, = pool.get('ir.attachment').create([{
+                        'name': 'Markdown sample',
+                        'type': 'text', 'unlinked': True,
+                        'content': (
+                            '# Report\n\n## Section\n\n### Detail\n\nParagraph\n\n'
+                            '```chart\n{"data":[{"type":"value","value":42}]}\n```'
+                            '\n\n```tabulator\n{"columns":[{"title":"Party","field":"party"}],'
+                            '"data":[{"party":"Sample"}]}\n```'
+                            '\n\n```mermaid\nflowchart LR\nA --> B\n```'
+                            '\n\n<script>alert(1)</script>'),
+                        }])
+            transaction.commit()
+        self.login(page)
+        page.locator('[data-panel-option="menu"]').click()
+        page.get_by_role('button', name='Markdown documents', exact=True).click()
+        page.get_by_text('Markdown sample', exact=True).dblclick()
+        if 'nantic_connection' in self.modules:
+            preview = page.locator('[data-document-markdown]')
+            expect(preview.locator('.vs-chart-value')).to_have_text('42')
+            expect(preview.locator('.tabulator-cell')).to_have_text('Sample')
+            expect(preview.locator('.vs-chat-diagram')).to_be_visible(timeout=20000)
+        else:
+            preview = page.frame_locator('[data-field="content_preview"] iframe')
+        expect(preview.locator('h1').first).to_have_text('Report')
+        sizes = [preview.locator(tag).first.evaluate(
+                'node => parseFloat(getComputedStyle(node).fontSize)')
+            for tag in ('h1', 'h2', 'h3', 'p')]
+        self.assertTrue(all(a > b for a, b in zip(sizes, sizes[1:])), sizes)
+        expect(preview.locator('script')).to_have_count(0)
+        page.get_by_role('tab', name='Content', exact=True).click()
+        content = page.locator('[data-field="content"] textarea')
+        with page.expect_response('**/field/content'):
+            content.fill('## Edited')
+            content.blur()
+        page.get_by_role('tab', name='Data', exact=True).click()
+        expect(preview.locator('h2')).to_have_text('Edited')
+
+        if 'nantic_connection' not in self.modules:
+            return
+        self.addCleanup(config.set, 'queue', 'worker', config.get('queue', 'worker'))
+        config.set('queue', 'worker', 'True')
+        search = page.get_by_label('Global search')
+        search.fill('Edit this document')
+        expect(page.locator('[data-global-search-assistant-tip]')).to_be_visible()
+        with page.expect_response('**/help/chat'):
+            search.press('Enter')
+        identifier = page.locator('#assistant-chat').get_attribute('data-conversation')
+        with Transaction().start(self.database, 1) as transaction:
+            conversation, = pool.get('nantic.chat.conversation').search([
+                ('identifier', '=', identifier)])
+            interface = conversation.get_tools()['interface']
+            for field in ('data', 'content_preview'):
+                result = interface.execute(conversation, [
+                    {'action': 'set', 'values': {field: 'Overwrite'}}])
+                self.assertTrue(result[3], result)
+            result = interface.execute(conversation, [
+                {'action': 'set', 'values': {'content': '## Revised'}}])
+            self.assertFalse(result[3], result)
+            transaction.commit()
+        page.reload()
+        expect(preview.locator('h2')).to_have_text('Revised')
+        with Transaction().start(self.database, 1):
+            self.assertTrue(pool.get('ir.attachment')(attachment.id).content.startswith(
+                    '# Report'))
+
+
+@unittest.skipUnless('nantic_connection' in get_modules(), 'Requires nantic_connection')
+class TestOfficeAssistantMarkdown(TestOfficeMarkdown):
+    modules = TestOfficeMarkdown.modules + ['nantic_connection']
