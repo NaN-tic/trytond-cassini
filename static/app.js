@@ -2972,6 +2972,7 @@
     }
 
     function initializeDynamicWidgets(root=document) {
+        renderChatMarkdown(root, "[data-document-markdown]");
         root.querySelectorAll(".vs-pane-handle:not([aria-valuenow])").forEach(initializePane);
         // HTMX's intersect trigger keeps the detached table alive when
         // the user opens a form before scrolling to the last row.
@@ -3535,9 +3536,8 @@
         });
     });
 
-    async function renderChatMarkdown(panel) {
-        const nodes = panel.querySelectorAll(
-            "[data-chat-markdown]:not([data-markdown-rendered])");
+    async function renderChatMarkdown(panel, selector = "[data-chat-markdown]") {
+        const nodes = panel.querySelectorAll(selector + ":not([data-markdown-rendered])");
         if (!nodes.length) return;
         if (!window.showdown) {
             // Keep the plain text readable on failure, without a new notice
@@ -3567,7 +3567,7 @@
             template.innerHTML = converter.makeHtml(node.cassiniMarkdown)
                 .replace(/<p>(<details\b[^>]*>\s*<summary>[^<]*<\/summary>)\s*<\/p>/gi, "$1")
                 .replace(/<p>\s*<\/details>\s*<\/p>/gi, "</details>");
-            if (node.closest(".vs-chat-assistant")) {
+            if (node.matches("[data-document-markdown]") || node.closest(".vs-chat-assistant")) {
                 for (const code of template.content.querySelectorAll("pre > code.language-html")) {
                     // Parse in an inert template and apply the same allowlist as
                     // inline HTML before adding any preview to the live DOM.
@@ -3666,7 +3666,7 @@
             }
             node.replaceChildren(template.content);
             node.dataset.markdownRendered = "true";
-            if (node.closest(".vs-chat-assistant")) {
+            if (node.matches("[data-document-markdown]") || node.closest(".vs-chat-assistant")) {
                 for (const code of node.querySelectorAll("pre > code[class]")) {
                     renderAssistantBlock(code);
                 }
