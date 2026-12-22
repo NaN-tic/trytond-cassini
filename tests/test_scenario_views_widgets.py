@@ -934,6 +934,8 @@ class TestViewsWidgets(WebTestCase):
         desktop = page.viewport_size
         for viewport in ({'width': 360, 'height': 740}, desktop):
             page.set_viewport_size(viewport)
+            expect(page.locator("#workspace")).to_have_attribute(
+                "data-compact", str(viewport["width"] <= 991).lower())
             expect(entry).to_be_visible()
             self.assertTrue(reference.evaluate('''field => {
                 const model = field.querySelector('[data-reference-model]').getBoundingClientRect();
@@ -1366,11 +1368,10 @@ class TestViewsWidgets(WebTestCase):
             '[data-field="name"] input')).to_have_value(
                 'Typed Child Creation')
         child_dialog.get_by_role(
-            'button', name='Cancel', exact=True).click()
-        page.get_by_role(
-            'alertdialog', name='Unsaved changes').get_by_role(
-                'button', name='Close without saving', exact=True).click()
+            'button', name='Close', exact=True).click()
         expect(child_dialog).not_to_be_visible()
+        expect(page.get_by_role('alertdialog')).to_have_count(0)
+        expect(one2many.get_by_text('Typed Child Creation', exact=True)).to_have_count(0)
         relation_actions.get_by_role(
             'button', name='Switch', exact=True).click()
         expect(one2many.locator('.vs-x2many-form')).to_be_visible()
@@ -1395,8 +1396,16 @@ class TestViewsWidgets(WebTestCase):
             'button', name='Switch', exact=True).click()
 
         one2many = page.locator('[data-field="one2many_value"]')
-        one2many.locator('.vs-row').first.dblclick()
+        second.get_by_text('Beta Child Two', exact=True).click()
+        one2many.get_by_role('button', name='Open', exact=True).click()
         child_dialog = page.locator('.vs-relation-record-dialog')
+        expect(child_dialog).to_be_visible()
+        expect(child_dialog.locator(
+            '[data-field="name"] input')).to_have_value('Beta Child Two')
+        expect(child_dialog.locator('.vs-relation-navigation-position')).to_have_text('2 / 2')
+        child_dialog.get_by_role('button', name='Close', exact=True).click()
+        expect(child_dialog).not_to_be_visible()
+        one2many.locator('.vs-row').first.dblclick()
         expect(child_dialog).to_be_visible()
         expect(child_dialog.locator('.vs-toolbar')).to_have_count(0)
         expect(child_dialog.locator('[data-field="widget"]')).to_have_count(0)
@@ -1430,7 +1439,7 @@ class TestViewsWidgets(WebTestCase):
         expect(child_dialog.locator(
             '[data-field="name"] input')).to_have_value('Beta Child One')
         child_dialog.get_by_role(
-            'button', name='Cancel', exact=True).click()
+            'button', name='Close', exact=True).click()
         expect(child_dialog).not_to_be_visible()
         expect(page.locator(
             '#workspace-tabs .vs-tab-active .vs-tab-title')).to_contain_text(
@@ -1454,27 +1463,78 @@ class TestViewsWidgets(WebTestCase):
         with page.expect_response(
                 lambda response: '/field/name' in response.url):
             child_name.fill('Created Child in Popup')
-        with page.expect_response(
-                lambda response: response.url.endswith('/records/save')):
-            child_dialog.get_by_role(
-                'button', name='OK', exact=True).click()
+        expect(child_dialog.locator('.vs-relation-dialog-actions button')).to_have_count(1)
+        child_name.press('Alt+n')
+        expect(child_name).to_have_value('')
+        with page.expect_response('**/field/name'):
+            child_name.fill('Second popup draft')
+        switch = child_dialog.get_by_role('button', name='Switch view', exact=True)
+        switch.click()
+        expect(child_dialog.locator('.vs-row')).to_have_count(4)
+        expect(child_dialog.locator('.vs-row-current')).to_contain_text('Second popup draft')
+        switch.click()
+        expect(child_name).to_have_value('Second popup draft')
+        with page.expect_response('**/records/save'):
+            child_dialog.get_by_role('button', name='Close', exact=True).click()
         expect(child_dialog).not_to_be_visible()
         expect(page.locator(
             '[data-field="one2many_value"]')).to_contain_text(
                 'Created Child in Popup')
+        second.get_by_text('Beta Child Two', exact=True).click()
+        relation_actions.get_by_role('button', name='Open', exact=True).click()
+        expect(child_name).to_have_value('Beta Child Two')
+        position = child_dialog.locator('.vs-relation-navigation-position')
+        expect(position).to_have_text('2 / 4')
+        forward = child_dialog.get_by_role('button', name='Next', exact=True)
+        back = child_dialog.get_by_role('button', name='Previous', exact=True)
+        forward.click()
+        expect(child_name).to_have_value('Created Child in Popup')
+        forward.click()
+        expect(child_name).to_have_value('Second popup draft')
+        expect(position).to_have_text('4 / 4')
+        switch.click()
+        expect(child_dialog.locator('.vs-row')).to_have_count(4)
+        child_dialog.locator('.vs-row').get_by_text('Beta Child Two', exact=True).click()
+        switch.click()
+        expect(child_name).to_have_value('Beta Child Two')
+        switch.click()
+        child_dialog.locator('.vs-row').get_by_text('Second popup draft', exact=True).dblclick()
+        expect(position).to_have_text('4 / 4')
+        child_dialog.get_by_role('button', name='Close', exact=True).click()
+        expect(child_dialog).not_to_be_visible()
         one2many.get_by_text('Created Child in Popup', exact=True).dblclick()
+        expect(position).to_have_text('3 / 4')
+        back.click()
+        expect(child_name).to_have_value('Beta Child Two')
+        forward.click()
         expect(child_name).to_have_value('Created Child in Popup')
         with page.expect_response(
                 lambda response: response.url.endswith('/field/name')):
             child_name.fill('Reopened child draft')
-        child_dialog.get_by_role('button', name='OK', exact=True).click()
+        child_dialog.get_by_role('button', name='Close', exact=True).click()
         expect(one2many).to_contain_text('Reopened child draft')
-        expect(one2many.locator('.vs-x2many-row')).to_have_count(3)
+        expect(one2many.locator('.vs-x2many-row')).to_have_count(4)
+        expect(one2many).to_contain_text('Second popup draft')
         with Transaction().start(self.database, 1):
             Child = Pool().get('cassini.test.widget.child')
             self.assertFalse(Child.search([
                         ('name', 'in', [
+                                'Second popup draft',
                                 'Created Child in Popup', 'Reopened child draft'])]))
+
+        one2many.get_by_text('Second popup draft', exact=True).dblclick()
+        expect(position).to_have_text('4 / 4')
+        child_dialog.get_by_role('button', name='Delete', exact=True).click()
+        expect(position).to_have_text('3 / 3')
+        child_dialog.get_by_role('button', name='Close', exact=True).click()
+        expect(child_dialog).to_have_count(0)
+        deleted_rows = one2many.locator('.vs-x2many-row-deleted')
+        undo = relation_actions.get_by_role('button', name='Undelete', exact=True)
+        expect(deleted_rows).to_contain_text('Second popup draft')
+        deleted_rows.click()
+        undo.click()
+        expect(deleted_rows).to_have_count(0)
+        expect(one2many).to_contain_text('Second popup draft')
 
         one2many = page.locator('[data-field="one2many_value"]')
         with page.expect_response(
@@ -1494,16 +1554,20 @@ class TestViewsWidgets(WebTestCase):
             'button', name='Delete', exact=True).click()
         one2many = page.locator('[data-field="one2many_value"]')
         chooser = page.locator('.vs-relation-search-dialog')
-        expect(chooser.locator('input[name="value"]:checked')).to_have_count(2)
-        chooser.get_by_role('button', name='Delete', exact=True).click()
+        expect(chooser).to_have_count(0)
         deleted_rows = one2many.locator('.vs-x2many-row-deleted')
         expect(deleted_rows).to_have_count(2)
         expect(deleted_rows).to_contain_text([
                 'Beta Child One', 'Beta Child Two'])
         undo = relation_actions.get_by_role('button', name='Undelete', exact=True)
+        expect(undo).to_be_disabled()
+        deleted_rows.first.click()
         expect(undo).to_be_enabled()
         undo.click()
         expect(deleted_rows).to_have_count(1)
+        expect(deleted_rows).to_contain_text('Beta Child Two')
+        expect(undo).to_be_disabled()
+        deleted_rows.click()
         undo.click()
         expect(deleted_rows).to_have_count(0)
         expect(one2many.get_by_text(

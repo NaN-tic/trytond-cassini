@@ -1837,7 +1837,7 @@ class WidgetRenderer:
 
     def x2many(
             self, name, widget, value, definition, attributes,
-            field_id, readonly, required, *, fixed_rows=None):
+            field_id, readonly, required, *, fixed_rows=None, dialog=None):
         X2ManyAction = self.pool.get('cassini.x2many.action')
         RelationAutocomplete = self.pool.get(
             'cassini.relation.autocomplete')
@@ -1878,6 +1878,8 @@ class WidgetRenderer:
         if view_type not in modes:
             view_type = modes[0]
             state['view'] = view_type
+        if dialog:
+            view_type = 'tree'
         if fixed_rows is None:
             relation_view, rows = self.x2many_rows(
                 definition, attributes, value, state, view_type)
@@ -1941,9 +1943,11 @@ class WidgetRenderer:
             and not size_limit)
         if widget == 'many2many' and size_limit:
             can_create = False
-        target = '#' + field_id
+        target = '#screen-' + dialog if dialog else '#' + field_id
 
         active_rows = [row for row in rows if not row['deleted']]
+        restore_selection = (definition.get('type') == 'one2many'
+            and can_delete and bool(state.get('deleted')))
 
         def action_button(
                 action, image, title, disabled=False, values=None,
@@ -1955,6 +1959,8 @@ class WidgetRenderer:
                     aria_label=title,
                     disabled=disabled or None,
                     data_x2many_action=action,
+                    data_restore_selection=(
+                        'true' if action == 'undelete' and restore_selection else None),
                     data_relation_remove=(
                         'true' if action in {'remove', 'delete'} else None),
                     hx_post=(
@@ -1964,6 +1970,7 @@ class WidgetRenderer:
                             field=name,
                             action=action)
                         if not disabled or action in {'previous', 'next'}
+                        or (action == 'undelete' and restore_selection)
                         else None),
                     hx_vals=json.dumps(values) if values else None,
                     hx_include=include,
@@ -2167,7 +2174,10 @@ class WidgetRenderer:
                                 disabled=not can_delete or not active_rows)
                         action_button(
                             'undelete', 'undo', _('Undelete'),
-                            disabled=not can_delete or not state.get('deleted'))
+                            disabled=not can_delete or not state.get('deleted')
+                            or (restore_selection and not any(
+                                row['deleted'] and row['key'] in selected
+                                for row in rows)))
 
         with div(
                 id=field_id + '-input',
@@ -2177,7 +2187,7 @@ class WidgetRenderer:
                 data_x2many=name,
                 data_orientation=attributes.get(
                     'orientation', 'left_to_right')) as control:
-            if fixed_rows is None:
+            if fixed_rows is None and not dialog:
                 render_menu()
             with div(
                     cls='vs-x2many-content',
@@ -2211,6 +2221,7 @@ class WidgetRenderer:
                         'id': self.tab['id'],
                         'kind': self.tab.get('kind'),
                         '_x2many_form_depth': depth + 1,
+                        'relation_picker': dialog,
                         'model': definition['relation'],
                         'exclude_fields': self.relation_excluded_fields(
                             definition, self.Model._fields.get(name)),

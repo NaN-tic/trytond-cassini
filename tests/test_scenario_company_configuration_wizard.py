@@ -120,7 +120,7 @@ class TestCompanyConfigurationWizard(WebTestCase):
                 lambda response: '/field/party' in response.url):
             employee_suggestion.click()
         employee.get_by_role(
-            'button', name='OK', exact=True).click()
+            'button', name='Close', exact=True).click()
         expect(employee).not_to_be_visible()
 
         company = page.locator('.vs-wizard')

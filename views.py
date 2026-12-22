@@ -209,6 +209,8 @@ class ViewRenderer:
             screen.add(self.toolbar(tab, view=view, root=root))
         if tab.get('resource_relation'):
             content = self.resource_relation(tab, view, root=root)
+        elif 'relation_picker' in tab:
+            content = tab['relation_picker']
         elif tab.get('view_type') == 'tree':
             content = self.tree(tab, view, root=root)
         elif tab.get('view_type') == 'form':
@@ -458,18 +460,20 @@ class ViewRenderer:
             and current in record_order else 0)
         with header(cls='vs-relation-dialog-header') as header_:
             h2(tab['title'], cls='vs-relation-dialog-title')
-            if tab.get('log_info'):
+            if tab.get('log_info') or tab.get('relation_draft'):
                 SwitchView = self.pool.get('cassini.switch.view')
                 tree = tab['view_type'] == 'tree'
                 with button(type='button', cls='vs-icon-button',
                         title=_('Switch view'), aria_label=_('Switch view'),
                         disabled=tree and not current or None,
+                        data_relation_switch='true' if 'relation_picker' in tab else None,
                         hx_post=SwitchView.url(tab=tab['id'],
                             view='form' if tree else 'tree'),
                         hx_target='#screen-' + tab['id'], hx_swap='outerHTML'):
                     icon('switch')
             if tab.get('relation_navigation'):
                 with div(
+                        hidden='relation_picker' in tab or None,
                         cls='vs-toolbar-group vs-relation-navigation',
                         role='group',
                         aria_label=_('Relation actions')):
@@ -505,16 +509,29 @@ class ViewRenderer:
                     params = dict(tab=origin['tab'], record=origin['record'],
                         field=origin['field'], dialog=tab['id'])
                     with div(cls='vs-toolbar-group vs-record-controls'):
-                        for action, title, image, url in (
-                                ('create', _('New'), 'create', self.pool.get(
-                                    'cassini.open.relation.new').url(**params)),
-                                ('delete', _('Delete'), 'delete', self.pool.get(
-                                    'cassini.x2many.action').url(
-                                        action='delete', item=current, **params))):
+                        picker = tab.get('relation_picker') is not None
+                        actions = [('create', _('New'), 'create'),
+                            ('delete', _('Delete'), 'delete')]
+                        if picker:
+                            actions.append(('undelete', _('Undelete'), 'undo'))
+                        for action, title, image in actions:
+                            if action == 'create':
+                                url = self.pool.get('cassini.open.relation.new').url(**params)
+                                enabled = origin.get('create')
+                            else:
+                                url = self.pool.get('cassini.x2many.action').url(
+                                    action=action, **params, **({} if picker else {'item': current}))
+                                enabled = origin.get('delete') and (
+                                    not picker or tab.get(action + '_enabled'))
                             with button(type='button', cls='vs-icon-button',
+                                    data_picker_action=(action if picker and action != 'create'
+                                        and origin.get('delete') else None),
+                                    data_relation_new='true' if action == 'create' else None,
+                                    aria_keyshortcuts='Alt+N' if action == 'create' else None,
                                     title=title, aria_label=title,
-                                    disabled=not origin.get(action) or None,
-                                    hx_post=url, hx_target='#workspace',
+                                    disabled=not enabled or None,
+                                    hx_post=url, hx_target=('#screen-' + tab['id']
+                                        if action != 'create' else '#workspace'),
                                     hx_swap='outerHTML'):
                                 icon(image)
         return header_
@@ -528,13 +545,13 @@ class ViewRenderer:
                     data_modal_cancel='true', hx_post=CloseTab.url(tab=tab['id']),
                     hx_target='#workspace', hx_swap='outerHTML')
                 return tag
+            if not tab.get('relation_draft'):
+                button(_('Cancel'), type='button', cls='vs-button',
+                    data_modal_cancel='true', hx_post=CloseTab.url(tab=tab['id']),
+                    hx_target='#workspace', hx_swap='outerHTML')
             button(
-                _('Cancel'), type='button', cls='vs-button',
-                data_modal_cancel='true',
-                hx_post=CloseTab.url(tab=tab['id']),
-                hx_target='#workspace', hx_swap='outerHTML')
-            button(
-                _('OK'), type='button',
+                _('Close') if tab.get('relation_draft') else _('OK'), type='button',
+                data_modal_cancel='true' if tab.get('relation_draft') else None,
                 cls='vs-button vs-button-primary',
                 hx_post=SaveRecords.url(tab=tab['id']),
                 hx_target='#workspace', hx_swap='outerHTML')
@@ -1849,6 +1866,7 @@ class ViewRenderer:
 
     def tree(self, tab, view, rows=None, root=None, *, fixed_rows=None,
             replace_rows=False):
+        picker = tab.get('relation_picker')
         if root is None:
             root = parse_architecture(view)
         relation_origin = tab.get('relation_origin')
@@ -1874,7 +1892,7 @@ class ViewRenderer:
         access = (self.interface.window_access(tab) if self.interface
             else tab.get('access', {}))
         editable = (
-            not relation_search_origin
+            not picker and not relation_search_origin
             and root.attrib.get('editable') in {'top', 'bottom', '1'}
             and access.get('write', True)
             and (
@@ -1883,6 +1901,9 @@ class ViewRenderer:
             and not decode_value(
                 tab.get('context', {})).get('_datetime'))
         all_columns, columns, multiple_buttons = self.tree_columns(tab, root)
+        if picker:
+            columns = [node for node in columns if node.tag == 'field']
+            multiple_buttons = []
         SelectRecord = self.pool.get('cassini.select.record')
         SelectAll = self.pool.get('cassini.select.all.records')
         SortRecords = self.pool.get('cassini.sort.records')
@@ -2335,7 +2356,12 @@ class ViewRenderer:
                                 'muted', 'success', 'warning', 'danger'}
                             else None)
                         selectable = not relation_search_origin and fixed_rows is None
-                        if not selectable:
+                        if picker and record.get('deleted'):
+                            row_open_url = None
+                        elif picker:
+                            row_open_url = self.pool.get('cassini.switch.view').url(
+                                tab=picker, view='form', item=key)
+                        elif not selectable:
                             row_open_url = None
                         elif not relation_origin:
                             row_open_url = open_url.replace('__record__', segment)
@@ -2415,7 +2441,7 @@ class ViewRenderer:
                                     'outerHTML'),
                                 data_row_open_url=row_open_url,
                                 data_row_open_target=(
-                                    '#workspace' if relation_origin else
+                                    '#workspace' if relation_origin and not picker else
                                     tree_target),
                                 **WidgetRenderer.pending_relation_attributes(
                                     record)):

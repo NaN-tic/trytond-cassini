@@ -6153,6 +6153,36 @@ td > .vs-tree-content {
     align-self: start;
 }
 
+.vs-o2m-dialog .vs-relation-dialog-header {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background: var(--vs-panel);
+}
+
+.vs-o2m-dialog > .vs-screen {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.vs-o2m-dialog .vs-relation-navigation[hidden] {
+    display: none;
+}
+
+.vs-o2m-dialog .vs-relation-dialog-title {
+    flex: 1;
+}
+
+@media (max-width: 480px) {
+    .vs-o2m-dialog .vs-relation-dialog-header {
+        flex-wrap: wrap;
+        gap: .25rem;
+    }
+
+    .vs-o2m-dialog .vs-relation-dialog-title {
+        flex-basis: 100%;
+    }
+}
+
 .vs-relation-record-dialog > .vs-screen {
     display: grid;
     gap: 1rem;

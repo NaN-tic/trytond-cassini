@@ -415,12 +415,8 @@ class CassiniEngine:
             tab['title'] = values.get('rec_name') or model_name
             tab['action']['name'] = tab['title']
         if record_ids:
-            record_ids = list(dict.fromkeys(
-                    int(id_) for id_ in record_ids if id_))
-            if record_id not in record_ids:
-                record_ids.append(record_id)
-            # Keep the group order. select_neighbor loads each form on demand.
-            tab['record_order'] = [str(id_) for id_ in record_ids]
+            # Draft keys are local to the parent and have no database ID.
+            tab['record_order'] = list(dict.fromkeys([*record_ids, str(record_id)]))
             tab['current_record'] = str(record_id)
             tab['selected'] = [str(record_id)]
             tab['relation_navigation'] = True
@@ -2455,16 +2451,22 @@ class CassiniEngine:
                 else:
                     order.append(key)
                     index = len(order) - 1
-        key = order[index]
+        return self.show_form_record(tab, order[index])
+
+    def show_form_record(self, tab, key):
         if key not in tab.get('records', {}):
-            self._load_form_record(tab, key)
+            if tab.get('relation_draft') and not key.isdigit():
+                self.new_record(tab['id'], draft_key=key)
+            else:
+                self._load_form_record(tab, key)
         tab['current_record'] = key
         tab['selected'] = [key]
         if tab.get('relation_navigation'):
             Model = self.pool.get(tab['model'])
-            record_id = int(key)
+            record_id = tab['records'][key]['id']
             tab['res_id'] = record_id
-            tab['title'] = Model(record_id).rec_name
+            tab['title'] = (Model(record_id).rec_name if record_id
+                else tab['action']['name'])
         self.save()
         return tab
 
@@ -2906,7 +2908,7 @@ class CassiniEngine:
                 return [('id', '=', None)]
         return [(name, operator, value)]
 
-    def new_record(self, tab_id):
+    def new_record(self, tab_id, *, draft_key=None):
         tab = self._tab(tab_id, kind='window')
         Model = self.pool.get(tab['model'])
         context = self.context(decode_value(tab.get('context', {})))
@@ -2964,22 +2966,40 @@ class CassiniEngine:
             if parent_field:
                 values[parent_field] = None
 
-        key = 'new-%s' % uuid.uuid4().hex
+        if draft_key:
+            _, _, _, items = self._relation_draft_source(tab)
+            for index, item in enumerate(items):
+                if WidgetRenderer.x2many_item_key(item, index) == draft_key:
+                    if not isinstance(item, dict) or item.get('id'):
+                        raise ValueError(_('Unknown related record'))
+                    values.update(decode_value(item.get('values', item)))
+                    values.pop('__key__', None)
+                    break
+            else:
+                raise ValueError(_('Unknown related record'))
+        key = draft_key or 'new-%s' % uuid.uuid4().hex
         tab['records'][key] = {
             'key': key,
             'id': None,
             'values': encode_value(values),
-            'baseline': {},
-            'dirty': sorted(values),
+            'baseline': encode_value(values) if tab.get('relation_draft') else {},
+            'dirty': [] if draft_key else sorted(values),
             'new': True,
             'deleted': False,
             }
-        if tab['view_type'] == 'form':
-            tab['records'][key]['previous_record'] = tab.get('current_record')
-        tab['record_order'].insert(0, key)
+        if not draft_key:
+            if tab.get('relation_navigation'):
+                tab['record_order'].append(key)
+                tab['relation_origin']['fresh_key'] = key
+            else:
+                if tab['view_type'] == 'form':
+                    tab['records'][key]['previous_record'] = tab.get('current_record')
+                tab['record_order'].insert(0, key)
+        if tab.get('relation_navigation'):
+            tab['count'] = len(tab['record_order'])
         tab['current_record'] = key
         tab['selected'] = [key]
-        tab['dirty'] = True
+        tab['dirty'] = not draft_key
         if self.interface.auto_lock and not tab.get('relation_modal'):
             tab['unlocked'] = True
         self.save()
@@ -3619,14 +3639,17 @@ class CassiniEngine:
 
     def _apply_relation_draft(self, tab, stored):
         """Merge the child into its parent's draft without writing to Tryton."""
-        if not stored.get('new') and not stored.get('dirty'):
+        if not stored.get('dirty') and (
+                not stored.get('new') or (tab.get('relation_navigation')
+                    and stored['key'] != tab['relation_origin'].get('fresh_key'))):
             return
         if tab['relation_origin'].get('readonly'):
             raise ValueError(_('This relation field is read-only'))
         parent, source, name, items = self._relation_draft_source(tab)
         Model = self.pool.get(tab['model'])
         values = decode_value(stored['values'])
-        changes = self._relation_draft_values(Model, values, stored['dirty'])
+        changes = self._relation_draft_values(Model, values,
+            values if stored.get('new') else stored['dirty'])
         changes.pop(tab.get('relation_parent_field'), None)
         key = tab['relation_origin'].get('item') or stored['key']
         if stored.get('new'):
@@ -3658,6 +3681,7 @@ class CassiniEngine:
             if not stored.get('new') or tab['relation_origin'].get('item'):
                 raise ValueError(_('Unknown related record'))
             items.append(replacement)
+            tab['relation_origin'].pop('fresh_key', None)
 
         if stored.get('translations'):
             self.stage_relation_translations(
@@ -3680,6 +3704,8 @@ class CassiniEngine:
         source['values'][name] = encode_value(items)
         state = source.setdefault('x2many', {}).setdefault(name, {})
         state.update(current=key, selected=[key])
+        if stored.get('new') and tab.get('relation_navigation'):
+            stored['baseline'] = stored['values'].copy()
         stored['dirty'] = []
         tab['dirty'] = False
 
@@ -3713,7 +3739,10 @@ class CassiniEngine:
         if not tab.get('relation_draft'):
             raise ValueError(_('This tab is not a relation draft'))
         parent = self._tab(tab['relation_origin']['tab'])
-        self._apply_relation_draft(tab, tab['records'][tab['current_record']])
+        stored = tab['records'][tab['current_record']]
+        if (stored['key'] != tab['relation_origin'].get('fresh_key')
+                or stored['values'] != stored.get('baseline') or stored.get('translations')):
+            self._apply_relation_draft(tab, stored)
         self.interface.close(tab_id)
         self.interface.activate(parent['id'])
         self.save()
@@ -3787,6 +3816,12 @@ class CassiniEngine:
     def revert_record(self, tab_id, record_key):
         tab = self._tab(tab_id, kind='window')
         stored = tab['records'][record_key]
+        if stored.get('new') and tab.get('relation_navigation'):
+            stored['values'] = stored['baseline'].copy()
+            stored['dirty'] = []
+            tab['dirty'] = False
+            self.save()
+            return tab
         if stored.get('new'):
             tab.pop('unlocked', None)
             return self.delete_record(tab_id, record_key)
