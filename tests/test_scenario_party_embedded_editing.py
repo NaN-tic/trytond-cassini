@@ -74,6 +74,14 @@ class TestPartyEmbeddedEditing(WebTestCase):
         expect(address_name).to_be_editable()
         desktop = page.viewport_size
         page.set_viewport_size({'width': 390, 'height': 760})
+        expect(page.locator('#workspace')).to_have_attribute('data-compact', 'true')
+        user = page.get_by_role('button', name='User menu')
+        user.click()
+        auto_lock = page.get_by_role('switch', name='Auto-Lock')
+        expect(auto_lock).to_be_checked()
+        auto_lock.click()
+        expect(auto_lock).not_to_be_checked()
+        user.click()
         toolbar = addresses.locator('.vs-x2many-toolbar').first
         expect(toolbar.locator('.vs-mobile-tools')).to_be_hidden()
         expect(toolbar.get_by_role(
@@ -113,6 +121,7 @@ class TestPartyEmbeddedEditing(WebTestCase):
             building_name.locator('input').blur()
         expect(building_name).to_be_hidden()
         page.set_viewport_size(desktop)
+        expect(page.locator('#workspace')).to_have_attribute('data-compact', 'false')
         self.assertGreater(street.evaluate('''input =>
             input.offsetWidth / input.closest('.vs-group').clientWidth'''), .95)
         expect(content).not_to_have_css('max-height', 'none')
@@ -167,6 +176,7 @@ class TestPartyEmbeddedEditing(WebTestCase):
         contact_value.fill('edited@example.test')
         contact_value.blur()
         page.set_viewport_size({'width': 390, 'height': 760})
+        expect(page.locator('#workspace')).to_have_attribute('data-compact', 'true')
         expect(contacts.locator('.vs-rec-name').first).to_be_visible()
         contacts.get_by_role(
             'button', name='New', exact=True).click()
@@ -214,6 +224,7 @@ class TestPartyEmbeddedEditing(WebTestCase):
         editor.press('Control+c')
         self.assertIsNone(page.evaluate('window.copied'))
         page.set_viewport_size(desktop)
+        expect(page.locator('#workspace')).to_have_attribute('data-compact', 'false')
 
         types = contacts.locator('.vs-x2many-row [data-field="type"] select')
         types.last.press('ArrowUp')
@@ -356,7 +367,8 @@ class TestPartyEmbeddedEditing(WebTestCase):
         # the visible area without resizing the layout viewport.
         desktop = page.viewport_size
         page.set_viewport_size({'width': 390, 'height': 844})
-        cancel = dialog.get_by_role('button', name='Cancel', exact=True)
+        expect(page.locator('#workspace')).to_have_attribute('data-compact', 'true')
+        close = dialog.get_by_role('button', name='Close', exact=True)
         for top, height in ((0, 670), (70, 315), (0, 650)):
             page.evaluate('''([top, height]) => {
                 Object.defineProperties(visualViewport, {
@@ -367,21 +379,21 @@ class TestPartyEmbeddedEditing(WebTestCase):
             }''', [top, height])
             dialog.evaluate('node => node.scrollTop = node.scrollHeight')
             self.assertGreaterEqual(dialog.bounding_box()['y'], top)
-            for button in (cancel, dialog.get_by_role('button', name='OK', exact=True)):
-                box = button.bounding_box()
-                self.assertGreaterEqual(box['y'], top)
-                self.assertLessEqual(box['y'] + box['height'], top + height)
-        cancel.click()
+            box = close.bounding_box()
+            self.assertGreaterEqual(box['y'], top)
+            self.assertLessEqual(box['y'] + box['height'], top + height)
+        close.click()
         page.evaluate('''() => {
             delete visualViewport.offsetTop;
             delete visualViewport.height;
             visualViewport.dispatchEvent(new Event('resize'));
         }''')
-        page.set_viewport_size(desktop)
         expect(dialog).to_have_count(0)
+        page.set_viewport_size(desktop)
+        expect(page.locator('#workspace')).to_have_attribute('data-compact', 'false')
         expect(contact_values).to_have_count(3)
 
-        # OK updates the party draft. A separate transaction must still
+        # Close updates the party draft. A separate transaction must still
         # see the old address until the party itself is saved.
         with Transaction().start(self.database, 1):
             Contact = Pool().get('party.contact_mechanism')
@@ -403,7 +415,7 @@ class TestPartyEmbeddedEditing(WebTestCase):
         expect(email).to_be_focused()
         email.fill('popup@example.test')
         email.blur()
-        dialog.get_by_role('button', name='OK', exact=True).click()
+        close.click()
         expect(dialog).to_have_count(0)
         expect(contact_values.nth(1)).to_have_value('popup@example.test')
         with Transaction().start(self.database, 1):
@@ -411,7 +423,7 @@ class TestPartyEmbeddedEditing(WebTestCase):
         page.reload(wait_until='domcontentloaded')
         contact_values.nth(1).dblclick()
         expect(email).to_have_value('popup@example.test')
-        dialog.get_by_role('button', name='Cancel', exact=True).click()
+        close.click()
         expect(dialog).to_have_count(0)
         with page.expect_response(
                 lambda response: response.url.endswith('/records/save')):
@@ -425,7 +437,7 @@ class TestPartyEmbeddedEditing(WebTestCase):
                 lambda response: response.url.endswith('/field/party_name')):
             dialog.locator('[data-field="party_name"] input').fill(
                 'Popup address')
-        dialog.get_by_role('button', name='OK', exact=True).click()
+        close.click()
         expect(address_name).to_have_value('Popup address')
         with Transaction().start(self.database, 1):
             Address = Pool().get('party.address')
@@ -442,25 +454,33 @@ class TestPartyEmbeddedEditing(WebTestCase):
         email.fill('discard@example.test')
         email.blur()
         dialog.get_by_role('button', name='Next', exact=True).click()
-        page.get_by_role('alertdialog').get_by_role(
-            'button', name='Save and continue', exact=True).click()
         expect(email).to_have_value('second@example.test')
+        expect(page.get_by_role('alertdialog')).to_have_count(0)
+        with Transaction().start(self.database, 1):
+            self.assertEqual(Contact(contact_id).value, 'popup@example.test')
         dialog.get_by_role('button', name='Previous', exact=True).click()
         expect(email).to_have_value('discard@example.test')
-        dialog.get_by_role('button', name='Cancel', exact=True).click()
-        expect(contact_values.nth(1)).to_have_value('discard@example.test')
+        with page.expect_response('**/field/email'):
+            email.fill('cancelled@example.test')
+            email.blur()
+        page.keyboard.press('Escape')
+        expect(contact_values.nth(1)).to_have_value('cancelled@example.test')
         contact_values.nth(1).dblclick()
         dialog.get_by_role('button', name='New', exact=True).click()
-        expect(dialog.locator('.vs-relation-navigation')).to_have_count(0)
+        expect(dialog.locator('.vs-relation-navigation-position')).to_have_text('4 / 4')
+        expect(dialog.locator('.vs-relation-navigation')).to_be_visible()
+        expect(dialog.locator('.vs-relation-dialog-actions button')).to_have_count(1)
         expect(dialog).to_have_count(1)
-        dialog.get_by_role('button', name='Cancel', exact=True).click()
-        page.get_by_role('alertdialog').get_by_role(
-            'button', name='Close without saving', exact=True).click()
+        close.click()
         expect(dialog).to_have_count(0)
+        expect(page.get_by_role('alertdialog')).to_have_count(0)
         contact_values.nth(1).dblclick()
         email.fill('pending@example.test')
         email.blur()
         dialog.get_by_role('button', name='Delete', exact=True).click()
+        expect(email).to_have_value('second@example.test')
+        expect(dialog.locator('.vs-relation-navigation-position')).to_have_text('2 / 2')
+        close.click()
         expect(dialog).to_have_count(0)
         pending = contacts.locator('[data-pending-relation="delete"]')
         expect(pending).to_have_count(1)

@@ -70,7 +70,7 @@ class TestFinancialStatement(WebTestCase):
         dialog = page.locator('.vs-relation-record-dialog')
         expect(dialog.locator('[data-field="fiscalyear"] [data-relation-input]')
             ).to_be_editable()
-        dialog.get_by_role('button', name='Cancel', exact=True).click()
+        dialog.get_by_role('button', name='Close', exact=True).click()
         expect(dialog).to_have_count(0)
         page.get_by_role('button', name='Calculate', exact=True).click()
         expect(periods.locator('[data-x2many-action="new"]')).to_be_disabled()
