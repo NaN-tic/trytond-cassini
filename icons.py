@@ -47,6 +47,19 @@ def icon(name, label=None, cls='vs-icon', icon_ids=None):
         cls=cls)
 
 
+def calendar_mode_icon(mode):
+    lines = {
+        'day': 'M5 10h14M5 14h14',
+        'week': 'M9 6v14M15 6v14',
+        'month': 'M9 6v14M15 6v14M3 11h18M3 16h18',
+        }
+    return raw(
+        '<svg class="vs-icon" viewBox="0 0 24 24" aria-hidden="true" '
+        'fill="none" stroke="currentColor" stroke-width="2">'
+        '<rect x="3" y="5" width="18" height="16" rx="2"/>'
+        f'<path d="M7 2v5M17 2v5{lines[mode]}"/></svg>')
+
+
 def fullscreen_icon(cls='vs-icon'):
     """Return the exact full-screen glyph used by the private Sao shell."""
     return raw(

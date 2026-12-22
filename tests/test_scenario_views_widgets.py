@@ -1927,6 +1927,9 @@ class TestViewsWidgets(WebTestCase):
             'button', name='Cassini Calendar',
             exact=True).click()
         expect(page.locator('.vs-calendar')).to_be_visible()
+        header = page.locator('.vs-calendar-header')
+        expect(header.locator('button .vs-icon')).to_have_count(6)
+        expect(header.locator('h2 + button')).to_have_accessible_name('Next')
         expect(page.locator('#active-panel .vs-search-input')).to_be_focused()
         expect(page.locator('.vs-calendar-event')).to_have_count(2)
         today = page.locator('.vs-calendar-day[aria-current="date"]')
