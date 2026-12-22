@@ -4296,6 +4296,10 @@ td > .vs-tree-content {
     font-size: .72rem;
 }
 
+.vs-chat-confirmation > p {
+    margin-bottom: .5rem;
+}
+
 .vs-chat-form {
     position: relative;
     display: grid;
