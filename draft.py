@@ -692,7 +692,17 @@ class Batch:
                 value = self.relation(renderer, definition, attrs, op)
             record, affected = self.engine.update_field(
                 tab['id'], data['key'], name, value, attrs, persist=False)
-            if affected.intersection(data['excluded']):
+            protected = affected.intersection(data['excluded'])
+            # Office regenerates a read-only HTML preview from the text.
+            # Only allow this side effect, never a direct binary edit.
+            if (tab['model'] == 'ir.attachment' and name == 'content'
+                    and action == 'set' and record['values'].get('type') == 'text'
+                    and 'content_preview' in protected):
+                preview = renderer.Model._fields['content_preview']
+                if (isinstance(preview, fields.Function) and not preview.setter
+                        and preview.getter == 'on_change_with_content_preview'):
+                    protected.remove('content_preview')
+            if protected:
                 raise ValueError('This change affects a protected field.')
             if action != 'set':
                 record['values'][name] = encode_value(value)
