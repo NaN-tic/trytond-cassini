@@ -60,6 +60,17 @@ def calendar_mode_icon(mode):
         f'<path d="M7 2v5M17 2v5{lines[mode]}"/></svg>')
 
 
+def lock_icon(locked):
+    center = 12 if locked else 9
+    shackle = 'M7 10V7a5 5 0 0 1 10 0v3' if locked else 'M13 10V7a4.5 4.5 0 0 1 9 0v2'
+    return raw(
+        '<svg class="vs-icon" viewBox="0 0 24 24" aria-hidden="true" '
+        'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">'
+        f'<path d="{shackle}"/>'
+        f'<rect x="{center - 7}" y="10" width="14" height="12" rx="2"/>'
+        f'<path d="M{center} 15v2"/></svg>')
+
+
 def fullscreen_icon(cls='vs-icon'):
     """Return the exact full-screen glyph used by the private Sao shell."""
     return raw(

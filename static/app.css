@@ -418,7 +418,7 @@ a {
     z-index: 110;
     top: calc(100% + .45rem);
     right: 0;
-    width: min(22rem, calc(100vw - 2rem));
+    width: min(25rem, calc(100vw - 2rem));
     max-height: min(34rem, calc(100vh - 6rem));
     overflow: auto;
     margin: 0;
@@ -542,6 +542,37 @@ a {
     background: transparent;
     color: var(--vs-primary);
     cursor: pointer;
+}
+
+.vs-user-menu-actions > .vs-auto-lock {
+    display: inline-flex;
+    width: auto;
+    margin-right: auto;
+    padding: 0 .35rem;
+    gap: .45rem;
+    font-size: .875rem;
+    color: var(--vs-ink);
+}
+
+.vs-lock-switch {
+    display: flex;
+    width: 2rem;
+    padding: 3px;
+    border-radius: 1rem;
+    background: var(--vs-muted);
+}
+
+.vs-lock-switch::before {
+    content: "";
+    width: .875rem;
+    height: .875rem;
+    border-radius: 50%;
+    background: white;
+}
+
+.vs-auto-lock[aria-checked="true"] .vs-lock-switch {
+    background: var(--vs-primary);
+    justify-content: flex-end;
 }
 
 .vs-user-menu-actions > a:hover,

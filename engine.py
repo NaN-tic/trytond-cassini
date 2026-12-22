@@ -519,7 +519,7 @@ class CassiniEngine:
             related['log_info'] = encode_value(info)
             self.save()
             return related
-        if not tab.get('access', {}).get('write', True):
+        if not self.interface.window_access(tab).get('write', True):
             related['access']['create'] = False
             related['access']['write'] = False
             related['access']['delete'] = False
@@ -2200,6 +2200,7 @@ class CassiniEngine:
 
     def reload_tab(self, tab_id):
         tab = self._tab(tab_id)
+        discarding = tab.get('dirty')
         if tab.get('kind') == 'dashboard':
             self._load_dashboard(tab)
         elif tab.get('kind') == 'window':
@@ -2211,6 +2212,8 @@ class CassiniEngine:
                 self.load_tab(tab)
         else:
             raise ValueError(_('This tab can not be reloaded'))
+        if discarding and not tab.get('dirty'):
+            tab.pop('unlocked', None)
         self.save()
         return tab
 
@@ -2602,7 +2605,7 @@ class CassiniEngine:
         if not sequence or sequence not in Model._fields:
             raise ValueError(_('This tree can not be reordered'))
         if (
-                not tab.get('access', {}).get('write', True)
+                not self.interface.window_access(tab).get('write', True)
                 or decode_value(tab.get('context', {})).get('_datetime')):
             raise ValueError(_('This tree is read-only'))
 
@@ -2977,6 +2980,8 @@ class CassiniEngine:
         tab['current_record'] = key
         tab['selected'] = [key]
         tab['dirty'] = True
+        if self.interface.auto_lock and not tab.get('relation_modal'):
+            tab['unlocked'] = True
         self.save()
         return tab['records'][key]
 
@@ -3555,6 +3560,7 @@ class CassiniEngine:
             self.load_tab(tab, ids=loaded_ids)
         tab['current_record'] = str(record_id)
         tab['selected'] = [str(record_id)]
+        tab.pop('unlocked', None)
         self.save()
         return tab['records'][str(record_id)]
 
@@ -3782,6 +3788,7 @@ class CassiniEngine:
         tab = self._tab(tab_id, kind='window')
         stored = tab['records'][record_key]
         if stored.get('new'):
+            tab.pop('unlocked', None)
             return self.delete_record(tab_id, record_key)
         stored['values'] = stored.get('baseline', {}).copy()
         stored.pop('company_values', None)
@@ -3792,6 +3799,7 @@ class CassiniEngine:
             self._load_form_record(tab, record_key)
         tab['dirty'] = any(
             record.get('dirty') for record in tab['records'].values())
+        tab.pop('unlocked', None)
         self.save()
         return tab
 

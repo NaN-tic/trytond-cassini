@@ -1000,7 +1000,19 @@
         }
     }
 
+    function syncAutoLockLayout() {
+        const app = document.getElementById("cassini");
+        const workspace = document.getElementById("workspace");
+        if (!app || !workspace ||
+                workspace.dataset.compact === String(compactLayout.matches)) return;
+        const url = compactLayout.matches ? app.dataset.compactUrl : app.dataset.desktopUrl;
+        window.htmx.ajax("POST", url, {
+            source: app, target: "#workspace", swap: "outerHTML",
+        });
+    }
+
     listen(compactLayout, "change", () => {
+        syncAutoLockLayout();
         rowPress?.cancel();
         rowPress = null;
         if (rowTools) closeTools(rowTools.previousElementSibling);
@@ -7330,6 +7342,7 @@
                 performance.getEntriesByType("navigation")[0]?.type === "reload");
         }
         initializeShell();
+        syncAutoLockLayout();
         if (!resuming && document.documentElement.dataset.timezoneChanged) {
             refreshShell();
         }

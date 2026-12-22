@@ -252,7 +252,7 @@ def relation_source(
                 definition.get('string'))
             renderer = WidgetRenderer(
                 tab, record, view,
-                editable=tab.get('access', {}).get('write', True),
+                editable=engine.interface.window_access(tab).get('write', True),
                 endpoint='record')
             return (
                 tab, record, view, renderer, Pool().get(tab['model']), field,
@@ -280,7 +280,7 @@ def relation_source(
                 and record_key in tab.get('records', {})):
             record = tab['records'][record_key]
             endpoint = 'record'
-            access = tab.get('access', {})
+            access = engine.interface.window_access(tab)
             editable = (
                 access.get('create', True)
                 if record.get('new') else access.get('write', True))
@@ -1970,6 +1970,15 @@ class Shell(CassiniEndpoint):
                             cls='vs-user-menu-actions',
                             role='none'):
                         with button(
+                                type='button', role='switch',
+                                cls='vs-auto-lock',
+                                aria_checked=str(self.engine.interface.auto_lock).lower(),
+                                hx_post=ShellControl.url(action='auto-lock'),
+                                hx_sync='body:queue all',
+                                hx_target='#workspace', hx_swap='outerHTML'):
+                            span(_('Auto-Lock'))
+                            span(cls='vs-lock-switch', aria_hidden='true')
+                        with button(
                                 type='button',
                                 title=_('All notifications'),
                                 aria_label=_('All notifications'),
@@ -2110,6 +2119,8 @@ class Shell(CassiniEndpoint):
                 data_theme=shell_state.get('theme', 'system'),
                 data_panel=panel_state,
                 data_shell_url=type(self).url(),
+                data_compact_url=ShellControl.url(action='compact'),
+                data_desktop_url=ShellControl.url(action='desktop'),
                 data_push_url=(self.web_prefix() + '/push/device'
                     if optional_model('notification.web.subscription') else None),
                 data_bus_url=bus_url(),
@@ -2269,6 +2280,18 @@ class ShellControl(CassiniEndpoint):
                 'menu_width': 272,
                 'help_width': 272,
                 })
+        if self.action in {'auto-lock', 'compact', 'desktop'}:
+            if self.action == 'auto-lock':
+                key = 'mobile_auto_lock' if state.get('compact') else 'auto_lock'
+                state[key] = not self.engine.interface.auto_lock
+            else:
+                state['compact'] = self.action == 'compact'
+            for tab in self.engine.interface.tabs:
+                tab.pop('unlocked', None)
+            self.engine.save()
+            shell = Pool().get('cassini.shell')(render=False)
+            return workspace_response(self.engine, extra_fragments=[
+                Fragment('user-menu-host', shell.user_menu(state))])
         if self.action == 'notifications':
             if not state.get('user_menu'):
                 return Response('', status=204)
@@ -2376,6 +2399,7 @@ class Sessions(CassiniEndpoint):
             for tab in original.tabs:
                 if tab['id'] in missing:
                     tab.pop('client_version', None)
+                    tab.pop('unlocked', None)
                     interface.tabs.append(tab)
             engine.activate_tab(active)
             return html_response(
@@ -4906,7 +4930,7 @@ class AttachmentUpload(CassiniEndpoint):
         record = tab.get('records', {}).get(key)
         if not record or not record.get('id'):
             raise ValueError(_('Select a saved record first'))
-        if (not tab.get('access', {}).get('write', True)
+        if (not self.engine.interface.window_access(tab).get('write', True)
                 or decode_value(tab.get('context', {})).get('_datetime')):
             raise ValueError(_('This record is read-only'))
         request = current_request()
@@ -5545,6 +5569,8 @@ class NewCalendarRecord(CassiniEndpoint):
     @handle_endpoint_errors
     def render(self):
         tab = self.engine.interface.get_tab(self.tab)
+        if tab['records'].get(tab.get('current_record'), {}).get('new'):
+            return Response('', status=204)
         view = decode_value(tab.get('view', {}))
         root = ElementTree.fromstring(
             view.get('arch') or '<calendar/>')
@@ -5724,6 +5750,8 @@ class NewRecord(CassiniEndpoint):
     @handle_endpoint_errors
     def render(self):
         tab = self.engine.interface.get_tab(self.tab)
+        if tab['records'].get(tab.get('current_record'), {}).get('new'):
+            return Response('', status=204)
         if has_unsaved_changes(tab, form_only=True):
             return unsaved_changes_response(
                 self.engine, tab, 'new-record')
@@ -5961,7 +5989,8 @@ class Translations(CassiniEndpoint):
             pending.update(stored.get('translations', {}).get(self.field, {}))
         if set(stored.get('dirty', ())).difference(stored.get('translations', {})):
             raise ValueError(_('Save the record before adding translations.'))
-        readonly = (not renderer.editable or not tab.get('access', {}).get('write')
+        readonly = (not renderer.editable
+            or not engine.interface.window_access(tab).get('write')
             or renderer.states(definition, attributes)[0]
             or decode_value(tab.get('context', {})).get('_datetime'))
         request = current_request()
@@ -6053,7 +6082,7 @@ class CompanyValues(CassiniEndpoint):
         transaction = Transaction()
         companies = {c.id: c for c in Pool().get('res.user')(transaction.user).companies}
         field = Model._fields[self.field]
-        can_edit = (tab.get('access', {}).get('write')
+        can_edit = (self.engine.interface.window_access(tab).get('write')
             and not tab.get('relation_draft')
             and not decode_value(tab.get('context', {})).get('_datetime')
             and field._type in {'char', 'text', 'integer', 'float', 'numeric',
@@ -7905,7 +7934,8 @@ class RevertRecord(CassiniEndpoint):
         tab = engine.revert_record(self.tab, self.record)
         # Discarding an existing row leaves the order and lazy loader intact.
         # New rows are removed, and hierarchical edits can change the branches.
-        if (tab.get('view_type') != 'tree' or self.record not in tab['records']
+        if (engine.interface.is_locked(tab)
+                or tab.get('view_type') != 'tree' or self.record not in tab['records']
                 or tab.get('relation_modal') or tab.get('resource_relation')
                 or tab.get('view', {}).get('field_childs')):
             return screen_response(engine, tab)
@@ -8030,6 +8060,26 @@ class UndoDraft(CassiniEndpoint):
             {'HX-Replace-Url': active_workspace_url(engine)}, extra)
 
 
+class ToggleLock(CassiniEndpoint):
+    'Toggle editing in a Cassini window'
+    __name__ = 'cassini.toggle.lock'
+    _url = '/tab/<string:tab>/toggle-lock'
+
+    tab = fields.Char('Tab')
+
+    @handle_endpoint_errors
+    def render(self):
+        tab = self.engine.interface.get_tab(self.tab)
+        if not tab or tab.get('kind') != 'window' or tab.get('relation_modal'):
+            raise ValueError(_('Unknown tab'))
+        if self.engine.interface.is_locked(tab):
+            tab['unlocked'] = True
+        else:
+            tab.pop('unlocked', None)
+        self.engine.save()
+        return screen_response(self.engine, tab)
+
+
 class ReloadTab(CassiniEndpoint):
     'Reload Cassini Tab'
     __name__ = 'cassini.reload.tab'
@@ -8136,7 +8186,7 @@ class ShowCSVImport(CassiniEndpoint):
     @handle_endpoint_errors
     def render(self):
         tab = csv_tab(self.engine, self.tab)
-        if not tab.get('access', {}).get('create', True):
+        if not self.engine.interface.window_access(tab).get('create', True):
             raise ValueError(_('You are not allowed to import records'))
         return html_response(csv_dialog(self.engine, tab, 'import'))
 
