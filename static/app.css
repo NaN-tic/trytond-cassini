@@ -1342,6 +1342,7 @@ button.vs-menu-group:focus-visible {
     overflow: visible;
 }
 
+.vs-screen[data-view="calendar"] > .vs-toolbar,
 .vs-screen[data-view="tree"]
         > .vs-toolbar:not(:has(.vs-domain-tabs)) {
     margin-bottom: 0;
@@ -5323,8 +5324,20 @@ td > .vs-tree-content {
     align-items: center;
 }
 
+.vs-calendar-period {
+    display: flex;
+    align-items: center;
+    gap: .55rem;
+    margin-inline-end: auto;
+}
+
+.vs-calendar-header .vs-button {
+    font-size: 14px;
+    gap: .35rem;
+}
+
 .vs-calendar-header h2 {
-    flex: 1;
+    font-size: 14px;
     margin: 0;
 }
 
@@ -5351,7 +5364,7 @@ td > .vs-tree-content {
 }
 
 .vs-calendar-weekday,
-.vs-calendar-day {
+.vs-calendar-grid > .vs-calendar-day {
     padding: .5rem;
     border-right: 1px solid var(--vs-line);
     border-bottom: 1px solid var(--vs-line);
@@ -5366,7 +5379,7 @@ td > .vs-tree-content {
     text-transform: uppercase;
 }
 
-.vs-calendar-day {
+.vs-calendar-grid > .vs-calendar-day {
     position: relative;
     min-height: 8rem;
 }
