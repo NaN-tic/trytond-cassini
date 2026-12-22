@@ -180,6 +180,27 @@ class InterfaceState:
                 return tab
         return None
 
+    @property
+    def auto_lock(self):
+        shell = self.data['components'].get('shell', {})
+        if shell.get('compact'):
+            return shell.get('mobile_auto_lock', True)
+        return shell.get('auto_lock', False)
+
+    def is_locked(self, tab):
+        if not self.auto_lock:
+            return False
+        # A relation dialog is part of the window that opened it.
+        while tab and tab.get('relation_modal'):
+            tab = self.get_tab(tab.get('return_tab'))
+        return bool(tab and tab.get('kind') == 'window' and not tab.get('unlocked'))
+
+    def window_access(self, tab):
+        access = tab.get('access', {})
+        if self.is_locked(tab):
+            return dict(access, write=False, create=False, delete=False)
+        return access
+
     def add_tab(self, values):
         tab = {
             'id': uuid.uuid4().hex,

@@ -4007,3 +4007,19 @@ msgstr "Deshacer los cambios del asistente"
 msgctxt "xgettext:x:"
 msgid "Change username"
 msgstr "Cambiar el nombre de usuario"
+
+msgctxt "xgettext:x:"
+msgid "Auto-Lock"
+msgstr "Bloqueo automático"
+
+msgctxt "xgettext:x:"
+msgid "Lock"
+msgstr "Bloquear"
+
+msgctxt "xgettext:x:"
+msgid "Unlock"
+msgstr "Desbloquear"
+
+msgctxt "xgettext:x:"
+msgid "Discard changes"
+msgstr "Descartar cambios"

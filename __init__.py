@@ -121,6 +121,7 @@ def register():
         app.DuplicateRecord,
         app.OpenChatWindow,
         app.UndoDraft,
+        app.ToggleLock,
         app.ReloadTab,
         app.RunButton,
         app.RunToolbarAction,

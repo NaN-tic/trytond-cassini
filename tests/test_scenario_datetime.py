@@ -127,11 +127,12 @@ class TestDateTime(WebTestCase):
             day.blur()
         expect(clock).to_have_value('')
 
-        page.get_by_role('button', name='Reload/Undo', exact=True).click()
+        page.get_by_role('button', name='Discard changes', exact=True).click()
         page.get_by_role('button', name='Discard', exact=True).click()
         expect(clock).to_have_value('14:30:00')
         page.get_by_role('button', name='Switch view', exact=True).click()
         page.set_viewport_size({'width': 390, 'height': 780})
+        page.get_by_role("button", name="Unlock", exact=True).click()
         form = page.locator('.vs-screen[data-view="form"]')
         day = form.locator('[data-temporal-kind="date"]')
         clock = form.locator('[data-temporal-kind="time"]')
