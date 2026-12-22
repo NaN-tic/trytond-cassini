@@ -1008,6 +1008,10 @@
         const url = compactLayout.matches ? app.dataset.compactUrl : app.dataset.desktopUrl;
         window.htmx.ajax("POST", url, {
             source: app, target: "#workspace", swap: "outerHTML",
+        }).then(() => {
+            if (compactLayout.matches !== (url === app.dataset.compactUrl)) {
+                syncAutoLockLayout();
+            }
         });
     }
 
@@ -4390,8 +4394,21 @@
             }
             const previous = toolbar?.querySelector("[data-x2many-action='previous']");
             const next = toolbar?.querySelector("[data-x2many-action='next']");
+            const restore = toolbar?.querySelector("[data-restore-selection]");
+            if (restore) restore.disabled = !rows.some(candidate =>
+                selected.has(candidate) && candidate.hasAttribute("data-pending-relation"));
             if (previous) previous.disabled = position <= 1;
             if (next) next.disabled = !position || position >= rows.length;
+        }
+        const header = table.closest(".vs-o2m-dialog")?.querySelector(".vs-relation-dialog-header");
+        if (header?.querySelector("[data-relation-switch]")) {
+            header.querySelector("[data-relation-switch]").disabled =
+                !current || current.hasAttribute("data-pending-relation");
+            for (const action of header.querySelectorAll("[data-picker-action]")) {
+                action.disabled = !rows.some(candidate => selected.has(candidate) &&
+                    candidate.hasAttribute("data-pending-relation") ===
+                        (action.dataset.pickerAction === "undelete"));
+            }
         }
         const copy = table.querySelector("[data-copy-selected-records]");
         if (copy) copy.disabled = !selected.size;
@@ -5717,6 +5734,16 @@
         if (event.defaultPrevented || event.isComposing || event.repeat) {
             return;
         }
+        if (matchesShortcut(event, {key: "n", alt: true})) {
+            const modal = Array.from(document.querySelectorAll(".vs-modal-backdrop"))
+                .filter(isVisible).at(-1);
+            const button = modal?.querySelector("[data-relation-new]");
+            if (button) {
+                event.preventDefault();
+                button.click();
+                return;
+            }
+        }
         if (matchesShortcut(event, {key: "c", ctrl: true})) {
             const target = event.target;
             if (target.isContentEditable || !window.getSelection().isCollapsed ||
@@ -6551,6 +6578,17 @@
             event.detail.headers["HX-Current-URL"] = location.href.split("#")[0];
         }
         const log = event.detail.elt;
+        if (log.matches("[data-picker-action]")) {
+            const rows = log.closest(".vs-screen").querySelectorAll(
+                ".vs-x2many-table > tbody > tr.vs-row-selected");
+            window.clearTimeout(rowClickTimer);
+            event.detail.parameters.selection = JSON.stringify(
+                Array.from(rows, row => row.dataset.record));
+        }
+        if (log.matches("[data-relation-switch]")) {
+            const row = log.closest(".vs-screen").querySelector(".vs-row-current");
+            if (row) event.detail.parameters.item = row.dataset.record;
+        }
         // A split datetime displays just one part, but "=" sets both.
         const now = event.detail.triggeringEvent?.detail?.now;
         if (now && event.detail.parameters.temporal_part) {
@@ -6577,7 +6615,17 @@
                 event.detail.parameters.row = true;
             }
         }
-        if (log.matches("[data-relation-remove]")) {
+        if (log.matches("[data-x2many-action='open']")) {
+            // A row selection updates the DOM without replacing the toolbar.
+            const row = log.closest(".vs-x2many-panel").querySelector(
+                ":scope > .vs-x2many-content > .vs-table-wrap > table > tbody > tr.vs-row-current");
+            if (row?.dataset.rowOpenUrl) {
+                window.clearTimeout(rowClickTimer);
+                rowClickTimer = null;
+                event.detail.path = row.dataset.rowOpenUrl;
+            }
+        }
+        if (log.matches("[data-relation-remove], [data-restore-selection]")) {
             const table = log.closest(".vs-x2many-panel").querySelector(
                 ".vs-x2many-table");
             if (table) {

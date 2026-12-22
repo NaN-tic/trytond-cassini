@@ -137,7 +137,7 @@ class TestProductNavigation(WebTestCase):
         entry.fill('Discard this translation')
         dialog.get_by_role('button', name='OK').click()
         expect(dialog).to_have_count(0)
-        popup.get_by_role('button', name='OK', exact=True).click()
+        popup.get_by_role('button', name='Close', exact=True).click()
         expect(popup).to_have_count(0)
         translate.click()
         expect(entry).to_have_value('Discard this translation')

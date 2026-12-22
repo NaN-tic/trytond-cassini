@@ -186,10 +186,7 @@ class TestRelationDomainCreation(WebTestCase):
             values = tab['records'][tab['current_record']]['values']
             self.assertEqual(values['company'], self.company_id)
         invoice_sequence.get_by_role(
-            'button', name='Cancel', exact=True).click()
-        page.get_by_role(
-            'alertdialog', name='Unsaved changes').get_by_role(
-                'button', name='Close without saving', exact=True).click()
+            'button', name='Close', exact=True).click()
 
         page.locator('.vs-tab-active .vs-tab-close').click()
         page.get_by_role(
@@ -211,10 +208,7 @@ class TestRelationDomainCreation(WebTestCase):
         expect(address.locator('[data-field="party"]')).to_have_count(0)
         expect(address.locator('[data-field="street"]')).to_be_visible()
         address.get_by_role(
-            'button', name='Cancel', exact=True).click()
-        page.get_by_role(
-            'alertdialog', name='Unsaved changes').get_by_role(
-                'button', name='Close without saving', exact=True).click()
+            'button', name='Close', exact=True).click()
         expect(address).not_to_be_visible()
 
         categories = page.locator('[data-field="categories"]')
