@@ -287,6 +287,9 @@ class TestMultipleTabs(WebTestCase):
                 self.assertTrue(title.evaluate(
                     'node => node.scrollWidth <= node.clientWidth'))
             tabs.hover()
+            self.assertTrue(tabs.evaluate("node => node.offsetHeight === node.clientHeight"))
+            page.mouse.wheel(0, -1500)
+            expect(tabs.locator(".vs-tab-title").first).to_be_in_viewport()
             page.mouse.wheel(1500, 0)
             expect(tabs.locator('.vs-tab-close').last).to_be_in_viewport()
             page.mouse.wheel(-1500, 0)
