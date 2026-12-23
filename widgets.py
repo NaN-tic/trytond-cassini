@@ -1805,6 +1805,9 @@ class WidgetRenderer:
             with span(cls=image_class, title=title) as image:
                 icon(str(icon_name).removeprefix('tryton-'))
             return image
+        if attributes.get('icon'):
+            # An empty dynamic icon must not repeat the field as text.
+            return None
         text = title if title else stringify(value)
         if text:
             return span(text, cls=image_class)
