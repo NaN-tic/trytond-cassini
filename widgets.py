@@ -1,5 +1,6 @@
 import base64
 import json
+import math
 import mimetypes
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
@@ -602,14 +603,16 @@ class WidgetRenderer:
                 context = dict(Transaction().context)
                 context.update(decode_value(self.tab.get('context', {})))
             return format_timedelta(value, definition, context)
-        if value in (None, ''):
-            return stringify(value)
+        return self.localized_number(*self.numeric_display(
+            value, widget, definition, attributes))
+
+    def numeric_display(self, value, widget, definition, attributes):
         factor = self.evaluate(attributes.get('factor'), 1) or 1
-        if factor != 1:
+        if factor != 1 and value not in (None, ''):
             value = (
-                value / Decimal(str(factor))
+                value * Decimal(str(factor))
                 if isinstance(value, Decimal)
-                else value / factor)
+                else value * factor)
         grouping = str(attributes.get('grouping', '1')).lower() not in {
             '0', 'false', 'no'}
         digits = self.evaluate(
@@ -618,6 +621,14 @@ class WidgetRenderer:
             digits = digits[1]
         else:
             digits = 0 if widget == 'integer' else None
+        if digits is not None and factor != 1:
+            shift = math.floor(math.log10(abs(factor)) + .5)
+            digits = max(0, digits - shift)
+        return value, digits, grouping
+
+    def localized_number(self, value, digits, grouping):
+        if value in (None, ''):
+            return stringify(value)
         try:
             if self.language is not None:
                 # The tree shares one language and cache for this render.
@@ -1010,27 +1021,12 @@ class WidgetRenderer:
 
         if widget in self.numeric_widgets:
             step = '1' if widget == 'integer' else 'any'
-            factor = float(attributes.get('factor', 1) or 1)
-            display_value = value
-            if display_value not in (None, '') and factor != 1:
-                display_value = (
-                    display_value / Decimal(str(factor))
-                    if isinstance(display_value, Decimal)
-                    else display_value / factor)
-            grouping = str(attributes.get('grouping', '1')).lower() not in {
-                '0', 'false', 'no'}
-            digits = self.evaluate(
-                attributes.get('digits', definition.get('digits')))
-            if isinstance(digits, (list, tuple)) and len(digits) > 1:
-                digits = digits[1]
-            elif widget == 'integer':
-                digits = 0
-            else:
-                digits = None
+            display_value, digits, grouping = self.numeric_display(
+                value, widget, definition, attributes)
             display_attributes = {
                 'id': common['id'],
                 'type': 'text',
-                'value': self.format_numeric(name, value, attributes),
+                'value': self.localized_number(display_value, digits, grouping),
                 'readonly': 'readonly' if readonly else None,
                 'cls': 'vs-input vs-numeric-input vs-numeric-display',
                 'placeholder': common.get('placeholder'),
