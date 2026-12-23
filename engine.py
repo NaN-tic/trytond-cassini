@@ -1,6 +1,7 @@
 import base64
 import codecs
 import csv
+from copy import deepcopy
 import io
 import json
 import math
@@ -375,7 +376,7 @@ class CassiniEngine:
                 opened['startup_action'] = True
                 break
 
-    def open_menu(self, menu_id):
+    def open_menu(self, menu_id, *, reuse=True):
         Menu = self.pool.get('ir.ui.menu')
         if not Menu.search([('id', '=', int(menu_id))], limit=1):
             raise ValueError(_('Unknown menu item'))
@@ -388,7 +389,7 @@ class CassiniEngine:
                 'model': 'ir.ui.menu',
                 'id': int(menu_id),
                 'ids': [int(menu_id)],
-                })
+                }, reuse=reuse)
 
     def open_resource(self, model_name, record_id, title=None):
         Model = self.readable_model(model_name)
@@ -691,12 +692,12 @@ class CassiniEngine:
         self.save()
         return tab
 
-    def open_action(self, action, data=None, extra_context=None):
+    def open_action(self, action, data=None, extra_context=None, *, reuse=True):
         data = data or {}
         action = self.action_value(action)
         action_type = action.get('type')
         if action_type == 'ir.action.act_window':
-            tab = self._open_window(action, data, extra_context)
+            tab = self._open_window(action, data, extra_context, reuse=reuse)
         elif action_type == 'ir.action.wizard':
             tab = self._open_wizard(action, data, extra_context)
         elif action_type == 'ir.action.report':
@@ -1461,6 +1462,29 @@ class CassiniEngine:
             raise KeyError(_('Unknown tab %s') % tab_id)
         if kind and tab.get('kind') != kind:
             raise ValueError(_('Tab %s is not a %s tab') % (tab_id, kind))
+        return tab
+
+    def reopen_window(self, source):
+        # Copy the view and its filters, never the draft or its record cache.
+        self.readable_model(source['model'])
+        keys = (
+            'model', 'title', 'action_id', 'action', 'res_id', 'context',
+            'base_context', 'base_context_domain', 'context_form', 'client_version',
+            'domain', 'context_domain', 'domain_tabs', 'active_domain',
+            'initial_search_value', 'search_value', 'search', 'search_domain',
+            'search_filters', 'active_only', 'order', 'default_order',
+            'view_ids', 'view_types', 'view_type', 'view_id', 'limit',
+            'offset', 'chat_arches', 'column_visibility')
+        values = {key: deepcopy(source[key]) for key in keys if key in source}
+        values.update(records={}, record_order=[], selected=[], current_record=None,
+            toolbar={}, pages={}, domain_counts=[], search_draft=source.get('search', ''))
+        tab = self.interface.add_tab(values)
+        record = source['records'].get(source.get('current_record'), {})
+        if source['view_type'] == 'form' and record.get('id'):
+            self.load_tab(tab, ids=[record['id']])
+        else:
+            self.load_tab(tab)
+        self.save()
         return tab
 
     def activate_tab(self, tab_id):
