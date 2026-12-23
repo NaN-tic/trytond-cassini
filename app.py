@@ -2289,6 +2289,19 @@ class ShellControl(CassiniEndpoint):
 
     @handle_endpoint_errors
     def render(self):
+        if self.action == 'move-tab':
+            request = current_request()
+            if request.method != 'POST':
+                return Response(status=405)
+            interface = self.engine.interface
+            source = interface.get_tab(request.form.get('source'))
+            target = interface.get_tab(request.form.get('target'))
+            if source and target and source is not target:
+                index = interface.tabs.index(target)
+                interface.tabs.remove(source)
+                interface.tabs.insert(index, source)
+                self.engine.save()
+            return WorkspaceRenderer(interface).tabs()
         if self.action in {'fork', 'blank'}:
             if current_request().method != 'POST':
                 return Response(status=405)
