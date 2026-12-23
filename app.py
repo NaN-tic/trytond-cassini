@@ -1268,7 +1268,8 @@ def handle_endpoint_errors(method):
                 headers={'X-Cassini-Warning': '1', 'HX-Reswap': 'none'})
         except (TrytonException, KeyError, ValueError) as exception:
             wizard = isinstance(self, (WizardStep, UpdateWizardField))
-            saving = request and (request.path.endswith('/save')
+            saving = request and (isinstance(self, NewRecord)
+                or request.path.endswith('/save')
                 or request.form.get('decision') == 'save')
             if wizard or saving or isinstance(exception, TrytonException):
                 Transaction().rollback()
@@ -5928,7 +5929,12 @@ class NewRecord(CassiniEndpoint):
     @handle_endpoint_errors
     def render(self):
         tab = self.engine.interface.get_tab(self.tab)
-        if tab['records'].get(tab.get('current_record'), {}).get('new'):
+        key = tab.get('current_record')
+        record = tab['records'].get(key, {})
+        if self.engine.editable_tree(tab):
+            if record.get('new') or record.get('dirty'):
+                self.engine.save_record(self.tab, key)
+        elif record.get('new'):
             return Response('', status=204)
         if has_unsaved_changes(tab, form_only=True):
             return unsaved_changes_response(

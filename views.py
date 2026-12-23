@@ -24,7 +24,7 @@ from trytond.pyson import PYSONEncoder
 from trytond.transaction import Transaction, without_check_access
 
 from .engine import (
-    RECORD_COUNT_LIMIT, combine_domains, evaluate,
+    RECORD_COUNT_LIMIT, CassiniEngine, combine_domains, evaluate,
     menu_action_url, search_field_definitions)
 from .icons import (
     calendar_mode_icon, filter_icon, icon, lock_icon, share_icon, toolbox_icon)
@@ -725,7 +725,9 @@ class ViewRenderer:
         controls = (
             ('create', _('New'), NewRecord.url(tab=tab['id']),
                 not tab.get('access', {}).get('create', True)
-                or not view_creatable or (record and record.get('new'))
+                or not view_creatable
+                or (record and record.get('new')
+                    and not CassiniEngine.editable_tree(tab, root))
                 or bool(revision), None),
             ('save', _('Save'), SaveRecords.url(tab=tab['id']),
                 not tab.get('dirty') or not can_save or bool(revision),
