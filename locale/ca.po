@@ -3968,6 +3968,10 @@ msgid "Auto-Lock"
 msgstr "Bloqueig automàtic"
 
 msgctxt "xgettext:x:"
+msgid "Open records in read-only mode. Click the lock to edit. Saving or discarding changes locks the record again."
+msgstr "Obre els registres en mode de només lectura. Fes clic al cadenat per editar-los. Quan deses o descartes els canvis, el registre es torna a bloquejar."
+
+msgctxt "xgettext:x:"
 msgid "Lock"
 msgstr "Bloqueja"
 
