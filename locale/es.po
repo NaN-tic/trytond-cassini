@@ -3975,6 +3975,10 @@ msgid "Auto-Lock"
 msgstr "Bloqueo automático"
 
 msgctxt "xgettext:x:"
+msgid "Open records in read-only mode. Click the lock to edit. Saving or discarding changes locks the record again."
+msgstr "Abre los registros en modo de solo lectura. Haz clic en el candado para editarlos. Al guardar o descartar los cambios, el registro vuelve a bloquearse."
+
+msgctxt "xgettext:x:"
 msgid "Lock"
 msgstr "Bloquear"
 

@@ -1999,6 +1999,9 @@ class Shell(CassiniEndpoint):
                         with button(
                                 type='button', role='switch',
                                 cls='vs-auto-lock',
+                                title=_(
+                                    'Open records in read-only mode. Click the lock to edit. '
+                                    'Saving or discarding changes locks the record again.'),
                                 aria_checked=str(self.engine.interface.auto_lock).lower(),
                                 hx_post=ShellControl.url(action='auto-lock'),
                                 hx_sync='body:queue all',
