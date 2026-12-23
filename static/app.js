@@ -1667,6 +1667,88 @@
         }
     }
 
+    // Move to the destination's original index, including at either end.
+    function horizontalReorder(handle, item, container, move) {
+        let drag;
+        function start(source) {
+            drag = {source, scroller: source.closest(container)};
+            source.classList.add("vs-moving");
+        }
+        function point(target, x) {
+            const next = target?.closest(item);
+            drag.target?.classList.remove("vs-insert-left", "vs-insert-right");
+            drag.target = null;
+            if (!next || next.parentElement !== drag.source.parentElement) return;
+            const bounds = drag.scroller.getBoundingClientRect();
+            if (x < bounds.left + 28) drag.scroller.scrollLeft -= 24;
+            if (x > bounds.right - 28) drag.scroller.scrollLeft += 24;
+            if (next === drag.source) return;
+            drag.target = next;
+            next.classList.add(drag.source.compareDocumentPosition(next) &
+                Node.DOCUMENT_POSITION_FOLLOWING ? "vs-insert-right" : "vs-insert-left");
+        }
+        function finish(commit) {
+            if (!drag) return;
+            const {source, target} = drag;
+            drag = null;
+            source.classList.remove("vs-moving");
+            target?.classList.remove("vs-insert-left", "vs-insert-right");
+            if (commit && target?.isConnected && source.isConnected) move(source, target);
+        }
+        listen(document, "dragstart", event => {
+            const source = event.target.closest(handle);
+            if (!source || !event.dataTransfer) return;
+            event.dataTransfer.effectAllowed = "move";
+            event.dataTransfer.setData("application/x-cassini-move", "move");
+            start(source.closest(item));
+        });
+        listen(document, "dragover", event => {
+            if (!drag) return;
+            point(event.target, event.clientX);
+            if (drag.target) event.preventDefault();
+        });
+        listen(document, "drop", event => {
+            if (!drag) return;
+            event.preventDefault();
+            point(event.target, event.clientX);
+            finish(true);
+        });
+        listen(document, "dragend", () => finish(false));
+
+        // A short swipe still scrolls the strip. Hold before dragging on touch.
+        let timer;
+        listen(document, "touchstart", event => {
+            clearTimeout(timer);
+            const source = event.target.closest(handle);
+            if (!source || event.touches.length !== 1) return;
+            timer = setTimeout(() => start(source.closest(item)), 400);
+        }, {passive: true});
+        listen(document, "touchmove", event => {
+            clearTimeout(timer);
+            if (!drag) return;
+            event.preventDefault();
+            const {clientX, clientY} = event.touches[0];
+            point(document.elementFromPoint(clientX, clientY), clientX);
+        }, {passive: false});
+        for (const type of ["touchend", "touchcancel"]) {
+            listen(document, type, event => {
+                clearTimeout(timer);
+                if (!drag) return;
+                event.preventDefault();
+                finish(type === "touchend");
+            }, {passive: false});
+        }
+    }
+
+    horizontalReorder("#workspace-tabs .vs-tab-title", ".vs-tab", "#workspace-tabs",
+        (source, target) => {
+            const tabs = source.closest("#workspace-tabs");
+            window.htmx.ajax("POST", tabs.dataset.moveUrl, {
+                source: tabs, target: tabs, swap: "outerHTML",
+                values: {source: source.dataset.tabId, target: target.dataset.tabId},
+            });
+        });
+
     let compactView;
     function syncChatWindows() {
         for (const button of document.querySelectorAll("#assistant-chat [data-chat-window]")) {

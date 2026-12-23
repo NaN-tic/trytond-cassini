@@ -8135,3 +8135,20 @@ td > .vs-tree-content {
         display: none;
     }
 }
+
+#workspace-tabs .vs-tab-title {
+    user-select: none;
+    -webkit-touch-callout: none;
+}
+
+.vs-moving {
+    opacity: .5;
+}
+
+.vs-insert-left {
+    box-shadow: inset 3px 0 var(--vs-primary);
+}
+
+.vs-insert-right {
+    box-shadow: inset -3px 0 var(--vs-primary);
+}
