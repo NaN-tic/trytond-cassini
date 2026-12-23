@@ -2968,22 +2968,24 @@ class CassiniEngine:
                 return [('id', '=', None)]
         return [(name, operator, value)]
 
+    @staticmethod
+    def editable_tree(tab, root=None):
+        if tab.get('view_type') != 'tree':
+            return False
+        if root is None:
+            view = decode_value(tab.get('view', {}))
+            root = ElementTree.fromstring(view.get('arch') or '<tree/>')
+        return root.get('editable') in {'1', 'top', 'bottom'}
+
     def new_record(self, tab_id, *, draft_key=None):
         tab = self._tab(tab_id, kind='window')
         Model = self.pool.get(tab['model'])
         context = self.context(decode_value(tab.get('context', {})))
         if not tab.get('active_only', True):
             context['active_test'] = False
-        current_view = decode_value(tab.get('view', {}))
-        current_root = ElementTree.fromstring(
-            current_view.get('arch') or '<tree/>')
-        editable_tree = (
-            tab.get('view_type') == 'tree'
-            and current_root.attrib.get('editable')
-            in {'1', 'top', 'bottom'})
         if ('form' in tab['view_types']
                 and tab['view_type'] != 'form'
-                and not editable_tree):
+                and not self.editable_tree(tab)):
             index = tab['view_types'].index('form')
             tab['view_type'] = 'form'
             tab['view_id'] = tab['view_ids'][index]

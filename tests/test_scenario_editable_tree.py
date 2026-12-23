@@ -177,14 +177,24 @@ class TestEditableTree(WebTestCase):
             new_name.press_sequentially('Editable Created with Enter')
         expect(rows.first.locator('.vs-field-modified')).to_have_count(0)
 
+        new_name.press('Enter')
+        expect(rows).to_have_count(row_count + 2)
+        expect(new_name).to_have_value('')
+        page.get_by_role('button', name='New', exact=True).click()
+        expect(page.locator('.vs-save-error')).to_be_visible()
+        expect(rows).to_have_count(row_count + 2)
+        with page.expect_response(
+                lambda response: '/field/name' in response.url):
+            new_name.fill('Editable Second Draft')
+            new_name.blur()
+
         page.locator('.vs-tab-close').click()
         dialog = page.get_by_role('alertdialog', name='Unsaved changes')
         dialog.locator('summary').click()
         changes = dialog.locator('details')
-        for group in ('Editable Alpha Changed', 'Editable Beta Changed',
-                'Editable Created with Enter'):
+        for group in ('Editable Alpha Changed', 'Editable Second Draft'):
             expect(changes.get_by_text(group, exact=True)).to_be_visible()
-        expect(changes.get_by_text('Name', exact=True)).to_have_count(3)
+        expect(changes.get_by_text('Name', exact=True)).to_have_count(2)
         dialog.get_by_role('button', name='Cancel').click()
         expect(page.locator('.vs-unsaved-dialog')).to_have_count(0)
 
