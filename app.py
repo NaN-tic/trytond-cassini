@@ -2007,7 +2007,7 @@ class Shell(CassiniEndpoint):
                                 hx_sync='body:queue all',
                                 hx_target='#workspace', hx_swap='outerHTML'):
                             span(_('Auto-Lock'))
-                            span(cls='vs-lock-switch', aria_hidden='true')
+                            span(cls='vs-switch-track', aria_hidden='true')
                         with button(
                                 type='button',
                                 title=_('All notifications'),

@@ -12,8 +12,6 @@ def javascript_translations():
             'To receive notifications, allow them in your browser or device settings.'),
         'Enable notifications on this device': _(
             'Enable notifications on this device'),
-        'Disable notifications on this device': _(
-            'Disable notifications on this device'),
         'Notifications enabled on this device.': _(
             'Notifications enabled on this device.'),
         'Notifications disabled on this device.': _(

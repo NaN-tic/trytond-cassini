@@ -560,15 +560,21 @@ a {
     color: var(--vs-ink);
 }
 
-.vs-lock-switch {
+.vs-notification-item > button[role="switch"] {
+    align-items: center;
+    font-size: .875rem;
+}
+
+.vs-switch-track {
     display: flex;
+    flex-shrink: 0;
     width: 2rem;
     padding: 3px;
     border-radius: 1rem;
     background: var(--vs-muted);
 }
 
-.vs-lock-switch::before {
+.vs-switch-track::before {
     content: "";
     width: .875rem;
     height: .875rem;
@@ -576,7 +582,7 @@ a {
     background: white;
 }
 
-.vs-auto-lock[aria-checked="true"] .vs-lock-switch {
+[role="switch"][aria-checked="true"] .vs-switch-track {
     background: var(--vs-primary);
     justify-content: flex-end;
 }

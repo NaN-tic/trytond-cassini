@@ -5,7 +5,7 @@ import logging
 from hashlib import sha256
 
 from sql import Null
-from dominate.tags import button, li
+from dominate.tags import button, li, span
 from werkzeug.wrappers import Response
 
 import trytond.config as config
@@ -237,13 +237,12 @@ def render_control(session, prefix):
     if not options:
         return
     with li(cls='vs-notification-item', role='none'):
-        button(
-            _('Disable notifications on this device')
-            if options['pushEnabled'] == 'true'
-            else _('Enable notifications on this device'),
-            type='button', role='menuitem', data_push_scope=options['pushScope'],
-            data_push_key=options['pushKey'], data_push_user=options['pushUser'],
-            data_push_enabled=options['pushEnabled'])
+        with button(
+                type='button', role='switch', aria_checked=options['pushEnabled'],
+                data_push_scope=options['pushScope'], data_push_key=options['pushKey'],
+                data_push_user=options['pushUser'], data_push_enabled=options['pushEnabled']):
+            span(_('Notifications on this device'))
+            span(cls='vs-switch-track', aria_hidden='true')
 
 
 def device_request(request, user, session_id, prefix):
