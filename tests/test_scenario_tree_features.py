@@ -32,6 +32,7 @@ class TestTreeFeatures(WebTestCase):
             parent, _sibling = Node.create([
                     {
                         'name': 'Tree Parent',
+                        'image_url': '/cassini-icons/tryton-open.svg',
                         'sequence': 10,
                         'amount': Decimal('5'),
                         },
@@ -73,7 +74,9 @@ class TestTreeFeatures(WebTestCase):
                         'type': 'tree',
                         'data': (
                             '<tree sequence="sequence">'
-                            '<field name="name"/>'
+                            '<field name="name">'
+                            '<prefix id="image" icon="image_url" icon_type="url"/>'
+                            '</field>'
                             '<field name="sequence" optional="0" '
                             'string="Main sequence" icon="cassini-status"/>'
                             '<field name="sequence" optional="1" '
@@ -303,8 +306,10 @@ class TestTreeFeatures(WebTestCase):
         flat_rows = page.locator(
             '.vs-active-panel > .vs-screen .vs-row')
         expect(flat_rows).to_have_count(2)
-        expect(flat_rows.nth(0).locator(
-            'text=Tree Sibling')).to_be_visible()
+        expect(flat_rows.first.locator('td').filter(
+            has_text='Tree Sibling')).to_have_text('Tree Sibling')
+        expect(flat_rows.nth(1).locator('img.vs-tree-affix')).to_have_attribute(
+            'src', '/cassini-icons/tryton-open.svg')
         numbers = flat_rows.locator('.vs-tree-affix + .vs-numeric-value')
         expect(numbers).to_have_count(2)
         for number in numbers.all():
