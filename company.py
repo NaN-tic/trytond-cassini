@@ -74,3 +74,28 @@ class Company(avatar_mixin(100), metaclass=PoolMeta):
             entries.append((company.id, company.rec_name, url))
         entries.sort(key=lambda row: row[1].casefold())
         return cls._menu_cache.set(key, tuple(entries))
+
+
+class User(metaclass=PoolMeta):
+    __name__ = 'res.user'
+
+    @classmethod
+    def cassini_context_relations(cls):
+        # Other modules add e.g. warehouse or shop to the user context.
+        return {name for name in cls._context_fields
+            if name not in {'language', 'company', 'employee'}
+            and name not in cls._forbidden_fields
+            and cls._fields[name]._type == 'many2one'}
+
+    @classmethod
+    def get_employees(cls):
+        tx = Transaction()
+        context = tx.context
+        if (context.get('_cassini_user') == tx.user
+                and hasattr(context.get('voyager_context'), 'request')):
+            user = cls(tx.user)
+            if context.get('company_filter') == 'all':
+                return tuple(e.id for e in user.employees)
+            employee = user.employee
+            return (employee.id,) if employee else ()
+        return super().get_employees()

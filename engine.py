@@ -305,6 +305,37 @@ class CassiniEngine:
     def save(self):
         self.workspace.store(self.interface)
 
+    def can_copy_tab(self, tab):
+        return (tab.get('kind') in {'window', 'dashboard', 'url'}
+            and not tab.get('relation_modal') and not tab.get('resource_relation')
+            and self.can_read_tab(tab))
+
+    def new_window(self, *, copy_tabs=False, active=None):
+        source = self.workspace
+        workspace = self.pool.get('cassini.workspace')(
+            session=source.session, user=source.user, window=uuid.uuid4().hex,
+            company_context=source.company_context, revision=0)
+        interface = InterfaceState()
+        shell = self.interface.component('shell', {})
+        interface.data['components']['shell'] = {
+            k: shell[k] for k in ('theme', 'auto_lock', 'mobile_auto_lock',
+                'menu_width', 'help_width', 'compact') if k in shell}
+        interface.component('shell').update(panel='none', user_menu=False)
+        if copy_tabs:
+            interface.data['startup_actions'] = []
+            for tab in self.interface.tabs:
+                if self.can_copy_tab(tab):
+                    tab = tab.copy()
+                    tab.pop('client_version', None)
+                    tab.pop('chat_window', None)
+                    interface.tabs.append(tab)
+            if interface.tabs:
+                active = active or self.interface.data.get('active_tab')
+                interface.activate(active if interface.get_tab(active)
+                    else interface.tabs[-1]['id'])
+        workspace.store(interface)
+        return workspace
+
     def context(self, extra=None, data=None):
         # Voyager has already populated the transaction with user preferences.
         context = {}
