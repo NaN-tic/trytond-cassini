@@ -4023,3 +4023,7 @@ msgstr "Desbloquear"
 msgctxt "xgettext:x:"
 msgid "Discard changes"
 msgstr "Descartar cambios"
+
+msgctxt "field:company.company,custom_avatar:"
+msgid "Custom Avatar"
+msgstr "Avatar personalizado"
