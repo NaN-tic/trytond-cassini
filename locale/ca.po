@@ -4016,3 +4016,7 @@ msgstr "Desbloqueja"
 msgctxt "xgettext:x:"
 msgid "Discard changes"
 msgstr "Descarta els canvis"
+
+msgctxt "field:company.company,custom_avatar:"
+msgid "Custom Avatar"
+msgstr "Avatar personalitzat"

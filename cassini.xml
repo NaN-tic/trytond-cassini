@@ -9,6 +9,13 @@
             <field name="perm_delete" eval="False"/>
         </record>
     </data>
+    <data depends="company">
+        <record model="ir.ui.view" id="company_view_form">
+            <field name="model">company.company</field>
+            <field name="inherit" ref="company.company_view_form"/>
+            <field name="name">company_form</field>
+        </record>
+    </data>
     <data depends="nantic_connection">
         <record model="ir.model.access" id="access_draft_snapshot">
             <field name="model">cassini.draft.snapshot</field>
