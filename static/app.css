@@ -1616,6 +1616,24 @@ button.vs-menu-group:focus-visible {
     border-top: 1px solid var(--vs-line);
 }
 
+.vs-attachment-popup > .vs-popup-menu {
+    max-width: min(24rem, calc(100vw - 2rem));
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.vs-attachment-name {
+    display: flex;
+}
+
+.vs-attachment-name > :first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.vs-attachment-name > :last-child {
+    flex: none;
+}
+
 .vs-attachment-upload-form {
     display: block;
 }
