@@ -255,6 +255,7 @@ class TestDocumentWidget(WebTestCase):
             'inline; filename="preview.pdf"')
 
         page.set_viewport_size({'width': 390, 'height': 844})
+        expect(page.locator('#workspace')).to_have_attribute('data-compact', 'true')
         for control in (invoice, changes, html_frame):
             expect(control).to_be_visible()
             box = control.bounding_box()
@@ -262,6 +263,7 @@ class TestDocumentWidget(WebTestCase):
             self.assertLessEqual(box['x'] + box['width'], 390)
 
         page.set_viewport_size({'width': 1230, 'height': 820})
+        expect(page.locator('#workspace')).to_have_attribute('data-compact', 'false')
         page.emulate_media(reduced_motion='reduce')
         menu = page.locator('[data-panel-option="menu"]')
         menu.click()
@@ -309,6 +311,7 @@ class TestDocumentWidget(WebTestCase):
         horizontal.dblclick()
         expect(horizontal).to_have_attribute('aria-valuenow', '50')
         page.set_viewport_size({'width': 390, 'height': 820})
+        expect(page.locator('#workspace')).to_have_attribute('data-compact', 'true')
         expect(horizontal).to_be_in_viewport()
         expect(vertical).to_be_in_viewport()
         self.assertLess(horizontal.bounding_box()['x'] + horizontal.bounding_box()['width'],

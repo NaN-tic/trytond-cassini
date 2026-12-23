@@ -151,7 +151,7 @@ class TestPreferencesState(WebTestCase):
             '.vs-x2many-row .vs-tree-content',
             has_text='A deliberately very long group membership name')
         expect(long_cell).to_be_visible()
-        truncation = long_cell.evaluate(
+        truncation = long_cell.locator(':scope > .vs-value').evaluate(
             '''element => {
                 const style = getComputedStyle(element);
                 return {
