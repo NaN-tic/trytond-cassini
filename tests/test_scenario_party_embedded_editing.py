@@ -439,23 +439,23 @@ class TestPartyEmbeddedEditing(WebTestCase):
         with Transaction().start(self.database, 1):
             self.assertEqual(Contact(contact_id).value, 'popup@example.test')
 
-        # A new popup row on an existing party is a draft as well.
+        # The embedded form opens a new draft in place.
         addresses.get_by_role('button', name='New', exact=True).click()
-        with page.expect_response(
-                lambda response: response.url.endswith('/field/party_name')):
-            dialog.locator('[data-field="party_name"] input').fill(
-                'Popup address')
-        close.click()
-        expect(address_name).to_have_value('Popup address')
+        expect(address_name).to_have_value('')
+        expect(dialog).to_have_count(0)
+        with page.expect_response('**/field/party_name'):
+            address_name.fill('Inline address')
+            address_name.blur()
+        expect(address_name).to_have_value('Inline address')
         with Transaction().start(self.database, 1):
             Address = Pool().get('party.address')
-            self.assertFalse(Address.search([('party_name', '=', 'Popup address')]))
+            self.assertFalse(Address.search([('party_name', '=', 'Inline address')]))
         with page.expect_response(
                 lambda response: response.url.endswith('/records/save')):
             page.get_by_role('button', name='Save', exact=True).click()
         with Transaction().start(self.database, 1):
             self.assertEqual(len(Address.search([
-                        ('party_name', '=', 'Popup address')])), 1)
+                        ('party_name', '=', 'Inline address')])), 1)
 
         # Accepting an edit while moving to a sibling must also be reversible.
         contact_values.nth(1).dblclick()
