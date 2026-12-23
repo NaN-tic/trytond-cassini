@@ -1997,6 +1997,12 @@
         const tabs = app.querySelector("#workspace-tabs");
         if (tabs && !observedWorkspaceTabs.has(tabs)) {
             observedWorkspaceTabs.add(tabs);
+            tabs.addEventListener("wheel", event => {
+                if (event.ctrlKey || event.shiftKey || event.deltaX || !event.deltaY) return;
+                const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 :
+                    event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? tabs.clientWidth : 1;
+                tabs.scrollLeft += event.deltaY * unit;
+            }, {passive: true});
             tabStripResize.disconnect();
             tabStripResize.observe(tabs);
         }

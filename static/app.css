@@ -251,6 +251,7 @@ a {
 }
 
 .vs-header > .vs-tabs {
+    scrollbar-width: none;
     overscroll-behavior-x: contain;
     position: static;
     min-width: 0;
@@ -1052,7 +1053,6 @@ button.vs-menu-group:focus-visible {
     z-index: 20;
     overflow-x: auto;
     overflow-y: hidden;
-    scrollbar-gutter: stable;
 }
 
 .vs-tabs ul {
