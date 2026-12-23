@@ -467,7 +467,7 @@ def tree_selection_fragments(interface, tab):
     renderer = ViewRenderer(interface)
     view = decode_value(tab.get('view', {}))
     root = parse_architecture(view)
-    _all_columns, columns, multiple_buttons = renderer.tree_columns(tab, root)
+    _all_columns, columns, multiple_buttons = renderer.tree_columns(tab, root, view)
     fragments = toolbar_state_fragments(interface, tab, view=view, root=root)
     if multiple_buttons:
         fragments.append(Fragment(
@@ -484,7 +484,7 @@ def tree_total_fragments(renderer, tab, view, root, columns=None, changed=None):
             for node in root.iter('field')):
         return []
     if columns is None:
-        _, columns, _ = renderer.tree_columns(tab, root)
+        _, columns, _ = renderer.tree_columns(tab, root, view)
     fragments = []
     if any(
             node.tag == 'field'
@@ -2289,6 +2289,28 @@ class ShellControl(CassiniEndpoint):
 
     @handle_endpoint_errors
     def render(self):
+        if self.action == 'move-column':
+            request = current_request()
+            if request.method != 'POST':
+                return Response(status=405)
+            key = request.form.get('tree', '')
+            if not re.fullmatch('[0-9a-f]{32}', key):
+                return Response(status=400)
+            try:
+                order = json.loads(request.form.get('order', ''))
+            except ValueError:
+                return Response(status=400)
+            if (not isinstance(order, list) or not 1 <= len(order) <= 1024
+                    or any(type(i) is not int for i in order)
+                    or sorted(order) != list(range(len(order)))):
+                return Response(status=400)
+            orders = self.engine.interface.component('column_orders')
+            if order == sorted(order):
+                orders.pop(key, None)
+            else:
+                orders[key] = order
+            self.engine.save()
+            return Response(status=204)
         if self.action == 'move-tab':
             request = current_request()
             if request.method != 'POST':
@@ -5618,7 +5640,7 @@ class LoadTreeRecords(CassiniEndpoint):
         view = decode_value(tab['view'])
         root = parse_architecture(view)
         renderer = ViewRenderer(self.engine.interface)
-        columns = renderer.tree_columns(tab, root)[1]
+        columns = renderer.tree_columns(tab, root, view)[1]
         context = dict(renderer.pool.get('res.user').get_preferences(
                 context_only=True))
         context.update(Transaction().context)

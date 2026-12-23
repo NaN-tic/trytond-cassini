@@ -316,6 +316,17 @@ class TestTreeFeatures(WebTestCase):
             self.assertAlmostEqual(left, 0, delta=1)
             self.assertAlmostEqual(right, 0, delta=1)
         panel = page.locator('.vs-active-panel')
+        headers = panel.locator('th[data-column-index]')
+        expect(headers).to_have_count(2)
+        with page.expect_response('**/shell/move-column'):
+            headers.first.drag_to(headers.last)
+        expect(headers.first).to_contain_text('Main sequence')
+        expect(flat_rows.first.locator('td').last).to_contain_text('Tree Sibling')
+        expect(panel.locator('col[data-column-field]').last).to_have_attribute(
+            'data-column-field', 'name')
+        page.reload()
+        expect(headers.first).to_contain_text('Main sequence')
+        expect(flat_rows.first.locator('td').last).to_contain_text('Tree Sibling')
         panel.locator('[aria-label="Columns"]').click()
         options = panel.locator('.vs-column-option')
         main = options.filter(has_text='Main sequence').get_by_role('checkbox')
