@@ -1721,6 +1721,21 @@ class Logout(CassiniEndpoint):
         return response
 
 
+def icon_filters():
+    # External SVG images cannot inherit currentColor. Use their alpha
+    # channel to paint the same theme colours as the inline icons.
+    return raw(
+        '<svg class="vs-icon-filters" width="0" height="0" '
+        'aria-hidden="true" focusable="false"><defs>'
+        '<filter id="vs-icon-blue" color-interpolation-filters="sRGB">'
+        '<feFlood flood-color="var(--vs-icon-color)"/>'
+        '<feComposite in2="SourceAlpha" operator="in"/></filter>'
+        '<filter id="vs-icon-on-blue" color-interpolation-filters="sRGB">'
+        '<feFlood flood-color="var(--vs-primary-soft)"/>'
+        '<feComposite in2="SourceAlpha" operator="in"/></filter>'
+        '</defs></svg>')
+
+
 class Shell(CassiniEndpoint):
     'Cassini Shell'
     __name__ = 'cassini.shell'
@@ -2142,18 +2157,7 @@ class Shell(CassiniEndpoint):
                 data_help_width=shell_state['help_width'],
                 data_panel_width_url=ShellControl.url(
                     action='width')) as app:
-            # External SVG images cannot inherit currentColor. Use their alpha
-            # channel to paint the same theme colours as the inline icons.
-            app.add(raw(
-                '<svg class="vs-icon-filters" width="0" height="0" '
-                'aria-hidden="true" focusable="false"><defs>'
-                '<filter id="vs-icon-blue" color-interpolation-filters="sRGB">'
-                '<feFlood flood-color="var(--vs-icon-color)"/>'
-                '<feComposite in2="SourceAlpha" operator="in"/></filter>'
-                '<filter id="vs-icon-on-blue" color-interpolation-filters="sRGB">'
-                '<feFlood flood-color="var(--vs-primary-soft)"/>'
-                '<feComposite in2="SourceAlpha" operator="in"/></filter>'
-                '</defs></svg>'))
+            app.add(icon_filters())
             with header(cls='vs-header'):
                 with div(cls='vs-header-primary') as header_primary:
                     with nav(
@@ -2639,12 +2643,18 @@ class HelpPanel(CassiniEndpoint):
             migrated_state = True
         if new_state or migrated_state:
             self.engine.save()
+        request = current_request()
+        standalone = (request and request.path.endswith('/help')
+            and request.args.get('assistant_window') == '1'
+            and not is_htmx_request())
+        if standalone or (request and request.headers.get('X-Cassini-Assistant')):
+            state = dict(state, section='assistant', detached=True)
         conversation = None
         if state.get('section') == 'assistant':
             conversation = self.engine.opened_conversation or self.conversation(
                 state.get('conversation'))
         with section(
-                id='help-panel', cls='vs-help-panel',
+                id='help-panel', cls='vs-help-panel', data_panel_url=self.url(),
                 data_speech_url=Pool().get(
                     'cassini.chat.speech').url(),
                 data_transcribe_url=Pool().get(
@@ -2665,6 +2675,17 @@ class HelpPanel(CassiniEndpoint):
                             'form.svg')):
                     self.accordion_section(
                         identifier, title, image, state, conversation)
+        if standalone:
+            shell = self.engine.interface.component('shell')
+            with div(id='assistant-window',
+                    cls='vs-help-sidebar text-slate-900 dark:text-slate-100') as content:
+                content.add(icon_filters())
+                content.add(panel)
+                div(id='notifications', cls='vs-notifications', aria_live='polite')
+            layout = Pool().get('cassini.page.layout')(render=False)
+            return html_response(layout.render_page(
+                    content, page_title=_('Assistant'),
+                    theme=shell.get('theme', 'system')))
         return panel
 
     def accordion_section(
@@ -2703,6 +2724,12 @@ class HelpPanel(CassiniEndpoint):
                         cls='vs-help-accordion-body',
                         role='tabpanel'):
                     if identifier == 'assistant':
+                        with div(cls='vs-assistant-away'):
+                            p(_('The assistant is open in another window.'))
+                            button(_('Show window'), type='button',
+                                cls='vs-button vs-button-primary', data_show_assistant='1')
+                            button(_('Dock assistant'), type='button',
+                                cls='vs-button', data_dock_assistant='1')
                         self.assistant_section(conversation, state)
                     elif identifier == 'documentation':
                         active = self.engine.interface.active_tab
@@ -2784,6 +2811,24 @@ class HelpPanel(CassiniEndpoint):
                 img(
                     src=HELP_ICONS + 'goblin.svg',
                     alt='', aria_hidden='true', cls='vs-icon')
+            detached = state.get('detached')
+            title = (_('Dock assistant') if detached
+                else _('Open assistant in a new window'))
+            with button(type='button',
+                    cls='vs-help-heading-button vs-help-heading-separated',
+                    title=title, aria_label=title,
+                    data_dock_assistant='1' if detached else None,
+                    data_detach_assistant=(
+                        None if detached else self.url() + '?assistant_window=1')):
+                if detached:
+                    # Same frame as tryton-open, with the arrow pointing in.
+                    raw('<svg class="vs-icon" viewBox="0 0 24 24" '
+                        'aria-hidden="true" fill="none" stroke="currentColor" '
+                        'stroke-width="2"><path d="M12 4H5a1 1 0 0 0-1 1v14'
+                        'a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7"/>'
+                        '<path d="M20 4 9 15m0-7v7h7"/></svg>')
+                else:
+                    icon('open')
         elif identifier == 'documentation':
             HelpDocumentation = Pool().get(
                 'cassini.help.documentation')
@@ -3757,7 +3802,8 @@ class ChatRefresh(CassiniEndpoint):
         state = self.engine.interface.component('assistant')
         conversation = panel.conversation(state.get('conversation'))
         headers = current_request().headers
-        if (not conversation or state.get('section') != 'assistant'
+        if (not conversation or (state.get('section') != 'assistant'
+                    and not headers.get('X-Cassini-Assistant'))
                 or headers.get('X-Cassini-Conversation') != conversation.identifier):
             return Response('', status=204)
         # Reconcile a missed bus event using the existing chat poll.

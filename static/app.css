@@ -4279,6 +4279,7 @@ td > .vs-tree-content {
     display: none;
 }
 
+#assistant-window.vs-can-undo .vs-chat-undo,
 .vs-panel-help:has(#assistant-undo) .vs-chat-undo {
     display: inline-flex;
     align-self: center;
@@ -6880,12 +6881,12 @@ td > .vs-tree-content {
         overflow-anchor: none;
     }
 
-    .vs-chat-messages {
+    :where(.vs-app) .vs-chat-messages {
         padding-top: calc(.25rem + var(--vs-bars-offset, 0px));
         min-height: 0;
     }
 
-    .vs-chat-message-input {
+    :where(.vs-app) .vs-chat-message-input {
         font-size: 16px;
         max-height: 25dvh;
     }
@@ -7578,7 +7579,7 @@ td > .vs-tree-content {
     }
 
     /* The open section fills the space above one row of touch targets. */
-    .vs-help-accordion {
+    :where(.vs-app) .vs-help-accordion {
         display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
         grid-template-rows: minmax(0, 1fr) 2.75rem;
@@ -7586,21 +7587,21 @@ td > .vs-tree-content {
         background: var(--vs-line);
     }
 
-    .vs-help-accordion-open {
+    :where(.vs-app) .vs-help-accordion-open {
         grid-area: 1 / 1 / 2 / -1;
         min-width: 0;
     }
 
-    .vs-help-accordion-open > .vs-help-accordion-heading {
+    :where(.vs-app) .vs-help-accordion-open > .vs-help-accordion-heading {
         display: contents;
     }
 
-    .vs-help-accordion-toggle[aria-expanded="true"],
-    .vs-help-heading-actions:not(:popover-open) {
+    :where(.vs-app) .vs-help-accordion-toggle[aria-expanded="true"],
+    :where(.vs-app) .vs-help-heading-actions:not(:popover-open) {
         display: none;
     }
 
-    .vs-help-heading-actions:popover-open {
+    :where(.vs-app) .vs-help-heading-actions:popover-open {
         position: fixed;
         inset: auto 0 3.2rem;
         margin: 0 auto;
@@ -7615,25 +7616,25 @@ td > .vs-tree-content {
         box-shadow: var(--vs-shadow);
     }
 
-    [data-help-section="assistant"] .vs-help-heading-actions {
+    :where(.vs-app) [data-help-section="assistant"] .vs-help-heading-actions {
         margin-left: .45rem;
     }
 
-    [data-help-section="tickets"] .vs-help-heading-actions {
+    :where(.vs-app) [data-help-section="tickets"] .vs-help-heading-actions {
         margin-right: .45rem;
     }
 
-    .vs-help-heading-actions:popover-open,
-    .vs-help-heading-actions :is(.vs-help-heading-form, .vs-help-heading-group) {
+    :where(.vs-app) .vs-help-heading-actions:popover-open,
+    :where(.vs-app) .vs-help-heading-actions :is(.vs-help-heading-form, .vs-help-heading-group) {
         flex-direction: column;
         align-items: stretch;
     }
 
-    .vs-help-heading-actions .vs-help-heading-separated {
+    :where(.vs-app) .vs-help-heading-actions .vs-help-heading-separated {
         margin-left: 0;
     }
 
-    .vs-help-heading-actions :is(.vs-help-heading-button, .vs-popup-item) {
+    :where(.vs-app) .vs-help-heading-actions :is(.vs-help-heading-button, .vs-popup-item) {
         display: flex;
         align-items: center;
         gap: .75rem;
@@ -7646,27 +7647,27 @@ td > .vs-tree-content {
         overflow-wrap: anywhere;
     }
 
-    .vs-help-heading-actions .vs-help-heading-button::after {
+    :where(.vs-app) .vs-help-heading-actions .vs-help-heading-button::after {
         content: attr(aria-label);
     }
 
-    .vs-help-heading-actions .vs-icon {
+    :where(.vs-app) .vs-help-heading-actions .vs-icon {
         flex-shrink: 0;
     }
 
-    .vs-help-heading-actions .vs-new-conversation-group {
+    :where(.vs-app) .vs-help-heading-actions .vs-new-conversation-group {
         padding-bottom: .35rem;
         margin-bottom: .35rem;
         border-bottom: 1px solid var(--vs-line);
     }
 
     /* New conversation already starts the default assistant. */
-    .vs-help-heading-actions .vs-nan-toggle,
-    .vs-help-heading-actions .vs-nan-popup-menu > :first-child {
+    :where(.vs-app) .vs-help-heading-actions .vs-nan-toggle,
+    :where(.vs-app) .vs-help-heading-actions .vs-nan-popup-menu > :first-child {
         display: none;
     }
 
-    .vs-help-heading-actions .vs-nan-popup-menu {
+    :where(.vs-app) .vs-help-heading-actions .vs-nan-popup-menu {
         position: static;
         display: block;
         width: auto;
@@ -7681,7 +7682,7 @@ td > .vs-tree-content {
         animation: none;
     }
 
-    .vs-nan-popup-menu .vs-popup-item::before {
+    :where(.vs-app) .vs-nan-popup-menu .vs-popup-item::before {
         content: "";
         flex: 0 0 24px;
         height: 24px;
@@ -8110,4 +8111,36 @@ td > .vs-tree-content {
 
 .vs-tab-leaving::before {
     content: attr(data-title);
+}
+
+#assistant-window {
+    height: 100dvh;
+}
+
+#assistant-window .vs-help-accordion-panel:not([data-help-section="assistant"]),
+#assistant-window .vs-help-current,
+.vs-assistant-away,
+.vs-detached [data-help-section="assistant"] .vs-help-heading-actions,
+.vs-detached #help-section-assistant > :not(.vs-assistant-away) {
+    display: none;
+}
+
+#assistant-window .vs-help-accordion-toggle {
+    pointer-events: none;
+}
+
+.vs-detached .vs-assistant-away {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: .75rem;
+    text-align: center;
+}
+
+@media (max-width: 991px) {
+    .vs-help-heading-actions [data-detach-assistant] {
+        display: none;
+    }
 }
