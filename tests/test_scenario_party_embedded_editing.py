@@ -494,3 +494,37 @@ class TestPartyEmbeddedEditing(WebTestCase):
         expect(contact_values).to_have_count(0)
         with Transaction().start(self.database, 1):
             self.assertEqual(Contact(contact_id).value, 'popup@example.test')
+
+    @browser()
+    def test_new_contact_focus(self, page: Page):
+        with Transaction().start(self.database, 1) as transaction:
+            pool = Pool()
+            party, = pool.get('party.party').create([{'name': 'Focus party'}])
+            View = pool.get('ir.ui.view')
+            tree, = View.create([{
+                        'model': 'party.contact_mechanism', 'type': 'tree',
+                        'data': '<tree editable="1"><field name="address"/></tree>',
+                        }])
+            form, = View.create([{
+                        'model': 'party.party', 'type': 'form',
+                        'data': ('<form><field name="contact_mechanisms" '
+                            f'view_ids="{tree.id}" colspan="4"/></form>'),
+                        }])
+            action, = pool.get('ir.action.act_window').create([{
+                        'name': 'Contact focus', 'res_model': 'party.party',
+                        'domain': PYSONEncoder().encode([('id', '=', party.id)]),
+                        'act_window_views': [('create', [
+                                    {'view': form.id, 'sequence': 1}])],
+                        }])
+            pool.get('ir.ui.menu').create([{
+                        'name': 'Contact focus', 'action': str(action)}])
+            transaction.commit()
+        self.login(page)
+        page.locator('[data-panel-option="menu"]').click()
+        page.get_by_role('button', name='Contact focus', exact=True).click()
+        contacts = page.locator('[data-x2many="contact_mechanisms"]')
+        contacts.get_by_role('button', name='New', exact=True).click()
+        entry = contacts.locator('.vs-x2many-row-current [data-relation-input]')
+        expect(entry).to_be_focused()
+        page.keyboard.type('Test')
+        expect(entry).to_have_value('Test')
