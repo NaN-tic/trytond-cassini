@@ -51,6 +51,8 @@ class TestPreferencesState(WebTestCase):
         expect(menu).to_be_visible()
         expect(status).to_have_css('animation-name', 'vs-user-name-in')
         expect(menu).to_have_css('animation-name', 'vs-user-menu-in')
+        expect(menu.get_by_role('menuitem', name='Preferences').locator(
+            'svg.vs-icon')).to_be_visible()
         lock = menu.get_by_role('switch', name='Auto-Lock')
         self.assertIn('read-only', lock.get_attribute('title'))
         actions = menu.locator('.vs-user-menu-actions')
