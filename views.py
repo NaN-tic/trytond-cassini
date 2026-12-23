@@ -1395,6 +1395,7 @@ class ViewRenderer:
                                         type='button', role='tab',
                                         aria_selected=str(selected).lower(),
                                         cls='vs-local-tab-title',
+                                        hx_include='#search-input-' + tab['id'],
                                         hx_post=SwitchDomain.url(
                                             tab=tab['id'], domain=index),
                                         hx_target='#screen-' + tab['id'],

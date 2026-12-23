@@ -152,6 +152,15 @@ class TestURLActionsShare(WebTestCase):
             'button', name='Cassini Other Window', exact=True).click()
         rows = page.locator('.vs-table tbody .vs-row')
         expect(rows).to_have_count(2)
+        # Switching domains applies the live input, even before draft debounce.
+        query = page.locator('.vs-active-panel .vs-search-input')
+        query.fill('Later')
+        page.get_by_role('tab', name='Before 2100').click()
+        expect(rows).to_have_count(0)
+        page.get_by_role('tab', name='All dates').click()
+        expect(rows).to_have_count(1)
+        expect(rows).to_contain_text('Later')
+        query.fill('')
         with page.expect_response('**/domain/1') as switched:
             page.get_by_role('tab', name='Before 2100').click()
         self.assertEqual(switched.value.status, 200)

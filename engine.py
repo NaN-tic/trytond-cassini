@@ -1534,13 +1534,17 @@ class CassiniEngine:
         self.save()
         return tab
 
-    def switch_domain(self, tab_id, index):
+    def switch_domain(self, tab_id, index, query):
         tab = self._tab(tab_id, kind='window')
         domains = decode_value(tab.get('domain_tabs', []))
         index = int(index)
         if index < 0 or index >= len(domains):
             raise ValueError(_('Unknown domain tab'))
         tab['active_domain'] = index
+        # Keep structured filters and bookmarks when the text hasn't changed.
+        if query != (tab.get('search') or ''):
+            return self.search(tab_id, query)
+        tab['search_draft'] = query
         tab['offset'] = 0
         self.load_tab(tab)
         self.save()

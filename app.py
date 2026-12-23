@@ -5368,11 +5368,11 @@ class SwitchDomain(CassiniEndpoint):
 
     tab = fields.Char('Tab')
     domain = fields.Integer('Domain')
+    query = fields.Char('Query')
 
     @handle_endpoint_errors
     def render(self):
-        self.engine.switch_domain(self.tab, self.domain)
-        tab = self.engine.interface.get_tab(self.tab)
+        tab = self.engine.switch_domain(self.tab, self.domain, self.query or '')
         return screen_response(self.engine, tab)
 
 
