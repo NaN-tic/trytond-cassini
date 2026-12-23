@@ -169,6 +169,8 @@ class TestRelationDomainCreation(WebTestCase):
 
         invoice_sequences = page.locator(
             '[data-field="invoice_sequences"]')
+        invoice_sequences.get_by_role('button', name='Switch', exact=True).click()
+        expect(invoice_sequences.locator('.vs-x2many-table')).to_be_visible()
         invoice_sequences.get_by_role(
             'button', name='New', exact=True).click()
         invoice_sequence = page.locator('.vs-relation-record-dialog')
@@ -201,6 +203,8 @@ class TestRelationDomainCreation(WebTestCase):
         party_result.click()
         page.get_by_role('button', name='New', exact=True).click()
         addresses = page.locator('[data-field="addresses"]')
+        addresses.get_by_role('button', name='Switch', exact=True).click()
+        expect(addresses.locator('.vs-x2many-table')).to_be_visible()
         addresses.get_by_role('button', name='New', exact=True).click()
         address = page.locator('.vs-relation-record-dialog')
         expect(address.locator('.vs-form')).to_be_visible()
