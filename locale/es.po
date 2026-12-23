@@ -230,10 +230,6 @@ msgctxt "field:cassini.login,next:"
 msgid "Next"
 msgstr "Siguiente"
 
-msgctxt "field:cassini.login,password:"
-msgid "Password"
-msgstr "Contraseña"
-
 msgctxt "field:cassini.login,username:"
 msgid "User"
 msgstr "Usuario"
@@ -257,10 +253,6 @@ msgstr "Error"
 msgctxt "field:cassini.login.form,next:"
 msgid "Next"
 msgstr "Siguiente"
-
-msgctxt "field:cassini.login.form,password:"
-msgid "Password"
-msgstr "Contraseña"
 
 msgctxt "field:cassini.login.form,username:"
 msgid "User"
@@ -1665,16 +1657,6 @@ msgstr "Cassini"
 
 #, python-format
 msgctxt "xgettext:x:"
-msgid "%(count)d record"
-msgstr "%(count)d registro"
-
-#, python-format
-msgctxt "xgettext:x:"
-msgid "%(count)d records"
-msgstr "%(count)d registros"
-
-#, python-format
-msgctxt "xgettext:x:"
 msgid "%(field)s (model name)"
 msgstr "%(field)s (nombre del modelo)"
 
@@ -2088,10 +2070,6 @@ msgid "Dashboard chart"
 msgstr "Gráfico del panel"
 
 msgctxt "xgettext:x:"
-msgid "Data"
-msgstr "Datos"
-
-msgctxt "xgettext:x:"
 msgid "Day"
 msgstr "Día"
 
@@ -2323,10 +2301,6 @@ msgid "Listed Records"
 msgstr "Registros listados"
 
 msgctxt "xgettext:x:"
-msgid "Loading more records"
-msgstr "Cargando más registros"
-
-msgctxt "xgettext:x:"
 msgid "Logout"
 msgstr "Cerrar sesión"
 
@@ -2541,10 +2515,6 @@ msgid "Page title"
 msgstr "Título de la página"
 
 msgctxt "xgettext:x:"
-msgid "Password"
-msgstr "Contraseña"
-
-msgctxt "xgettext:x:"
 msgid "Pending"
 msgstr "Pendientes"
 
@@ -2612,10 +2582,6 @@ msgstr "Navegación de registros"
 msgctxt "xgettext:x:"
 msgid "Record pages"
 msgstr "Páginas de registros"
-
-msgctxt "xgettext:x:"
-msgid "Records"
-msgstr "Registros"
 
 msgctxt "xgettext:x:"
 msgid "Relate"
@@ -2784,10 +2750,6 @@ msgstr "Buscar documentación…"
 msgctxt "xgettext:x:"
 msgid "Search for records before adding a bookmark"
 msgstr "Busque registros antes de añadir una búsqueda favorita"
-
-msgctxt "xgettext:x:"
-msgid "Search records"
-msgstr "Buscar registros"
 
 msgctxt "xgettext:x:"
 msgid "Search words"
@@ -3044,10 +3006,6 @@ msgstr "No se ha podido iniciar el micrófono."
 msgctxt "xgettext:x:"
 msgid "The recording could not be started."
 msgstr "No se ha podido iniciar la grabación."
-
-msgctxt "xgettext:x:"
-msgid "The related record is already saved"
-msgstr "El registro relacionado ya está guardado"
 
 msgctxt "xgettext:x:"
 msgid "The requested JavaScript library could not be loaded."
@@ -3328,10 +3286,6 @@ msgstr "Recurso relacionado desconocido"
 msgctxt "xgettext:x:"
 msgid "Unknown relation column"
 msgstr "Columna de relación desconocida"
-
-msgctxt "xgettext:x:"
-msgid "Unknown relation draft"
-msgstr "Borrador de relación desconocido"
 
 msgctxt "xgettext:x:"
 msgid "Unknown relation field"
@@ -4051,3 +4005,215 @@ msgstr "Volver a integrar"
 msgctxt "xgettext:x:"
 msgid "Open assistant in a new window"
 msgstr "Abrir el asistente en otra ventana"
+
+msgctxt "field:cassini.chat.artifact,artifact:"
+msgid "Artifact"
+msgstr "Documento o adjunto"
+
+msgctxt "field:cassini.chat.artifact,conversation:"
+msgid "Conversation"
+msgstr "Conversación"
+
+msgctxt "field:cassini.chat.artifact,download:"
+msgid "Download"
+msgstr "Descargar"
+
+msgctxt "field:cassini.chat.window,definition:"
+msgid "Window Definition"
+msgstr "Definición de la ventana"
+
+msgctxt "field:cassini.chat.window,message:"
+msgid "Message"
+msgstr "Mensaje"
+
+msgctxt "field:cassini.chat.window,title:"
+msgid "Title"
+msgstr "Título"
+
+msgctxt "field:cassini.company.values,company:"
+msgid "Company"
+msgstr "Empresa"
+
+msgctxt "field:cassini.company.values,field:"
+msgid "Field"
+msgstr "Campo"
+
+msgctxt "field:cassini.company.values,record:"
+msgid "Record"
+msgstr "Registro"
+
+msgctxt "field:cassini.company.values,tab:"
+msgid "Tab"
+msgstr "Pestaña"
+
+msgctxt "field:cassini.dict.keys,field:"
+msgid "Field"
+msgstr "Campo"
+
+msgctxt "field:cassini.dict.keys,picker:"
+msgid "Picker"
+msgstr "Selector"
+
+msgctxt "field:cassini.dict.keys,query:"
+msgid "Query"
+msgstr "Consulta"
+
+msgctxt "field:cassini.dict.keys,record:"
+msgid "Record"
+msgstr "Registro"
+
+msgctxt "field:cassini.dict.keys,tab:"
+msgid "Tab"
+msgstr "Pestaña"
+
+msgctxt "field:cassini.draft.snapshot,journal:"
+msgid "Undo"
+msgstr "Deshacer"
+
+msgctxt "field:cassini.draft.snapshot,message:"
+msgid "Message"
+msgstr "Mensaje"
+
+msgctxt "field:cassini.draft.snapshot,payload:"
+msgid "Snapshot"
+msgstr "Instantánea"
+
+msgctxt "field:cassini.draft.snapshot,workspace:"
+msgid "Workspace"
+msgstr "Espacio de trabajo"
+
+msgctxt "field:cassini.open.chat.window,window:"
+msgid "Window"
+msgstr "Ventana"
+
+msgctxt "field:cassini.open.model,domain:"
+msgid "Domain"
+msgstr "Dominio"
+
+msgctxt "field:cassini.open.model,model:"
+msgid "Model"
+msgstr "Modelo"
+
+msgctxt "field:cassini.open.model,search_value:"
+msgid "Search Value"
+msgstr "Valor de búsqueda"
+
+msgctxt "field:cassini.open.relation.new,dialog:"
+msgid "Dialog"
+msgstr "Diálogo"
+
+msgctxt "field:cassini.relation.search,completion:"
+msgid "Completion"
+msgstr "Autocompletado"
+
+msgctxt "field:cassini.resolve.unsaved.changes,company:"
+msgid "Company"
+msgstr "Empresa"
+
+msgctxt "field:cassini.shell.control,theme:"
+msgid "Theme"
+msgstr "Tema"
+
+msgctxt "field:cassini.switch.company,company:"
+msgid "Company"
+msgstr "Empresa"
+
+msgctxt "field:cassini.switch.view,item:"
+msgid "Item"
+msgstr "Elemento"
+
+msgctxt "field:cassini.test.widget.child,reviewed:"
+msgid "Reviewed"
+msgstr "Revisado"
+
+msgctxt "field:cassini.test.widget.child,start:"
+msgid "Start"
+msgstr "Inicio"
+
+msgctxt "field:cassini.toggle.lock,tab:"
+msgid "Tab"
+msgstr "Pestaña"
+
+msgctxt "field:cassini.translations,field:"
+msgid "Field"
+msgstr "Campo"
+
+msgctxt "field:cassini.translations,record:"
+msgid "Record"
+msgstr "Registro"
+
+msgctxt "field:cassini.translations,tab:"
+msgid "Tab"
+msgstr "Pestaña"
+
+msgctxt "field:cassini.undo.draft,snapshot:"
+msgid "Snapshot"
+msgstr "Instantánea"
+
+msgctxt "field:cassini.update.x2many.field,close_search:"
+msgid "Close Search"
+msgstr "Cerrar búsqueda"
+
+msgctxt "field:cassini.update.x2many.field,remove:"
+msgid "Remove"
+msgstr "Quitar"
+
+msgctxt "field:cassini.wizard.help,document:"
+msgid "Document"
+msgstr "Documento"
+
+msgctxt "field:cassini.x2many.action,button:"
+msgid "Button"
+msgstr "Botón"
+
+msgctxt "field:cassini.x2many.action,dialog:"
+msgid "Dialog"
+msgstr "Diálogo"
+
+msgctxt "model:cassini.chat.artifact,string:"
+msgid "Cassini Chat Artifact"
+msgstr "Cassini – Documento o adjunto de la conversación"
+
+msgctxt "model:cassini.chat.window,string:"
+msgid "Cassini Chat Window"
+msgstr "Cassini – Ventana de conversación"
+
+msgctxt "model:cassini.company.values,string:"
+msgid "Cassini Company Values"
+msgstr "Cassini – Valores por empresa"
+
+msgctxt "model:cassini.dict.keys,string:"
+msgid "Cassini Dict Keys"
+msgstr "Cassini – Claves del diccionario"
+
+msgctxt "model:cassini.draft.snapshot,string:"
+msgid "Cassini Draft Snapshot"
+msgstr "Cassini – Instantánea del borrador"
+
+msgctxt "model:cassini.open.chat.window,string:"
+msgid "Cassini Open Chat Window"
+msgstr "Cassini – Abrir la ventana de la conversación"
+
+msgctxt "model:cassini.open.model,string:"
+msgid "Cassini Open Model"
+msgstr "Cassini – Abrir modelo"
+
+msgctxt "model:cassini.switch.company,string:"
+msgid "Cassini Switch Company"
+msgstr "Cassini – Cambiar de empresa"
+
+msgctxt "model:cassini.test.widget.key,string:"
+msgid "Cassini Test Widget Key"
+msgstr "Cassini – Clave del widget de prueba"
+
+msgctxt "model:cassini.toggle.lock,string:"
+msgid "Cassini Toggle Lock"
+msgstr "Cassini – Bloquear o desbloquear"
+
+msgctxt "model:cassini.translations,string:"
+msgid "Cassini Translations"
+msgstr "Cassini – Traducciones"
+
+msgctxt "model:cassini.undo.draft,string:"
+msgid "Cassini Undo Draft"
+msgstr "Cassini – Deshacer los cambios en el borrador"
