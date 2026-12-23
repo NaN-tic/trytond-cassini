@@ -2,13 +2,15 @@ from urllib.parse import urljoin
 
 from trytond.cache import Cache
 from trytond.ir.avatar import AvatarValidationError
-from trytond.model import avatar_mixin
+from trytond.model import avatar_mixin, fields
 from trytond.pool import PoolMeta
 from trytond.transaction import Transaction
 
 
 class Company(avatar_mixin(100), metaclass=PoolMeta):
     __name__ = 'company.company'
+
+    custom_avatar = fields.Boolean('Custom Avatar', readonly=True)
 
     _menu_cache = Cache('cassini.company.menu', duration=60,
         context_ignored_keys={'voyager_context', 'path'})
@@ -19,17 +21,26 @@ class Company(avatar_mixin(100), metaclass=PoolMeta):
         cls.generate_avatar(cls.search([('avatars', '=', None)]))
 
     @classmethod
+    def preprocess_values(cls, mode, values):
+        values = super().preprocess_values(mode, values)
+        # Automatic images go through _set_avatar directly.
+        if 'avatar' in values or mode == 'create':
+            values['custom_avatar'] = bool(values.get('avatar'))
+        return values
+
+    @classmethod
     def on_modification(cls, mode, records, field_names=None):
         super().on_modification(mode, records, field_names=field_names)
         cls._menu_cache.clear()
-        if mode == 'create' or (mode == 'write' and 'logo' in (field_names or ())):
+        if mode == 'create' or (mode == 'write'
+                and {'logo', 'avatar'}.intersection(field_names or ())):
             cls.generate_avatar(records, refresh=mode == 'write')
 
     @classmethod
     def generate_avatar(cls, records, field='rec_name', *, refresh=False):
         fallback = []
         for record in records:
-            if not refresh and record.has_avatar:
+            if record.custom_avatar or (not refresh and record.has_avatar):
                 continue
             logo = getattr(record, 'logo', None)
             if logo:
