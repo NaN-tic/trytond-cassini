@@ -1448,6 +1448,11 @@ button.vs-menu-group:focus-visible {
     border-left: .32rem solid transparent;
 }
 
+.vs-toolbar:has([data-save-on-input]:enabled) .vs-window-heading-label::after {
+    content: "•";
+    color: var(--vs-warning);
+}
+
 .vs-window-dirty {
     color: var(--vs-warning);
 }

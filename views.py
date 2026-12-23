@@ -719,6 +719,7 @@ class ViewRenderer:
                         })
             return items, action_count
 
+        save_on_input = not tab.get('dirty') and can_save and not revision and not locked
         discard = bool(dirty_records)
         controls = (
             ('create', _('New'), NewRecord.url(tab=tab['id']),
@@ -850,6 +851,8 @@ class ViewRenderer:
                                         'vs-popup-item '
                                         'vs-popup-item-icon'),
                                     role='menuitem',
+                                    data_save_on_input=('true'
+                                        if image == 'save' and save_on_input else None),
                                     disabled=disabled or None,
                                     data_shortcut_action={
                                         'create': 'new',
@@ -1071,6 +1074,8 @@ class ViewRenderer:
                                 cls='vs-icon-button',
                                 title=_('Discard') if image == 'undo' else title,
                                 aria_label=title,
+                                data_save_on_input=('true'
+                                    if image == 'save' and save_on_input else None),
                                 disabled=disabled or None,
                                 data_shortcut_action={
                                     'create': 'new',
