@@ -67,7 +67,7 @@ class Widget(ModelSQL, ModelView):
             ('second', 'Second'),
             ], 'Multi-selection')
     monetary_value = Monetary('Monetary', currency='currency_value')
-    numeric_value = fields.Numeric('Numeric')
+    numeric_value = fields.Numeric('Numeric', digits=(16, 4))
     one2many_value = fields.One2Many(
         'cassini.test.widget.child', 'widget', 'One to Many',
         add_remove=[])

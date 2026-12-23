@@ -8859,7 +8859,7 @@ class SavePreferences(CassiniEndpoint):
                     values[name] = value
                 else:
                     values[name] = self.engine.parse_value(
-                        field, raw_value, definition, values=draft)
+                        field, raw_value, definition, values=draft, view=view)
             else:
                 values[name] = raw_value
         Preferences = Pool().get('cassini.preferences')
@@ -9033,7 +9033,7 @@ class WizardStep(CassiniEndpoint):
                     else raw_values[-1])
                 values[name] = (
                     self.engine.parse_value(field, raw_value, definition,
-                        tab=tab, values=current_values)
+                        tab=tab, values=current_values, view=view)
                     if field else raw_value)
             elif definition.get('type') == 'boolean':
                 values[name] = False
