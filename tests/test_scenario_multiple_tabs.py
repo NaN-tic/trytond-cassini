@@ -74,6 +74,17 @@ class TestMultipleTabs(WebTestCase):
                 lambda response: '/open/menu/' in response.url):
             menu.click()
         expect(page.locator('.vs-tab')).to_have_count(1)
+        opened = page.locator('#workspace-tabs .vs-tab')
+        with page.expect_response('**/open/menu/*'):
+            menu.click()
+        expect(opened).to_have_count(1)
+        menu.click(modifiers=['Control'])
+        expect(opened).to_have_count(2)
+        opened.first.locator('.vs-tab-title').click(modifiers=['Shift'])
+        expect(opened).to_have_count(3)
+        for count in (2, 1):
+            opened.last.locator('.vs-tab-close').click()
+            expect(opened).to_have_count(count)
         title = page.locator('.vs-window-title-text')
         expect(title).to_have_text('Companies')
         for label in (title, page.locator('.vs-tab-title')):
@@ -248,7 +259,7 @@ class TestMultipleTabs(WebTestCase):
         # Check horizontal clipping only. Tabs overlap the bottom border
         # of the header by one pixel.
         active_visible = """() => {
-            const strip = document.querySelector('#workspace-tabs');
+            const strip = document.querySelector('#workspace-tabs .vs-tab-list');
             const active = strip.querySelector('.vs-tab-active');
             const bounds = strip.getBoundingClientRect();
             const tab = active.getBoundingClientRect();
@@ -259,20 +270,32 @@ class TestMultipleTabs(WebTestCase):
             menu.click()
             expect(tabs.locator('.vs-tab')).to_have_count(count)
             page.wait_for_function(active_visible, timeout=5000)
+            if count == 3:
+                expect(tabs.locator('.vs-tab-scroll')).to_have_count(2)
+                for arrow in tabs.locator('.vs-tab-scroll').all():
+                    expect(arrow).to_be_hidden()
+                self.assertEqual(tabs.bounding_box()['height'],
+                    tabs.locator('.vs-tab-list').bounding_box()['height'])
             if count < 6:
                 page.get_by_role('button', name='New', exact=True).click()
                 expect(first_name).to_be_visible()
 
         header = page.locator('.vs-header')
+        page.set_viewport_size({'width': 1880, 'height': 800})
+        expect(tabs.locator('.vs-tab-scroll:visible')).to_have_count(0)
         for width in (1280, 390):
             page.set_viewport_size({'width': width, 'height': 800})
             expect(page.locator('#workspace')).to_have_attribute(
                 'data-compact', 'true' if width == 390 else 'false')
-            expect(tabs).to_have_css('overscroll-behavior-x', 'contain')
+            strip = tabs.locator('.vs-tab-list')
+            expect(strip).to_have_css('overscroll-behavior-x', 'contain')
             page.wait_for_function(active_visible, timeout=5000)
             self.assertTrue(tabs.locator('.vs-tab-title').evaluate_all(
-                'nodes => nodes.every(n => n.scrollWidth <= n.clientWidth)'))
+                '''nodes => nodes.every(n => n.title &&
+                    getComputedStyle(n).textOverflow === "ellipsis")'''))
             if width == 390:
+                expect(tabs.locator('.vs-tab-scroll:visible')).to_have_count(0)
+                expect(strip).to_have_css('mask-image', 'none')
                 expect(title).to_be_hidden()
                 expect(tabs.locator('.vs-tab-actions')).to_have_count(1)
                 expect(trigger).to_be_in_viewport()
@@ -282,6 +305,29 @@ class TestMultipleTabs(WebTestCase):
                 trigger.click()
                 expect(actions).to_be_hidden()
             else:
+                previous = tabs.get_by_role('button', name='Previous tab')
+                following = tabs.get_by_role('button', name='Next tab')
+                expect(previous).to_be_enabled()
+                expect(following).to_be_disabled()
+                expect(strip).to_have_css('mask-image', re.compile('linear-gradient'))
+                end_mask = strip.evaluate('node => getComputedStyle(node).maskImage')
+                for arrow in (previous, following):
+                    self.assertEqual(arrow.bounding_box()['y'], strip.bounding_box()['y'])
+                before = strip.evaluate('node => node.scrollLeft')
+                clipped = strip.evaluate('''list => {
+                    const left = list.getBoundingClientRect().left;
+                    return Array.from(list.children).findLastIndex(
+                        tab => tab.getBoundingClientRect().left < left - 1);
+                }''')
+                self.assertGreaterEqual(clipped, 0)
+                previous.click()
+                expect(strip.locator('.vs-tab').nth(clipped)).to_be_in_viewport(
+                    ratio=0.99)
+                expect(following).to_be_enabled()
+                self.assertLess(strip.evaluate('node => node.scrollLeft'), before)
+                expect(strip).not_to_have_css('mask-image', end_mask)
+                following.click()
+                expect(following).to_be_disabled()
                 expect(trigger).to_be_hidden()
                 expect(title).to_be_visible()
                 self.assertTrue(title.evaluate(
@@ -300,7 +346,7 @@ class TestMultipleTabs(WebTestCase):
         # The viewport blocks history overscroll. The tab strip keeps
         # native scrolling in both directions, including at its edges.
         expect(page.locator('html')).to_have_css('overscroll-behavior-x', 'none')
-        self.assertEqual(tabs.evaluate("""tabs => {
+        self.assertEqual(strip.evaluate("""tabs => {
             tabs.scrollLeft = 0;
             function touch(type, x, y) {
                 const event = new Event(type, {cancelable: true, bubbles: true});

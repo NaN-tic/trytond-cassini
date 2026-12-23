@@ -1377,9 +1377,19 @@
 
     // Reveal the active tab on replacement or resize. Scroll only the strip,
     // leaving the workspace and the user's subsequent swipes untouched.
+    function syncTabArrows(tabs) {
+        tabs.previousElementSibling.disabled = tabs.scrollLeft <= 1;
+        tabs.nextElementSibling.disabled = tabs.scrollLeft + tabs.clientWidth >= tabs.scrollWidth - 1;
+    }
+
     const tabStripResize = new ResizeObserver(([entry]) => {
-        const tabs = entry.target;
-        if (!entry.contentRect.width || tabs.scrollWidth <= tabs.clientWidth) return;
+        if (!entry.contentRect.width) return;
+        const bar = entry.target;
+        const tabs = bar.querySelector(".vs-tab-list");
+        const hideArrows = compactLayout.matches || tabs.scrollWidth <= bar.clientWidth;
+        tabs.previousElementSibling.hidden = hideArrows;
+        tabs.nextElementSibling.hidden = hideArrows;
+        syncTabArrows(tabs);
         const active = tabs.querySelector(".vs-tab-active");
         if (!active) return;
         const strip = tabs.getBoundingClientRect();
@@ -1741,7 +1751,7 @@
         }
     }
 
-    horizontalReorder("#workspace-tabs .vs-tab-title", ".vs-tab", "#workspace-tabs",
+    horizontalReorder("#workspace-tabs .vs-tab-title", ".vs-tab", "#workspace-tabs .vs-tab-list",
         (source, target) => {
             const tabs = source.closest("#workspace-tabs");
             window.htmx.ajax("POST", tabs.dataset.moveUrl, {
@@ -1997,11 +2007,31 @@
         const tabs = app.querySelector("#workspace-tabs");
         if (tabs && !observedWorkspaceTabs.has(tabs)) {
             observedWorkspaceTabs.add(tabs);
+            const list = tabs.querySelector(".vs-tab-list");
+            list.addEventListener("scroll", () => syncTabArrows(list), {passive: true});
+            for (const arrow of tabs.querySelectorAll(".vs-tab-scroll")) {
+                const backwards = arrow === list.previousElementSibling;
+                arrow.addEventListener("click", () => {
+                    const edge = backwards ? "left" : "right";
+                    const boundary = list.getBoundingClientRect()[edge];
+                    const items = Array.from(list.children);
+                    if (backwards) items.reverse();
+                    for (const item of items) {
+                        const distance = item.getBoundingClientRect()[edge] - boundary;
+                        if (backwards ? distance >= -1 : distance <= 1) continue;
+                        list.scrollBy({
+                            left: distance,
+                            behavior: reducedMotion.matches ? "instant" : "smooth",
+                        });
+                        break;
+                    }
+                });
+            }
             tabs.addEventListener("wheel", event => {
                 if (event.ctrlKey || event.shiftKey || event.deltaX || !event.deltaY) return;
                 const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 :
-                    event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? tabs.clientWidth : 1;
-                tabs.scrollLeft += event.deltaY * unit;
+                    event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? list.clientWidth : 1;
+                list.scrollLeft += event.deltaY * unit;
             }, {passive: true});
             tabStripResize.disconnect();
             tabStripResize.observe(tabs);
@@ -2169,7 +2199,7 @@
     }
 
     function scheduleWorkspaceStickyOffsets(event) {
-        if (event.type === "scroll" && event.target.id === "workspace-tabs") return;
+        if (event.type === "scroll" && event.target.matches?.("#workspace-tabs .vs-tab-list")) return;
         if (workspaceStickyFrame !== null) {
             return;
         }
@@ -6830,6 +6860,11 @@
             event.detail.headers["HX-Current-URL"] = location.href.split("#")[0];
         }
         const log = event.detail.elt;
+        const click = event.detail.triggeringEvent;
+        if (click?.type === "click" && (click.ctrlKey || click.metaKey || click.shiftKey) &&
+                log.matches('#workspace-tabs .vs-tab-title, [hx-post*="/open/menu/"]')) {
+            event.detail.parameters.new_tab = "true";
+        }
         if (log.matches("[data-picker-action]")) {
             const rows = log.closest(".vs-screen").querySelectorAll(
                 ".vs-x2many-table > tbody > tr.vs-row-selected");
@@ -7368,7 +7403,7 @@
     let checkingVersion = false;
     let lastInput = -Infinity;
     const editing = "input, textarea, select, [contenteditable=true]";
-    const scrollAreas = ".vs-main, #workspace-tabs, #main-menu, .vs-wide-tree, .vs-x2many-content";
+    const scrollAreas = ".vs-main, #workspace-tabs .vs-tab-list, #main-menu, .vs-wide-tree, .vs-x2many-content";
 
     // A user action while the new shell is in flight invalidates its snapshot.
     let interaction = 0;

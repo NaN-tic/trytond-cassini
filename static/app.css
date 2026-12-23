@@ -251,8 +251,9 @@ a {
 }
 
 .vs-header > .vs-tabs {
-    scrollbar-width: none;
-    overscroll-behavior-x: contain;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    overflow: hidden;
     position: static;
     min-width: 0;
     align-self: end;
@@ -261,16 +262,64 @@ a {
     background: transparent;
 }
 
+.vs-tab-scroll:not([hidden]) {
+    display: grid;
+    grid-row: 1;
+    width: 2rem;
+    place-items: center;
+    border: 0;
+    background: transparent;
+    color: var(--vs-primary);
+    cursor: pointer;
+}
+
+.vs-tab-scroll:first-child {
+    grid-column: 1;
+}
+
+.vs-tab-scroll:last-child {
+    grid-column: 3;
+}
+
+.vs-tab-scroll:disabled {
+    opacity: .35;
+    cursor: default;
+}
+
+.vs-tab-scroll:enabled:hover {
+    background: var(--vs-panel);
+    box-shadow: inset 0 -1px var(--vs-line);
+}
+
 .vs-header > .vs-tabs ul {
+    grid-area: 1 / 2;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+    overflow-x: auto;
+    overflow-y: hidden;
     width: 100%;
     min-width: 0;
     justify-content: flex-start;
 }
 
+.vs-tab-scroll:not([hidden]):enabled + .vs-tab-list {
+    --vs-fade-left: 1.5rem;
+}
+
+.vs-tab-list:has(+ .vs-tab-scroll:not([hidden]):enabled) {
+    --vs-fade-right: 1.5rem;
+}
+
+.vs-tab-strip:has(> .vs-tab-scroll:not([hidden]):enabled) > .vs-tab-list {
+    mask-image: linear-gradient(to right,
+        transparent, black var(--vs-fade-left, 0px),
+        black calc(100% - var(--vs-fade-right, 0px)), transparent);
+}
+
 .vs-header > .vs-tabs .vs-tab {
     max-width: 100%;
-    min-width: 10rem;
-    flex: 1 0 auto;
+    min-width: min(8.5rem, 100%);
+    flex: 1 1 0;
 }
 
 .vs-header > .vs-tabs .vs-tab-title {
