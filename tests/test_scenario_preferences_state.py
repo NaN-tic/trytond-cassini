@@ -51,6 +51,15 @@ class TestPreferencesState(WebTestCase):
         expect(menu).to_be_visible()
         expect(status).to_have_css('animation-name', 'vs-user-name-in')
         expect(menu).to_have_css('animation-name', 'vs-user-menu-in')
+        lock = menu.get_by_role('switch', name='Auto-Lock')
+        self.assertIn('read-only', lock.get_attribute('title'))
+        actions = menu.locator('.vs-user-menu-actions')
+        for label in ('Bloqueig automàtic', 'Bloqueo automático'):
+            self.assertTrue(actions.evaluate("""(actions, label) => {
+                actions.querySelector('.vs-auto-lock span').textContent = label;
+                return Array.from(actions.children).every(
+                    item => item.offsetTop === actions.firstElementChild.offsetTop);
+            }""", label), label)
         self.assertAlmostEqual(photo.bounding_box()['x'], position, delta=1)
         photo.click()
         expect(status).not_to_be_visible()
