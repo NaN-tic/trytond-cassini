@@ -1138,7 +1138,8 @@ class ViewRenderer:
                             with div(
                                     cls='vs-popup-menu', role='menu'):
                                 for attachment in attachments:
-                                    with a(
+                                    filename = attachment.name
+                                    with a(title=filename, aria_label=filename,
                                             href=(
                                                 attachment.link
                                                 if attachment.type == 'link'
@@ -1155,7 +1156,11 @@ class ViewRenderer:
                                             'link'
                                             if attachment.type == 'link'
                                             else 'attach')
-                                        span(attachment.name)
+                                        # Let the browser elide only the prefix.
+                                        split = max(len(filename) - 10, len(filename) // 2)
+                                        with span(cls='vs-attachment-name'):
+                                            span(filename[:split])
+                                            span(filename[split:])
                                 if attachments:
                                     hr(cls='vs-popup-separator')
                                 with form(

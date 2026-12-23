@@ -162,8 +162,11 @@ class TestRecordActions(WebTestCase):
         self.assertLessEqual(box['y'] + box['height'], 540)
         self.assertTrue(actions.evaluate(
             'menu => menu.scrollHeight > menu.clientHeight'))
+        expect(page.locator('#workspace')).to_have_attribute('data-compact', 'true')
         page.set_viewport_size(viewport)
-        arrow.click()
+        expect(page.locator('#workspace')).to_have_attribute('data-compact', 'false')
+        if actions.is_visible():
+            arrow.click()
         expect(actions).to_be_hidden()
 
         empty_group = page.get_by_text(
@@ -228,6 +231,7 @@ class TestRecordActions(WebTestCase):
         expect(logs).to_have_count(0)
         expect(group_row.get_by_role('checkbox', name='Select record')).to_be_checked()
 
+        long_name = 'Report-' + 'monthly-' * 15 + '2026-12.txt'
         attachment_popup = page.locator('details.vs-attachment-popup')
         expect(attachment_popup.locator(
             '.vs-resource-badge')).to_have_text('1')
@@ -239,7 +243,7 @@ class TestRecordActions(WebTestCase):
                     '/attachments/upload')):
             attachment_popup.locator(
                 '[data-attachment-input]').set_input_files({
-                    'name': 'second.txt',
+                    'name': long_name,
                     'mimeType': 'text/plain',
                     'buffer': b'Second attachment',
                     })
@@ -264,6 +268,24 @@ class TestRecordActions(WebTestCase):
         attachment_popup = page.locator('details.vs-attachment-popup')
         expect(attachment_popup.locator(
             '.vs-resource-badge')).to_have_text('3')
+        attachment_popup.locator('summary').click()
+        for mobile in (False, True):
+            if mobile:
+                page.set_viewport_size({'width': 390, 'height': 780})
+                expect(page.locator('#workspace')).to_have_attribute('data-compact', 'true')
+                page.locator('.vs-mobile-tools').click()
+                attachment_popup.locator('summary').click()
+            item = attachment_popup.get_by_role('menuitem', name=long_name, exact=True)
+            expect(item).to_be_visible()
+            expect(item).to_have_attribute('title', long_name)
+            prefix = item.locator('.vs-attachment-name > span').first
+            expect(prefix).to_have_css('text-overflow', 'ellipsis')
+            self.assertTrue(prefix.evaluate(
+                    'el => el.scrollWidth > el.clientWidth && el.clientWidth > 0'))
+            self.assertTrue(attachment_popup.locator('.vs-popup-menu').evaluate(
+                    'el => el.scrollWidth <= el.clientWidth'))
+        page.set_viewport_size(viewport)
+        expect(page.locator('#workspace')).to_have_attribute('data-compact', 'false')
         attachment_popup.locator('summary').click()
         preview_menu_item = attachment_popup.get_by_role(
             'menuitem', name='Preview', exact=True)
@@ -316,6 +338,7 @@ class TestRecordActions(WebTestCase):
         expect(preview.locator(
             '.vs-attachment-preview-count')).to_have_text('2/3')
         page.set_viewport_size({'width': 390, 'height': 740})
+        expect(page.locator('#workspace')).to_have_attribute('data-compact', 'true')
         popup = page.get_by_role('dialog', name='Attachment preview')
         expect(popup).to_be_visible()
         self.assertTrue(popup.evaluate('dialog => dialog.matches(":modal")'))
@@ -331,6 +354,7 @@ class TestRecordActions(WebTestCase):
         preview_menu_item.click()
         expect(popup).to_be_visible()
         page.set_viewport_size(viewport)
+        expect(page.locator('#workspace')).to_have_attribute('data-compact', 'false')
         expect(popup).to_have_count(0)
         expect(preview).to_have_css('resize', 'horizontal')
         preview.get_by_role('button', name='Close', exact=True).click()
@@ -447,7 +471,7 @@ class TestRecordActions(WebTestCase):
             text = note_dialog.locator('[data-field="message"] textarea')
             text.fill(message)
             text.blur()
-            note_dialog.get_by_role('button', name='OK', exact=True).click()
+            note_dialog.get_by_role('button', name='Close', exact=True).click()
             expect(note_actions).to_be_visible()
             expect(note_dialog).to_contain_text(message)
             note_dialog.get_by_role('button', name=action, exact=True).click()
