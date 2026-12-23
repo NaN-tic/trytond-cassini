@@ -341,6 +341,46 @@ class TestAssistantLoading(ChatTestCase):
         self.assertAlmostEqual(stop.bounding_box()['y'],
             send.bounding_box()['y'], delta=1)
         message = page.get_by_label('Message', exact=True)
+        actions = page.locator('#help-section-actions')
+        expect(actions.locator(':scope > :last-child')).to_have_attribute(
+            'aria-label', 'Open assistant in a new window')
+        message.fill('Unsent draft')
+        with page.expect_popup() as opened:
+            page.locator('[data-detach-assistant]').click()
+        popup = opened.value
+        detached = popup.get_by_label('Message', exact=True)
+        expect(detached).to_have_value('Unsent draft')
+        expect(message).not_to_be_visible()
+        expect(popup.locator('#vs-icon-blue')).to_have_count(1)
+        dock = popup.locator('#help-section-actions > :last-child')
+        expect(dock).to_have_attribute('aria-label', 'Dock assistant')
+        expect(dock).to_be_visible()
+        detached.fill('Edited separately')
+        page.locator('[data-show-assistant]').click()
+        with popup.expect_event('close'):
+            page.locator('[data-dock-assistant]').click()
+        expect(message).to_be_visible()
+        expect(message).to_have_value('Edited separately')
+        with page.expect_popup() as opened:
+            page.locator('[data-detach-assistant]').click()
+        popup = opened.value
+        expect(popup.locator('#message')).to_have_value('Edited separately')
+        popup.locator('#message').fill('Docked from popup')
+        with popup.expect_event('close'):
+            # Firefox can close the page before Playwright receives the
+            # click acknowledgement. Wait for the close event itself.
+            popup.get_by_role('button', name='Dock assistant').evaluate(
+                'button => { setTimeout(() => button.click(), 0) }')
+        expect(message).to_have_value('Docked from popup')
+        with page.expect_popup() as opened:
+            page.locator('[data-detach-assistant]').click()
+        popup = opened.value
+        expect(popup.locator('#message')).to_have_value('Docked from popup')
+        popup.locator('#message').fill('Closed manually')
+        popup.close()
+        expect(message).to_be_visible()
+        expect(message).to_have_value('Closed manually')
+        message.fill('')
         single_height = message.bounding_box()['height']
         message.fill('A long question without explicit line breaks. ' * 20)
         wrapped_height = message.bounding_box()['height']
@@ -781,8 +821,15 @@ class TestAssistantLoading(ChatTestCase):
             help_sidebar.bounding_box()['x'] + help_width)
         nan_toggle.click()
 
+        def resize(size):
+            # The compact layout request replaces the workspace, including
+            # any wizard. Wait before clicking controls in the new layout.
+            page.set_viewport_size(size)
+            expect(page.locator('#workspace')).to_have_attribute(
+                'data-compact', 'true' if size['width'] <= 991 else 'false')
+
         desktop = page.viewport_size
-        page.set_viewport_size({'width': 390, 'height': 844})
+        resize({'width': 390, 'height': 844})
         expect(message).to_be_in_viewport()
         mobile_height = message.bounding_box()['height']
         message.fill('A question that wraps on a phone without pressing Enter.')
@@ -812,7 +859,7 @@ class TestAssistantLoading(ChatTestCase):
         nan_item.click()
         expect(chat.locator('.vs-nan-conversation-pill')).to_contain_text(nan_name)
         expect(page.locator('#help-section-actions')).to_be_hidden()
-        page.set_viewport_size(desktop)
+        resize(desktop)
 
         conversations = page.get_by_role(
             'button', name='Conversations', exact=True)
@@ -1058,7 +1105,7 @@ class TestAssistantLoading(ChatTestCase):
                 'button', name='Documentation', exact=True).click()
 
         def check_mobile_scroll(section):
-            page.set_viewport_size({'width': 390, 'height': 844})
+            resize({'width': 390, 'height': 844})
             body = page.locator('#help-section-' + section)
             if help_panel.get_attribute('aria-pressed') == 'false':
                 help_panel.click()
@@ -1068,6 +1115,7 @@ class TestAssistantLoading(ChatTestCase):
                 '#help-section-' + section + '::after {content:"";flex:none;height:150vh}'))
             header = page.locator('#cassini > .vs-header')
             current = page.locator('.vs-help-current')
+            expect(current).to_be_visible()
             bottom = current.bounding_box()['y']
             body.evaluate('el => el.scrollTop = 160')
             expect(header).to_be_hidden()
@@ -1075,7 +1123,7 @@ class TestAssistantLoading(ChatTestCase):
             body.evaluate('el => el.scrollTop = 0')
             expect(header).to_be_visible()
             style.evaluate('el => el.remove()')
-            page.set_viewport_size(desktop)
+            resize(desktop)
 
         check_mobile_scroll('documentation')
         documentation_actions = page.locator(
@@ -1356,7 +1404,7 @@ class TestAssistantLoading(ChatTestCase):
             'dialog', name='Cassini Help Wizard').locator(
                 '.vs-wizard-help')).to_be_visible()
         viewport = page.viewport_size
-        page.set_viewport_size({'width': 390, 'height': 780})
+        resize({'width': 390, 'height': 780})
         docs.click()
         expect(docs).to_have_attribute('aria-selected', 'true')
         result = wizard_dialog.locator('.vs-help-document-result')
@@ -1370,7 +1418,7 @@ class TestAssistantLoading(ChatTestCase):
         updates.click()
         expect(updates).to_have_attribute('aria-selected', 'true')
         expect(contextual_update).to_be_visible()
-        page.set_viewport_size(viewport)
+        resize(viewport)
         page.get_by_role(
             'dialog', name='Cassini Help Wizard').get_by_role(
                 'button', name='Cancel', exact=True).click()
