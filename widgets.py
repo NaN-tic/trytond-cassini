@@ -1193,6 +1193,7 @@ class WidgetRenderer:
                         type='text',
                         name='query',
                         value=title or '',
+                        autofocus=hidden.pop('autofocus'),
                         autocomplete='off',
                         disabled=readonly or not relation_access['read'] or None,
                         required=(required and not reference) or None,
