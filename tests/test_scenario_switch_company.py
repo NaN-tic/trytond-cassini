@@ -195,7 +195,11 @@ class TestSwitchCompany(WebTestCase):
         if not users.is_visible():
             menu.click()
         page.get_by_role('button', name='Party languages', exact=True).click()
+        expect(page.locator('.vs-tab-active')).to_contain_text('Party languages')
         page.set_viewport_size({'width': 360, 'height': 720})
+        expect(page.locator('#workspace')).to_have_attribute('data-compact', 'true')
+        page.get_by_role('button', name='Unlock', exact=True).click()
+        expect(page.get_by_role('button', name='Lock', exact=True)).to_be_visible()
         expect(values).to_have_css('white-space', 'nowrap')
         values.click()
         rows = dialog.locator('tbody tr')
@@ -239,6 +243,7 @@ class TestSwitchCompany(WebTestCase):
         dialog.get_by_role('button', name='Cancel').click()
         expect(dialog).to_have_count(0)
         page.set_viewport_size({'width': 1280, 'height': 800})
+        expect(page.locator('#workspace')).to_have_attribute('data-compact', 'false')
         with page.expect_response('**/save'):
             page.get_by_role('button', name='Save', exact=True).click()
         with Transaction().start(self.database, 1, context={'company': second.id}):

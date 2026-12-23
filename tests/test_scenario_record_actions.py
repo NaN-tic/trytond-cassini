@@ -75,6 +75,8 @@ class TestRecordActions(WebTestCase):
 
     @browser()
     def test(self, page: Page):
+        # Measure the panel without its vertical entrance animation.
+        page.emulate_media(reduced_motion='reduce')
         self.login(page)
         page.locator('[data-panel-option="menu"]').click()
         expect(page.locator('.vs-sidebar[data-panel-kind="menu"]')).to_have_css(

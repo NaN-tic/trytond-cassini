@@ -229,9 +229,12 @@ class TestTreeFeatures(WebTestCase):
             'linear-gradient',
             child_hierarchy.evaluate(
                 'element => getComputedStyle(element).backgroundImage'))
-        self.assertGreater(
+        indent = child_hierarchy.evaluate(
+            'node => parseFloat(getComputedStyle(node).paddingLeft)')
+        self.assertGreater(indent, 0)
+        self.assertAlmostEqual(
             child_name.bounding_box()['x'] - parent_name.bounding_box()['x'],
-            20)
+            indent, delta=1)
         page.reload(wait_until='domcontentloaded')
         expect(page.locator(
                 'input[value="Tree Child"]')).to_be_visible()
@@ -344,6 +347,8 @@ class TestTreeFeatures(WebTestCase):
         expect(flat_rows.nth(0)).to_contain_text('Tree Parent')
 
         page.set_viewport_size({'width': 390, 'height': 780})
+        expect(page.locator('#workspace')).to_have_attribute('data-compact', 'true')
+        page.get_by_role('button', name='Unlock', exact=True).click()
         handle = flat_parent.locator('[data-tree-drag-handle]')
         expect(handle).to_be_visible()
         origin = handle.bounding_box()
