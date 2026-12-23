@@ -4035,3 +4035,19 @@ msgstr "Descartar cambios"
 msgctxt "field:company.company,custom_avatar:"
 msgid "Custom Avatar"
 msgstr "Avatar personalizado"
+
+msgctxt "xgettext:x:"
+msgid "The assistant is open in another window."
+msgstr "El asistente está abierto en otra ventana."
+
+msgctxt "xgettext:x:"
+msgid "Show window"
+msgstr "Mostrar ventana"
+
+msgctxt "xgettext:x:"
+msgid "Dock assistant"
+msgstr "Volver a integrar"
+
+msgctxt "xgettext:x:"
+msgid "Open assistant in a new window"
+msgstr "Abrir el asistente en otra ventana"

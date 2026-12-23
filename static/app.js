@@ -1670,7 +1670,7 @@
     let compactView;
     function syncChatWindows() {
         for (const button of document.querySelectorAll("#assistant-chat [data-chat-window]")) {
-            const tab = document.querySelector(
+            const tab = owner.document.querySelector(
                 '#workspace-tabs [data-chat-window-id="' + button.dataset.chatWindow + '"]');
             const mode = !tab ? "open" : tab.matches(".vs-tab-active") ? "close" : "activate";
             if (button.dataset.mode === mode) continue;
@@ -1683,13 +1683,134 @@
     listen(document, "click", event => {
         const button = event.target.closest("#assistant-chat [data-chat-window]");
         if (!button) return;
-        const tab = document.querySelector(
+        const tab = owner.document.querySelector(
             '#workspace-tabs [data-chat-window-id="' + button.dataset.chatWindow + '"]');
         if (!tab) return;
         event.preventDefault();
         event.stopImmediatePropagation();
         tab.querySelector(tab.matches(".vs-tab-active") ? ".vs-tab-close" : ".vs-tab-title").click();
     }, true);
+
+    // The popup is a second view of this workspace, not a new Cassini client.
+    const floating = document.getElementById("assistant-window");
+    const owner = floating ? window.opener : window;
+    let popup = resuming?.popup;
+    let detached = Boolean(popup && !popup.closed);
+    let pendingDraft;
+    const sizeKey = "cassini.assistant.size";
+
+    function chatPositionKey(chat) {
+        return "cassini.chat.scroll." + cassiniDatabasePrefix() + "." + chat?.dataset.conversation;
+    }
+
+    function chatDraft() {
+        chatScroll?.save();
+        const key = chatPositionKey(document.getElementById("assistant-chat"));
+        return {key, position: chatPositions.get(key),
+            message: document.getElementById("message")?.value || "",
+            files: Array.from(document.querySelector("[data-chat-files]")?.files || [])};
+    }
+
+    function restoreChat(draft) {
+        chatPositions.set(draft.key, draft.position);
+        const input = document.getElementById("message");
+        if (!input) {
+            pendingDraft = draft;
+            return;
+        }
+        input.value = draft.message;
+        addChatFiles(document.querySelector("[data-chat-files]"), draft.files);
+        sizeChatInput(input);
+        input.focus();
+    }
+
+    function reloadHelp() {
+        const panel = document.getElementById("help-panel");
+        if (panel) return window.htmx.ajax("GET", panel.dataset.panelUrl, {
+            target: panel, swap: "outerHTML",
+        });
+    }
+
+    function syncOwner() {
+        if (!floating) return;
+        const theme = owner.document.documentElement.dataset.theme;
+        document.documentElement.dataset.theme = theme;
+        document.documentElement.classList.toggle("dark", theme === "dark");
+        floating.classList.toggle("vs-can-undo", !!owner.document.getElementById("assistant-undo"));
+        document.querySelector(".vs-help-accordion-toggle")?.setAttribute("inert", "");
+        syncChatWindows();
+    }
+
+    window.cassiniAssistant = {
+        waitForDraft, refreshDraft, syncBus, syncOwner, reloadHelp,
+        notify(heartbeat) {
+            if (!chatWatch) return;
+            if (!heartbeat) refreshChat(chatWatch);
+            else if (!chatWatch.pending) syncChatWatch(true);
+        },
+        connect(child) {
+            if (child !== popup) return;
+            const draft = chatDraft();
+            detached = true;
+            document.body.classList.add("vs-detached");
+            syncChatWatch();
+            return draft;
+        },
+        async disconnect(child, draft) {
+            if (child !== popup) return;
+            popup = null;
+            chatScroll?.observer.disconnect();
+            chatScroll = null;
+            try {
+                if (document.getElementById("assistant-chat")) await reloadHelp();
+            } finally {
+                detached = false;
+                document.body.classList.remove("vs-detached");
+                restoreChat(draft);
+                initializeHelp();
+                syncChatWatch();
+            }
+        },
+    };
+
+    listen(document, "click", event => {
+        const open = event.target.closest("[data-detach-assistant]");
+        if (open || event.target.closest("[data-show-assistant]")) {
+            if (popup && !popup.closed) return popup.focus();
+            if (!open) return;
+            let size = "width=620,height=800";
+            try { size = localStorage.getItem(sizeKey) || size; } catch {}
+            popup = window.open(open.dataset.detachAssistant, "_blank", "popup," + size);
+        } else if (event.target.closest("[data-dock-assistant]")) {
+            if (floating) window.close();
+            else popup?.close();
+        } else if (floating) {
+            const action = event.target.closest('[hx-target="#workspace"], [form="assistant-undo"]');
+            if (!action) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            if (action.hasAttribute("hx-post")) {
+                owner.htmx.ajax("POST", action.getAttribute("hx-post"), {
+                    target: "#workspace", swap: "outerHTML",
+                });
+            } else {
+                owner.document.getElementById("assistant-undo")?.requestSubmit();
+            }
+        }
+    }, true);
+
+    function initializePopup() {
+        const draft = owner?.cassiniAssistant?.connect(window);
+        if (!draft) return window.close();
+        listen(window, "pagehide", () => {
+            try { localStorage.setItem(sizeKey, "width=" + innerWidth + ",height=" + innerHeight); } catch {}
+            if (!owner.closed) owner.cassiniAssistant?.disconnect(window, chatDraft());
+        });
+        restoreChat(draft);
+        initializeHelp();
+        syncOwner();
+        syncChatWatch();
+    }
 
     function syncShellState() {
         const app = document.getElementById("cassini");
@@ -1803,6 +1924,7 @@
         app.dataset.theme = theme;
         document.documentElement.dataset.theme = theme;
         document.documentElement.classList.toggle("dark", theme === "dark");
+        if (detached) popup?.cassiniAssistant?.syncOwner();
         const sidebar = app.querySelector(".vs-sidebar[data-panel-kind]");
         syncShellTransitions(panel, tabs, sidebar);
         if (sidebarResizeObserver && sidebar !== observedSidebar) {
@@ -2226,9 +2348,10 @@
 
     let busWatch;
     function syncBus(chat) {
+        if (floating) return owner?.cassiniAssistant?.syncBus(chat);
         const app = document.getElementById("cassini");
         const url = app && (app.dataset.busUrl || chat?.dataset.chatBusUrl);
-        const channel = !document.hidden && chat?.dataset.chatChannel;
+        const channel = chat?.dataset.chatChannel;
         const client = app?.dataset.busClient;
         if (busWatch?.url === url && busWatch?.channel === channel &&
                 busWatch?.client === client) return;
@@ -2272,7 +2395,8 @@
                 const started = response.headers.get("X-Cassini-Started");
                 if (started) checkVersion(null, started);
                 else if (recovered) probeVersion();
-                if (recovered && channel && chatWatch) refreshChat(chatWatch);
+                const assistant = detached ? popup?.cassiniAssistant : window.cassiniAssistant;
+                if (recovered && channel) assistant?.notify(false);
                 if (!event.message) continue;
                 lastMessage = event.message.message_id;
                 if (event.channel === "user:" + watch.user && event.message.type === "cassini-draft") {
@@ -2282,13 +2406,8 @@
                 } else if (event.message.type === "notification" &&
                         (event.channel === client || event.channel === "user:" + watch.user)) {
                     busNotice(event.message.title, event.message.body || "");
-                } else if (!recovered && channel && event.channel === channel && chatWatch) {
-                    if (event.message.type === "activity" && !event.message.finished) {
-                        // Heartbeats confirm the worker is alive, not a new reply.
-                        if (!chatWatch.pending) syncChatWatch(true);
-                    } else {
-                        refreshChat(chatWatch);
-                    }
+                } else if (!recovered && channel && event.channel === channel) {
+                    assistant?.notify(event.message.type === "activity" && !event.message.finished);
                 }
             } catch {
                 if (signal.aborted) return;
@@ -2305,7 +2424,7 @@
 
     listen(document, "htmx:afterRequest", event => {
         const draft = event.detail.xhr?.getResponseHeader("X-Cassini-Draft");
-        if (draft) refreshDraft(...draft.split(":"));
+        if (draft) owner.cassiniAssistant.refreshDraft(...draft.split(":"));
     });
 
     function refreshDraft(workspace, revision, attempts = 0) {
@@ -2337,13 +2456,13 @@
     }
 
     function syncChatWatch(heartbeat = false) {
-        const chat = document.querySelector("[data-chat-poll-url]");
+        const chat = detached ? null : document.querySelector("[data-chat-poll-url]");
         const id = !document.hidden && chat?.dataset.conversation;
         if (chatWatch && chatWatch.id !== id) {
             window.clearTimeout(chatWatch.timer);
             chatWatch = null;
         }
-        syncBus(id ? chat : null);
+        if (!detached) syncBus(id ? chat : null);
         if (!id) return;
         if (!chatWatch) chatWatch = {id};
         const watch = chatWatch;
@@ -3528,10 +3647,10 @@
         if (!match || match[1] !== encodeURIComponent(chat.dataset.database)) return;
         const [, , model, record, query] = match;
         const params = new URLSearchParams(query);
-        const path = document.getElementById("cassini").dataset.shellUrl
+        const path = owner.document.getElementById("cassini").dataset.shellUrl
             .replace(/app$/, "open/" + model);
         event.preventDefault();
-        window.htmx.ajax("POST", record ? path + "/" + record : path, {
+        owner.htmx.ajax("POST", record ? path + "/" + record : path, {
             target: "#workspace", swap: "outerHTML",
             values: record ? {} : {
                 domain: params.get("domain") || "[]",
@@ -4134,7 +4253,7 @@
         const output = chat.querySelector("#chat-output");
         const id = chat.dataset.conversation;
         if (!output || !id) return;
-        const key = "cassini.chat.scroll." + cassiniDatabasePrefix() + "." + id;
+        const key = chatPositionKey(chat);
         const items = Array.from(output.querySelectorAll("[data-chat-item]"));
         let saved = chatPositions.get(key);
         if (!chatPositions.has(key)) {
@@ -4245,6 +4364,17 @@
         }
         const chat = panel.querySelector("#assistant-chat");
         if (!chat || chat.dataset.initialized) return;
+        if (detached) {
+            const other = popup?.document.getElementById("assistant-chat");
+            if (other && other.dataset.conversation !== chat.dataset.conversation) {
+                popup.cassiniAssistant.reloadHelp();
+            }
+            return;
+        }
+        if (pendingDraft) {
+            if (pendingDraft.key === chatPositionKey(chat)) restoreChat(pendingDraft);
+            pendingDraft = null;
+        }
         chat.dataset.initialized = "true";
         sizeChatInput(chat.querySelector(".vs-chat-message-input"));
         renderChatMarkdown(panel);
@@ -6576,6 +6706,7 @@
     });
 
     listen(document, "htmx:configRequest", event => {
+        if (floating) event.detail.headers["X-Cassini-Assistant"] = "1";
         event.detail.headers["X-Requested-With"] = "XMLHttpRequest";
         // HTMX includes the fragment in its custom current URL header.
         if (location.hash.startsWith("#model=")) {
@@ -6762,6 +6893,7 @@
         syncShellState();
         scheduleWorkspaceStickyOffsets(event);
         syncChatWatch();
+        syncOwner();
         initializeHelp(event.detail.requestConfig?.elt?.matches("[data-chat-form]"));
         initializeSeasonalLogo();
         initializeDynamicWidgets();
@@ -7081,7 +7213,7 @@
 
     listen(document, "submit", event => {
         const form = event.target;
-        if (form.matches("[data-chat-form]") && waitForDraft(form, () => form.requestSubmit())) {
+        if (form.matches("[data-chat-form]") && owner.cassiniAssistant.waitForDraft(form, () => form.requestSubmit())) {
             event.preventDefault();
             event.stopImmediatePropagation();
         }
@@ -7242,7 +7374,7 @@
             }, {eventInfo: {cassiniRestart: true}});
             if (nextClient) {
                 stopClient();
-                nextClient.startCassini({expandedSearchTab});
+                nextClient.startCassini({expandedSearchTab, popup: detached ? popup : null});
             } else {
                 initializeShell();
             }
@@ -7521,7 +7653,13 @@
         ready();
     }
 
-    if (resuming) initializeClient();
+    listen(window, "pagehide", () => {
+        const child = popup;
+        popup = null;
+        child?.close();
+    });
+    if (floating) listen(window, "DOMContentLoaded", initializePopup);
+    else if (resuming) initializeClient();
     else listen(window, "DOMContentLoaded", claimWindow);
     listen(window, "load", syncWorkspaceStickyOffsets);
     listen(window, "resize", syncWorkspaceStickyOffsets);

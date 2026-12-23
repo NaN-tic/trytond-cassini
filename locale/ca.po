@@ -4028,3 +4028,19 @@ msgstr "Descarta els canvis"
 msgctxt "field:company.company,custom_avatar:"
 msgid "Custom Avatar"
 msgstr "Avatar personalitzat"
+
+msgctxt "xgettext:x:"
+msgid "The assistant is open in another window."
+msgstr "L’assistent està obert en una altra finestra."
+
+msgctxt "xgettext:x:"
+msgid "Show window"
+msgstr "Mostra la finestra"
+
+msgctxt "xgettext:x:"
+msgid "Dock assistant"
+msgstr "Torna a incrustar"
+
+msgctxt "xgettext:x:"
+msgid "Open assistant in a new window"
+msgstr "Obre l’assistent en una finestra nova"
