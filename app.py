@@ -42,7 +42,7 @@ from werkzeug.wrappers import Response
 from . import push
 from .engine import (
     CassiniEngine, decode_shared_tab, encode_shared_tab, menu_action_url)
-from .icons import fullscreen_icon, icon, theme_icon
+from .icons import fullscreen_icon, icon, manage_accounts_icon, theme_icon
 from .i18n import javascript_translations
 from .search import date_format, to_local_datetime
 from .state import (
@@ -2034,7 +2034,7 @@ class Shell(CassiniEndpoint):
                                 hx_get=Preferences.url(),
                                 hx_target='#modal',
                                 hx_swap='innerHTML'):
-                            icon('launch')
+                            manage_accounts_icon()
                         with button(
                                 type='button',
                                 title=_('Switch light/dark mode'),
