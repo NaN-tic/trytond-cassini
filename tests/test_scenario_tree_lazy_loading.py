@@ -81,6 +81,20 @@ class TestTreeLazyLoading(WebTestCase):
         expect(record_position).to_have_text('_/220')
         rows = page.locator('.vs-active-panel .vs-row')
         expect(rows).to_have_count(100)
+        # Results must cover both sticky controls in the tree header.
+        search = page.get_by_label('Global search')
+        search.fill('Scroll entry')
+        popup = page.locator('#global-search-results .vs-search-results')
+        expect(popup).to_be_visible()
+        for column in ('vs-drag-column', 'vs-select-column'):
+            cell = page.locator(f'.vs-active-panel .vs-table thead th.{column}')
+            self.assertTrue(cell.evaluate('''cell => {
+                const box = cell.getBoundingClientRect();
+                return !!document.elementFromPoint(box.x + box.width / 2,
+                    box.y + box.height / 2)?.closest('.vs-search-results');
+            }'''), column)
+        search.press('Escape')
+        expect(popup).not_to_be_visible()
         loader = page.locator('.vs-tree-loader')
         expect(loader).to_have_attribute(
             'hx-trigger', 'cassini-tree-visible once')
