@@ -8,7 +8,7 @@ from trytond.modules.voyager.voyager import (
 from trytond.pool import Pool, PoolMeta
 from trytond.protocols.wrappers import remove_auth_cookies
 from trytond.tools import timezone
-from trytond.transaction import Transaction, check_access
+from trytond.transaction import Transaction, check_access, without_check_access
 from werkzeug.utils import redirect
 from werkzeug.wrappers import Response
 
@@ -54,16 +54,15 @@ def bind_workspace(request, session, user_id, session_id):
                 ('session.site', '=', session.site.id),
                 ('session.system_user', '=', user_id),
                 ('user', '=', user_id),
-                ], limit=1)
+                ])
         if previous and compare_digest(
                 workspace_marker(previous[0].session), marker):
-            workspace, = previous
-            session = workspace.session
-            # Rebuild views under the new login's permissions on first use.
-            engine = CassiniEngine(workspace)
-            for tab in engine.interface.tabs:
-                tab.pop('client_version', None)
-            engine.save()
+            session = previous[0].session
+            for workspace in previous:
+                engine = CassiniEngine(workspace)
+                for tab in engine.interface.tabs:
+                    tab.pop('client_version', None)
+                engine.save()
     session.session_id = session_id
     session.system_user = user_id
     session.expiration_date = datetime.now() + timedelta(
@@ -236,8 +235,18 @@ class Site(metaclass=PoolMeta):
                 # request-local, separate from Voyager's cached preferences.
                 # bus.notify targets the client in the transaction context.
                 # Never expose the session key as a channel name.
+                window = request.environ.get('cassini.window', 'main')
+                if window != 'main':
+                    session_id += '/' + window
                 client = digest(session_id.encode(), b'cassini-bus', 'sha256').hex()
-                local = {'client': client}
+                local = {'client': client, '_cassini_window': window}
+                with Transaction().set_context(local), without_check_access():
+                    workspace = Pool().get('cassini.workspace').get(
+                        session, session.system_user)
+                    if not workspace:
+                        if request.method == 'GET':
+                            return redirect(prefix + '/app')
+                        return Response(status=404)
                 zone = request.cookies.get('cassini_timezone')
                 if zone in _TIMEZONES:
                     local['timezone'] = zone
@@ -273,6 +282,15 @@ class Site(metaclass=PoolMeta):
             # neither shadow nor outlive the authenticated Tryton session.
             response.delete_cookie('session_id', path='/')
         return response
+
+    def _get_context(self, session, component_model, args):
+        context = super()._get_context(session, component_model, args)
+        if self.type == 'cassini' and session.system_user:
+            with Transaction().set_user(session.system_user.id), without_check_access():
+                workspace = Pool().get('cassini.workspace').get(
+                    session, session.system_user)
+                context.update(workspace.window_context())
+        return context
 
     def get_site_info(self, web_prefix):
         if self.type != 'cassini':

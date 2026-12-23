@@ -165,9 +165,14 @@ def web(request, pool, path):
     user_id = cassini_user_id(request) or login_user_id(pool)
     if not user_id:
         return Response(status=503)
-    response = Site.dispatch(
-        'cassini', None, request, user_id,
-        f'/{Transaction().database.name}/cassini')
+    prefix = f'/{Transaction().database.name}/cassini'
+    if path and path.startswith('w/'):
+        window, _, path = path[2:].partition('/')
+        if len(window) != 32 or any(c not in '0123456789abcdef' for c in window):
+            return Response(status=404)
+        request.environ['cassini.window'] = window
+        request.path = prefix + '/' + path
+    response = Site.dispatch('cassini', None, request, user_id, prefix)
     duration = (perf_counter() - started) * 1000
     response.headers['X-Cassini-Version'] = CLIENT_VERSION
     response.headers['X-Cassini-Started'] = str(state.SERVER_STARTED)

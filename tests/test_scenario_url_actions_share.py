@@ -158,6 +158,7 @@ class TestURLActionsShare(WebTestCase):
         expect(rows).to_have_count(1)
         viewport = page.viewport_size
         page.set_viewport_size({'width': 390, 'height': 740})
+        expect(page.locator('#workspace')).to_have_attribute('data-compact', 'true')
         page.locator('#workspace-tabs .vs-tab-active .vs-tab-actions').click()
         window_menu = page.locator('details.vs-window-menu')
         share = window_menu.get_by_role('menuitem', name='Share tab')
@@ -176,6 +177,7 @@ class TestURLActionsShare(WebTestCase):
         domains = decode_value(shared_tab['domain_tabs'])
         self.assertEqual(domains[1]['domain'][0][2], date(2100, 1, 1))
         page.set_viewport_size(viewport)
+        expect(page.locator('#workspace')).to_have_attribute('data-compact', 'false')
 
         page.get_by_role(
             'button', name='Cassini URL Actions', exact=True).click()

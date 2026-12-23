@@ -72,6 +72,7 @@ class TestPersistentSession(WebTestCase):
 
         # Simulate the OS launching the installed app without sending the
         # Strict cookie on the first navigation only.
+        page.goto('about:blank')
         app = page.context.new_page()
         app.add_init_script("Object.defineProperty(navigator, 'standalone', {value: true})")
         app.route(start, lambda route: route.fulfill(
@@ -155,6 +156,23 @@ class TestPersistentSession(WebTestCase):
                 'button', name='Restore tabs')).to_have_count(0)
         finally:
             other.close()
+
+        # Duplicate a working URL in the same authenticated browser. The
+        # draft is copied once and subsequent edits must stay independent.
+        duplicate = page.context.new_page()
+        duplicate.goto(page.locator('.vs-tab-active .vs-tab-title').evaluate(
+            "button => new URL(button.getAttribute('hx-post'), location.href).href"))
+        duplicate.wait_for_url('**/cassini/w/*/app')
+        duplicate_name = duplicate.locator('[data-field="name"] input')
+        expect(duplicate_name).to_have_value('Unsaved group')
+        with duplicate.expect_response('**/field/name'):
+            duplicate_name.fill('Separate draft')
+            duplicate_name.blur()
+        duplicate.reload()
+        expect(duplicate_name).to_have_value('Separate draft')
+        page.reload()
+        expect(name).to_have_value('Unsaved group')
+        duplicate.close()
 
         cookie = next(
             cookie for cookie in page.context.cookies()

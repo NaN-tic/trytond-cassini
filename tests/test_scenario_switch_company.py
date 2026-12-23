@@ -100,6 +100,29 @@ class TestSwitchCompany(WebTestCase):
         users.click()
         tabs = page.locator('.vs-tab')
         expect(tabs).to_have_count(1)
+        other = page.context.new_page()
+        other.goto(f'{self.base_url}/{self.database}/cassini/app')
+        other.wait_for_url('**/cassini/w/*/app')
+        expect(other.locator('.vs-tab')).to_have_count(0)
+        other_trigger = other.get_by_role('button', name='Switch company')
+        other_trigger.click()
+        other.get_by_role('menuitemradio', name='Second Company').click()
+        expect(other_trigger).to_have_attribute('title', 'Second Company')
+        other.reload()
+        expect(other_trigger).to_have_attribute('title', 'Second Company')
+        expect(trigger).to_have_attribute('title', 'First Company')
+        with Transaction().start(self.database, 1):
+            Workspace = Pool().get('cassini.workspace')
+            secondary, = Workspace.search([('window', '!=', 'main')])
+            self.assertEqual(secondary.company_context['employee'], employee.id)
+        other_trigger.click()
+        other.get_by_role('menuitemradio', name='First Company').click()
+        expect(other_trigger).to_have_attribute('title', 'First Company')
+        other.locator('[data-panel-option="menu"]').click()
+        other.get_by_role('button', name='Test Groups', exact=True).click()
+        expect(other.locator('.vs-tab')).to_have_count(1)
+        self.assertIn('/cassini/w/', other.url)
+        expect(tabs).to_have_count(1)
         target = page.get_by_role('menuitemradio', name='Second Company')
         warning = page.get_by_role('alertdialog', name='Confirm action')
         trigger.click()
@@ -137,10 +160,16 @@ class TestSwitchCompany(WebTestCase):
         expect(tabs).to_have_count(0)
         with Transaction().start(self.database, 1):
             user = Pool().get('res.user')(1)
-            self.assertEqual(user.company.id, second.id)
-            self.assertEqual(user.employee.id, employee.id)
+            self.assertEqual(user.company.id, first.id)
+            self.assertIsNone(user.employee)
             self.assertTrue(Pool().get('res.group').search([
                         ('name', '=', 'Saved on switch')]))
+        other.reload()
+        expect(other.get_by_role('button', name='Switch company')).to_have_attribute(
+            'title', 'First Company')
+        expect(other.locator('.vs-tab')).to_have_count(1)
+        expect(other.get_by_role('tab', name='Test Groups')).to_be_visible()
+        other.close()
         if not users.is_visible():
             menu.click()
         users.click()
@@ -169,7 +198,8 @@ class TestSwitchCompany(WebTestCase):
         expect(trigger.locator('img')).not_to_have_attribute('src', old_image)
         with Transaction().start(self.database, 1) as transaction:
             User = Pool().get('res.user')
-            User.write([User(1)], {'companies': [('remove', [first.id])]})
+            User.write([User(1)], {'company': second.id,
+                    'companies': [('remove', [first.id])]})
             transaction.commit()
         page.reload()
         expect(page.locator('#user-menu-host')).to_be_visible()
@@ -182,7 +212,7 @@ class TestSwitchCompany(WebTestCase):
         page.get_by_role('menuitemradio', name='All companies').click()
         expect(trigger).to_have_attribute('title', 'All companies')
         with Transaction().start(self.database, 1):
-            self.assertIsNone(User(1).company)
+            self.assertEqual(User(1).company.id, second.id)
         page.set_viewport_size({'width': 1280, 'height': 800})
         if not users.is_visible():
             menu.click()

@@ -1070,6 +1070,14 @@ msgctxt "field:cassini.wizard.step,tab:"
 msgid "Tab"
 msgstr "Pestaña"
 
+msgctxt "field:cassini.workspace,company_context:"
+msgid "Company Context"
+msgstr "Contexto de empresa"
+
+msgctxt "field:cassini.workspace,window:"
+msgid "Window"
+msgstr "Ventana"
+
 msgctxt "field:cassini.workspace,revision:"
 msgid "Revision"
 msgstr "Revisión"
@@ -1620,8 +1628,8 @@ msgstr "Cassini – Acción de la relación múltiple"
 
 msgctxt ""
 "model:ir.message,text:msg_a_cassini_session_can_only_have_one_workspace_4bb90d57"
-msgid "A Cassini session can only have one workspace."
-msgstr "Una sesión de Cassini solo puede tener un espacio de trabajo."
+msgid "Each browser window must have a unique workspace within its session."
+msgstr "Cada ventana del navegador debe tener un espacio de trabajo único dentro de la sesión."
 
 msgctxt "selection:cassini.attachment.preview.navigate,direction:"
 msgid "Next"
