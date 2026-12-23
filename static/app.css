@@ -355,6 +355,22 @@ a {
     font-weight: 600;
 }
 
+.vs-company-menu [role="separator"] {
+    margin: .35rem 0;
+    border-top: 1px solid var(--vs-line);
+}
+
+.vs-company-menu button[role="switch"] {
+    grid-template-columns: 1fr auto;
+    font-size: .875rem;
+    font-weight: normal;
+}
+
+.vs-company-menu button:disabled {
+    opacity: .55;
+    cursor: default;
+}
+
 .vs-user-menu-host {
     position: relative;
 }

@@ -379,6 +379,9 @@ class Workspace(ModelSQL, ModelView):
             self.save()
         company_filter = selection.get('company_filter', user.company_filter)
         company = selection.get('company') or None
+        # Selecting all companies overrides the filter only until a company is chosen.
+        if not company and selection.get('all_companies'):
+            company_filter = 'all'
         employee = selection.get('employee')
         companies = {c.id: c for c in user.companies}
         employees = {e.id: e for e in user.employees}

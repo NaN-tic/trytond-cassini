@@ -3864,12 +3864,20 @@ msgid "Changing company will close all open tabs."
 msgstr "En canviar de companyia es tancaran totes les pestanyes obertes."
 
 msgctxt "xgettext:x:"
+msgid "Changing the company filter will close all open tabs."
+msgstr "En canviar el filtre d’empreses es tancaran totes les pestanyes obertes."
+
+msgctxt "xgettext:x:"
 msgid "This calculated field cannot be sorted."
 msgstr "Aquest camp calculat no es pot ordenar."
 
 msgctxt "xgettext:x:"
 msgid "All companies"
 msgstr "Totes les empreses"
+
+msgctxt "xgettext:x:"
+msgid "Always show information from all companies"
+msgstr "Veure sempre informació de totes les empreses"
 
 msgctxt "xgettext:x:"
 msgid "Company values"
