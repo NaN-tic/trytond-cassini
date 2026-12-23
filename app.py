@@ -1836,15 +1836,15 @@ class Shell(CassiniEndpoint):
         transaction = Transaction()
         user = User(transaction.user)
         companies = user.companies
-        allow_empty = transaction.context.get('company_filter') == 'all'
-        if not companies or (len(companies) < 2 and not allow_empty):
+        selection = self.engine.workspace.company_context or {}
+        show_all = selection.get('company_filter', user.company_filter) == 'all'
+        active = transaction.context.get('company') or 0
+        if not companies or (len(companies) < 2 and active and not show_all):
             return
         pool = Pool()
         SwitchCompany = pool.get('cassini.switch.company')
         entries = pool.get('company.company')._menu_entries(companies)
-        if allow_empty:
-            entries = ((0, _('All companies'), None),) + entries
-        active = transaction.context.get('company') or 0
+        entries = ((0, _('All companies'), None),) + entries
         title, url = next(((name, src) for id_, name, src in entries
                 if id_ == active), (None, None))
 
@@ -1879,6 +1879,19 @@ class Shell(CassiniEndpoint):
                         span(name)
                         if current:
                             icon('ok')
+
+            li(role='separator')
+            with li(role='none'):
+                with button(
+                        type='button', role='switch',
+                        disabled=not active or None,
+                        aria_checked=str(show_all).lower(),
+                        popovertarget='company-menu', popovertargetaction='hide',
+                        hx_post=SwitchCompany.url(company=active,
+                            company_filter='one' if show_all else 'all'),
+                        hx_target='#workspace', hx_swap='outerHTML'):
+                    span(_('Always show information from all companies'))
+                    span(cls='vs-switch-track', aria_hidden='true')
 
     def user_menu(self, shell_state, user_preferences=None, *, opening=False):
         Preferences = Pool().get('cassini.preferences')
@@ -5243,6 +5256,7 @@ class ResolveUnsavedChanges(CassiniEndpoint):
     tab = fields.Char('Tab')
     action = fields.Char('Action')
     company = fields.Integer('Company')
+    company_filter = fields.Char('Company Filter')
     decision = fields.Char('Decision')
     view = fields.Char('View')
     direction = fields.Char('Direction')
@@ -5277,7 +5291,8 @@ class ResolveUnsavedChanges(CassiniEndpoint):
             engine.close_tab(self.tab, closing_all=True)
             Preferences = Pool().get('cassini.preferences')
             return Preferences(
-                render=False).continue_after_closing_tabs(engine, company)
+                render=False).continue_after_closing_tabs(
+                    engine, company, self.company_filter)
         elif self.action == 'new-record':
             engine.new_record(self.tab)
         elif self.action == 'duplicate':
@@ -8639,12 +8654,10 @@ def preferences_renderer(engine, view, state):
         root=parse_architecture(view))
 
 
-def checked_company(company_id, company_filter=None):
+def checked_company(company_id):
     # Recheck access on each request, including after a save/discard prompt.
     user = Pool().get('res.user')(Transaction().user)
-    if company_filter is None:
-        company_filter = Transaction().context.get('company_filter')
-    if company_id == 0 and company_filter == 'all':
+    if company_id == 0 and getattr(user, 'companies', ()):
         return 0
     for company in getattr(user, 'companies', ()):
         if company.id == company_id:
@@ -8659,23 +8672,31 @@ class SwitchCompany(CassiniEndpoint):
     _method = 'POST'
 
     company = fields.Integer('Company')
+    company_filter = fields.Char('Company Filter')
 
     @handle_endpoint_errors
     def render(self):
         pool = Pool()
         company = checked_company(self.company)
-        if (Transaction().context.get('company') or 0) == self.company:
+        context = Transaction().context
+        if self.company_filter and self.company_filter not in {'one', 'all'}:
+            raise ValueError(_('Company not available'))
+        if ((context.get('company') or 0) == self.company
+                and (not self.company_filter
+                    or self.company_filter == context.get('company_filter'))):
             return Response('', status=204)
-        warning = 'cassini.switch_company'
+        warning = ('cassini.switch_company_filter' if self.company_filter
+            else 'cassini.switch_company')
         if (self.engine.interface.tabs
                 and pool.get('res.user.warning').check(warning)):
             raise UserWarning(warning,
-                _('Changing company will close all open tabs.'),
+                _('Changing the company filter will close all open tabs.')
+                if self.company_filter else _('Changing company will close all open tabs.'),
                 _('Any unsaved changes will be reviewed before '
                     'each tab is closed.'))
         Preferences = pool.get('cassini.preferences')
         return Preferences(render=False).continue_after_closing_tabs(
-            self.engine, company)
+            self.engine, company, self.company_filter)
 
 
 class Preferences(CassiniEndpoint):
@@ -8731,7 +8752,8 @@ class Preferences(CassiniEndpoint):
             preferences = User.get_preferences(False)
             if 'company_filter' in preferences:
                 context = Transaction().context
-                preferences['company_filter'] = context['company_filter']
+                preferences['company_filter'] = (engine.workspace.company_context or {}).get(
+                    'company_filter', User(Transaction().user).company_filter)
                 for name in User.cassini_context_relations():
                     if name in (engine.workspace.company_context or {}):
                         preferences[name] = context.get(name)
@@ -8787,8 +8809,8 @@ class Preferences(CassiniEndpoint):
                 if mode not in {'one', 'all'}:
                     raise ValueError(_('Company not available'))
                 selection['company_filter'] = mode
-            company = checked_company(values.pop('company', context.get('company')) or 0,
-                selection.get('company_filter'))
+            company = checked_company(values.pop('company', context.get('company')) or 0)
+            selection['all_companies'] = not company
             user = User(Transaction().user)
             user.company = company or None
             if (company.id if company else None) != context.get('company'):
@@ -8824,7 +8846,12 @@ class Preferences(CassiniEndpoint):
             return Response('', headers={'HX-Redirect': url})
         return redirect(url, code=303)
 
-    def continue_after_closing_tabs(self, engine, company=None):
+    def continue_after_closing_tabs(self, engine, company=None, company_filter=None):
+        changes = {}
+        if company is not None:
+            changes['company'] = company.id if company else 0
+            if company_filter:
+                changes['company_filter'] = company_filter
         while engine.interface.tabs:
             tab = engine.interface.tabs[0]
             if has_unsaved_changes(tab):
@@ -8832,14 +8859,13 @@ class Preferences(CassiniEndpoint):
                 engine.save()
                 if company is not None:
                     return unsaved_changes_response(
-                        engine, tab, 'switch-company',
-                        {'company': company.id if company else 0})
+                        engine, tab, 'switch-company', changes)
                 return unsaved_changes_response(
                     engine, tab, 'open-preferences')
             engine.close_tab(tab['id'], closing_all=True)
 
         if company is not None:
-            return self.apply_preferences(engine, {'company': company.id if company else 0})
+            return self.apply_preferences(engine, changes)
 
         with div(id='modal', cls='vs-modal-host') as modal:
             modal.add(self.render_preferences(engine))
