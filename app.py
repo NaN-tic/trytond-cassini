@@ -7269,14 +7269,16 @@ class X2ManyAction(CassiniEndpoint):
                 selected = [self.item]
             state['selected'] = selected
         elif self.action == 'button':
+            view_type = state.get('view', modes[0])
             if (readonly or not relation_access['read']
                     or decode_value(tab.get('context', {})).get('_datetime')
-                    or state.get('view', modes[0]) != 'tree'):
+                    or view_type not in modes
+                    or (view_type == 'form' and self.item != current)):
                 raise ValueError(_('This relation field is read-only'))
             Relation = Pool().get(definition['relation'])
             with check_access():
                 relation_view, rows = renderer.x2many_rows(
-                    definition, attributes, relation_values, state, 'tree',
+                    definition, attributes, relation_values, state, view_type,
                     item_key=self.item)
                 row = next((r for r in rows if r['key'] == self.item), None)
                 if (not row or row['deleted'] or not row['id']
@@ -7289,7 +7291,7 @@ class X2ManyAction(CassiniEndpoint):
                         }), row, relation_view, endpoint='x2many', root=root)
                 if self.button not in Relation._buttons:
                     raise ValueError(_('Unknown button %s') % self.button)
-                for node in root.findall('button'):
+                for node in root.iter('button'):
                     if (node.get('name') == self.button
                             and node.get('type', 'class') == 'class'):
                         locked, _required, hidden = child.states({}, node.attrib)
