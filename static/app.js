@@ -1720,7 +1720,8 @@
         listen(document, "touchstart", event => {
             clearTimeout(timer);
             const source = event.target.closest(handle);
-            if (!source || event.touches.length !== 1) return;
+            if (!source || event.touches.length !== 1 ||
+                    event.target.closest("[data-column-resizer]")) return;
             timer = setTimeout(() => start(source.closest(item)), 400);
         }, {passive: true});
         listen(document, "touchmove", event => {
@@ -1748,6 +1749,33 @@
                 values: {source: source.dataset.tabId, target: target.dataset.tabId},
             });
         });
+
+    const columnHeader = "th[data-column-index]";
+    horizontalReorder(columnHeader, columnHeader, ".vs-table-wrap", (source, target) => {
+        const table = source.closest("table");
+        const order = JSON.parse(table.dataset.columnOrder);
+        const from = order.indexOf(Number(source.dataset.columnIndex));
+        const to = order.indexOf(Number(target.dataset.columnIndex));
+        order.splice(to, 0, order.splice(from, 1)[0]);
+        window.htmx.ajax("POST", table.dataset.moveUrl, {
+            source: table, swap: "none",
+            values: {tree: table.dataset.columnLayout, order: JSON.stringify(order)},
+        }).then(() => {
+            if (!table.isConnected) return;
+            // Keep editors and their values intact. Loader rows span the table.
+            const start = source.cellIndex;
+            const end = target.cellIndex;
+            const count = source.parentElement.cells.length;
+            for (const row of [table.querySelector(":scope > colgroup"), ...table.rows]) {
+                if (row.children.length !== count) continue;
+                const cell = row.children[start];
+                const destination = row.children[end];
+                if (start < end) destination.after(cell);
+                else destination.before(cell);
+            }
+            table.dataset.columnOrder = JSON.stringify(order);
+        });
+    });
 
     let compactView;
     function syncChatWindows() {

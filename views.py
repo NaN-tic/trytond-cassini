@@ -1,6 +1,7 @@
 import base64
 import calendar as month_calendar
 import json
+from hashlib import blake2s
 import mimetypes
 import re
 import unicodedata
@@ -1750,7 +1751,28 @@ class ViewRenderer:
                     value=values.get('value', ''),
                     placeholder=title, cls='vs-input')
 
-    def tree_columns(self, tab, root):
+    def tree_columns(self, tab, root, view=None, *, layout=None):
+        # Index the original XML nodes, including hidden fields, repeated
+        # fields and buttons. Never change the occurrence used for widths.
+        nodes = [node for node in root if node.tag in {'field', 'button'}]
+        if view is not None:
+            signature = [tab['model'], view.get('view_id'),
+                [(node.tag, node.get('name')) for node in nodes]]
+            key = blake2s(json.dumps(signature).encode(), digest_size=16).hexdigest()
+            # Embedded trees may be rendered outside the main screen.
+            context = Transaction().context.get('voyager_context')
+            engine = getattr(context, 'cassini_engine', None)
+            interface = self.interface or (engine and engine.interface)
+            orders = (interface.data['components'].get('column_orders', {})
+                if interface else {})
+            order = orders.get(key, ())
+            if len(order) != len(nodes):
+                order = list(range(len(nodes)))
+            if layout is not None:
+                layout.update(key=key, order=order, indexes={
+                        node: index for index, node in enumerate(nodes)})
+            nodes = [nodes[i] for i in order]
+
         tree_context = dict(Transaction().context)
         tree_context.update(decode_value(tab.get('context', {})))
         tree_context['context'] = dict(tree_context)
@@ -1771,9 +1793,8 @@ class ViewRenderer:
                 '1', 'true', 'yes'}
             ]
         all_columns = [
-            node for node in root
-            if node.tag in {'field', 'button'}
-            and node not in multiple_buttons
+            node for node in nodes
+            if node not in multiple_buttons
             and not (
                 node.tag == 'field'
                 and node.get('name') in excluded)
@@ -1910,7 +1931,9 @@ class ViewRenderer:
                 or relation_origin.get('editable', True))
             and not decode_value(
                 tab.get('context', {})).get('_datetime'))
-        all_columns, columns, multiple_buttons = self.tree_columns(tab, root)
+        layout = {}
+        all_columns, columns, multiple_buttons = self.tree_columns(
+            tab, root, view, layout=layout)
         if picker:
             columns = [node for node in columns if node.tag == 'field']
             multiple_buttons = []
@@ -1970,8 +1993,7 @@ class ViewRenderer:
             and int(tab.get('tree_next_offset') or 0) < int(
                 tab.get('tree_end_offset') or 0))
         first_field = next((
-                node.attrib['name']
-                for node in columns if node.tag == 'field'), None)
+                node for node in root if node.tag == 'field' and node in columns), None)
 
         def full_table():
             order = decode_value(tab.get('order')) or []
@@ -2004,6 +2026,10 @@ class ViewRenderer:
                 data_row_scope=(
                     f"{tree_target}:{view.get('view_id')}" if expanded_rows else None),
                 data_rows_expanded=str(expanded_rows).lower() if expandable else None,
+                data_column_layout=layout['key'] if fixed_rows is None else None,
+                data_column_order=json.dumps(layout['order']) if fixed_rows is None else None,
+                data_move_url=(self.pool.get('cassini.shell.control').url(
+                        action='move-column') if fixed_rows is None else None),
                 data_column_model=tab['model'] if fixed_rows is None else None,
                 data_column_resize_url=(ResizeTreeColumns.url()
                     if fixed_rows is None else None)) as tree_table:
@@ -2210,7 +2236,10 @@ class ViewRenderer:
                                 'ASC': 'ascending',
                                 'DESC': 'descending',
                                 }.get(column_sort)
-                            with th(aria_sort=column_aria_sort):
+                            with th(aria_sort=column_aria_sort,
+                                    draggable='true' if fixed_rows is None else None,
+                                    data_column_index=(str(layout['indexes'][node])
+                                        if fixed_rows is None else None)):
                                 if fixed_rows is not None:
                                     span(column_label, cls='vs-sort-label')
                                     continue
@@ -2556,7 +2585,7 @@ class ViewRenderer:
                                         name = node.attrib['name']
                                         with div(cls='vs-tree-cell'):
                                             toggle = None
-                                            if (name == first_field
+                                            if (node is first_field
                                                     and has_children):
                                                 toggle = button(
                                                     type='button',
@@ -2692,7 +2721,7 @@ class ViewRenderer:
                                                                 affix_attributes))
                                                         if tag is not None:
                                                             content.add(tag)
-                                            if (name == first_field
+                                            if (node is first_field
                                                     and view.get(
                                                         'field_childs')):
                                                 HierarchyWidget.row(
