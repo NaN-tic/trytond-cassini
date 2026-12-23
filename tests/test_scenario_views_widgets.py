@@ -169,6 +169,15 @@ class TestViewsWidgets(WebTestCase):
 
             View.create([{
                         'model': 'cassini.test.widget.child',
+                        'type': 'form',
+                        'data': (
+                            '<form><field name="name"/>'
+                            '<group id="workflow">'
+                            '<button name="review" string="Review"/>'
+                            '<button name="reopen" string="Reopen"/>'
+                            '</group></form>'),
+                        }, {
+                        'model': 'cassini.test.widget.child',
                         'type': 'tree',
                         'data': (
                             '<tree><field name="widget"/><field name="name"/>'
@@ -1406,6 +1415,11 @@ class TestViewsWidgets(WebTestCase):
             'button', name='Switch', exact=True).click()
         expect(one2many.locator('.vs-x2many-form')).to_be_visible()
         expect(one2many.locator('[data-field="widget"]')).to_have_count(0)
+        review_form = one2many.get_by_role('button', name='Review', exact=True)
+        review_form.click()
+        one2many.get_by_role('button', name='Reopen', exact=True).click()
+        expect(review_form).to_be_visible()
+        expect(text_input).to_have_value('Text draft without replacing the input')
         child_input = one2many.locator('[data-field="name"] input')
         expect(child_input).to_have_value('Beta Child One')
         with page.expect_response(
