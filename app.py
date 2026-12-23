@@ -4707,6 +4707,7 @@ class OpenMenu(CassiniEndpoint):
     _url = '/open/menu/<int:menu>'
 
     menu = fields.Integer('Menu')
+    new_tab = fields.Boolean('New Tab')
 
     @handle_endpoint_errors
     def render(self):
@@ -4714,7 +4715,7 @@ class OpenMenu(CassiniEndpoint):
         if login:
             return login
         engine = self.engine
-        tab = engine.open_menu(self.menu)
+        tab = engine.open_menu(self.menu, reuse=not self.new_tab)
         if isinstance(tab, Response):
             return tab
         if tab is None:
@@ -5194,6 +5195,7 @@ class ActivateTab(CassiniEndpoint):
     _url = '/tab/<string:tab>'
 
     tab = fields.Char('Tab')
+    new_tab = fields.Boolean('New Tab')
 
     @handle_endpoint_errors
     def render(self):
@@ -5213,7 +5215,11 @@ class ActivateTab(CassiniEndpoint):
             # client claim or copy the workspace before changing its focus.
             Shell = Pool().get('cassini.shell')
             return Shell().tag()
-        engine.activate_tab(self.tab)
+        source = engine.interface.get_tab(self.tab)
+        if self.new_tab and source['kind'] == 'window' and not source.get('relation_modal'):
+            engine.reopen_window(source)
+        else:
+            engine.activate_tab(self.tab)
         return workspace_response(engine, {
                 'HX-Push-Url': active_workspace_url(engine)})
 

@@ -4437,6 +4437,10 @@ class WorkspaceRenderer:
                     action='move-tab'),
                 cls='vs-tabs vs-tab-strip',
                 aria_label=_('Open tabs')) as tabs:
+            with button(
+                    type='button', cls='vs-tab-scroll', hidden=True,
+                    aria_label=_('Previous tab'), title=_('Previous tab')):
+                icon('back')
             with ul(cls='vs-tab-list', role='tablist'):
                 for tab in self.interface.tabs:
                     if (tab.get('kind') == 'wizard'
@@ -4459,7 +4463,7 @@ class WorkspaceRenderer:
                                 span(cls='vs-window-title-caret')
                         tab_title = button(
                             type='button',
-                            role='tab',
+                            role='tab', title=tab['title'],
                             aria_selected=str(
                                 tab['id'] == active_tab).lower(),
                             cls='vs-tab-title', draggable='true',
@@ -4486,4 +4490,8 @@ class WorkspaceRenderer:
                             hx_post=CloseTab.url(tab=tab['id']),
                             hx_target='#workspace',
                             hx_swap='outerHTML')
+            with button(
+                    type='button', cls='vs-tab-scroll', hidden=True,
+                    aria_label=_('Next tab'), title=_('Next tab')):
+                icon('forward')
         return tabs
