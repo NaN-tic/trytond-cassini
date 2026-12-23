@@ -1184,7 +1184,8 @@ class CassiniEngine:
                     raise ValueError(_('Unknown field %s') % field_name)
                 definition = view['fields'][field_name]
                 value = self.parse_value(
-                    Model._fields[field_name], raw_value, definition, values=values)
+                    Model._fields[field_name], raw_value, definition,
+                    values=values, view=view)
                 setattr(record, field_name, value)
                 changed.add(field_name)
             if changed:
@@ -1437,7 +1438,7 @@ class CassiniEngine:
         definition = view.get('fields', {}).get(field_name, {})
         values = decode_value(tab.get('values', {}))
         value = self.parse_value(
-            Model._fields[field_name], raw_value, definition, tab=tab, values=values)
+            Model._fields[field_name], raw_value, definition, tab=tab, values=values, view=view)
         record = Model(**self._record_values(Model, values))
         before = encode_value(self._wizard_values(record))
         setattr(record, field_name, value)
@@ -1658,7 +1659,7 @@ class CassiniEngine:
             self.save()
             return state, {field_name}
         value = self.parse_value(
-            User._fields[field_name], raw_value, definition, values=values)
+            User._fields[field_name], raw_value, definition, values=values, view=view)
         record_values = self._record_values(User, values)
         for name in list(record_values):
             if (view.get('fields', {}).get(name, {}).get('type')
@@ -3146,8 +3147,17 @@ class CassiniEngine:
             name for name in immediate if name not in later
             ] + later
 
-    def parse_value(self, field, value, definition=None, *, tab=None, values=None):
+    def parse_value(self, field, value, definition=None, *, tab=None, values=None, view=None):
         definition = definition or {}
+        # Wizard, context and preference forms submit field definitions
+        # without the XML attributes available on ordinary record edits.
+        if (view and field._type in {'numeric', 'float', 'integer'}
+                and 'factor' not in definition and 'factor' in (view.get('arch') or '')):
+            root = ElementTree.fromstring(view['arch'])
+            for node in root.iter('field'):
+                if node.get('name') == field.name:
+                    definition = dict(definition, factor=node.get('factor'))
+                    break
         part = definition.get('widget')
         if field._type in {'datetime', 'timestamp'} and part in {'date', 'time'}:
             if not value:
@@ -3221,20 +3231,20 @@ class CassiniEngine:
             if kind in {'char', 'text'}:
                 return ''
             return None
-        if kind == 'integer':
-            result = int(value)
-            return int(result * float(definition.get('factor', 1) or 1))
-        if kind == 'float':
-            return (
-                float(value)
-                * float(definition.get('factor', 1) or 1))
-        if kind == 'numeric':
+        if kind in {'integer', 'float', 'numeric'}:
             try:
-                return (
-                    Decimal(value)
-                    * Decimal(str(definition.get('factor', 1) or 1)))
+                result = Decimal(str(value))
+                if definition.get('factor'):
+                    factor = Decimal(str(definition['factor']))
+                    if factor and factor != 1:
+                        result /= factor
             except InvalidOperation as exception:
                 raise ValueError(_('Invalid decimal value')) from exception
+            if kind == 'integer':
+                return int(result)
+            if kind == 'float':
+                return float(result)
+            return result
         if kind in {'date', 'datetime', 'timestamp', 'time'}:
             context = self.context()
             if kind == 'date':
