@@ -1914,12 +1914,11 @@ class WidgetRenderer:
             relation_view.get('arch') or '<tree/>')
         inline_create = (
             widget == 'one2many'
-            and view_type == 'tree'
-            and relation_root.attrib.get('editable') in {
-                '1', 'top', 'bottom'}
-            and str(relation_root.attrib.get(
-                    'creatable', '1')).lower()
-            not in {'0', 'false', 'no'})
+            and (view_type == 'form' or (
+                view_type == 'tree'
+                and relation_root.attrib.get('editable') in {'1', 'top', 'bottom'}
+                and str(relation_root.attrib.get('creatable', '1')).lower()
+                not in {'0', 'false', 'no'})))
         row_keys = [row['key'] for row in rows]
         current = state.get('current')
         if current not in row_keys:
