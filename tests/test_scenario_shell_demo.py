@@ -318,7 +318,9 @@ class TestShellDemo(WebTestCase):
         expect(page.locator('.vs-brand-title')).to_have_count(0)
         expect(page.get_by_role(
             'menuitem', name='Help')).to_have_count(0)
-        page.get_by_role('menuitem', name='Demo').click()
+        expect(page.locator('.vs-user-menu')).to_be_visible()
+        expect(page.get_by_role('menuitem', name='Demo')).to_have_count(0)
+        page.goto(f'{self.base_url}/{self.database}/cassini/demo')
         expect(page.get_by_text(
                 'This page uses no Tryton XML view')).to_be_visible()
         title = page.locator('#demo-title')

@@ -1884,7 +1884,6 @@ class Shell(CassiniEndpoint):
         Preferences = Pool().get('cassini.preferences')
         Logout = Pool().get('cassini.logout')
         ShellControl = Pool().get('cassini.shell.control')
-        Demo = Pool().get('cassini.demo')
         expanded = bool(shell_state.get('user_menu'))
         user = Pool().get('res.user')(Transaction().user)
         avatar_url = (user_preferences.get('avatar_url')
@@ -2019,12 +2018,6 @@ class Shell(CassiniEndpoint):
                                 hx_target='#workspace',
                                 hx_swap='outerHTML'):
                             icon('notification')
-                        with a(
-                                href=Demo.url(),
-                                title=_('Demo'),
-                                aria_label=_('Demo'),
-                                role='menuitem'):
-                            icon('public')
                         with button(
                                 type='button', role='menuitem',
                                 title=_('Sessions'), aria_label=_('Sessions'),
