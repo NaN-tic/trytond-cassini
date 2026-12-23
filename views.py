@@ -3297,7 +3297,9 @@ class ViewRenderer:
                 attributes['_state_readonly'] = state_readonly
                 attributes['_layout_style'] = layout_style
                 parent.add(self.record_button(
-                        tab, record, attributes, renderer))
+                        tab, record, attributes, renderer,
+                        origin=tab.get('relation_origin')
+                        if renderer.endpoint == 'x2many' else None))
             elif child.tag == 'link':
                 if record.get('id'):
                     control = self.form_link(
