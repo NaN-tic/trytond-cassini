@@ -686,6 +686,8 @@ class WidgetRenderer:
             if widget in self.preserved_widgets:
                 swap = 'none'
         return {
+            'data_record_editor': ('true' if self.endpoint in {'record', 'x2many'}
+                and widget in self.preserved_widgets | {'timedelta'} else None),
             'hx_post': url,
             'hx_trigger': trigger,
             'hx_target': target,

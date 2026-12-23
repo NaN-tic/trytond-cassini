@@ -125,6 +125,14 @@ class TestFieldRoundtrips(WebTestCase):
         expect(page.locator('.vs-field-modified')).to_have_count(0)
         name.focus()
         expect(name).to_have_css('border-bottom-color', 'rgb(128, 191, 242)')
+        save = page.get_by_role('button', name='Save', exact=True)
+        expect(save).to_be_disabled()
+        name.fill('Immediate shortcut')
+        with page.expect_response('**/records/save'):
+            name.press('Control+s')
+        expect(save).to_be_disabled()
+        with Transaction().start(self.database, 1):
+            self.assertEqual(Group.search([('name', '=', 'Immediate shortcut')], count=True), 1)
         name.fill('Last edit before closing')
         page.locator('.vs-tab-close').click()
         dialog = page.get_by_role('alertdialog', name='Unsaved changes')

@@ -2586,6 +2586,9 @@
             }
             return false;
         }
+        if (action === "save" && screen.contains(document.activeElement)) {
+            updatePendingSave(document.activeElement);
+        }
         const target = (
             screen.querySelector(
                 `.vs-toolbar-actions ` +
@@ -6878,6 +6881,28 @@
     const deferredScreenActions = new Set();
     const pendingFieldRequests = new WeakMap();
 
+    // Show the local change without parsing a partially typed date or
+    // number. A save still goes through deferActionUntilFieldsAreStored.
+    let pendingSaveTimer;
+    function updatePendingSave(editor) {
+        if (!editor.matches("[data-record-editor]:enabled") || editor.readOnly) return;
+        const screen = editor.closest(".vs-screen");
+        if (!screen) return;
+        const changed = editor.value !== (editor.dataset.serverValue ?? editor.defaultValue);
+        for (const button of screen.querySelectorAll("[data-save-on-input]")) {
+            button.disabled = !changed;
+        }
+    }
+
+    listen(document, "input", event => {
+        const editor = event.target;
+        if (event.isComposing || !editor.matches?.("[data-record-editor]")) return;
+        window.clearTimeout(pendingSaveTimer);
+        pendingSaveTimer = window.setTimeout(() => {
+            if (editor.isConnected) updatePendingSave(editor);
+        }, 300);
+    });
+
     function editorValue(editor) {
         return editor?.value ?? "";
     }
@@ -6928,6 +6953,7 @@
             fieldRequest.editor.dataset.serverValue = fieldRequest.value;
             delete fieldRequest.editor.dataset.draftPending;
             retryDelays.delete(fieldRequest.editor);
+            updatePendingSave(fieldRequest.editor);
         } else if (fieldRequest.editor.dataset.draftPending === "retry" &&
                 (!event.detail.xhr?.status || unavailable.has(event.detail.xhr.status))) {
             fieldRequest.editor.dataset.draftPending = "true";
@@ -6962,7 +6988,9 @@
                 editor.matches("input[hx-post], textarea[hx-post]") &&
                 editorValue(editor) !== (
                     editor.dataset.serverValue ?? editor.defaultValue ?? "")) {
-            editor.dispatchEvent(new Event("change", {bubbles: true}));
+            const flush = action.dataset.shortcutAction === "save" &&
+                editor.dataset.draftPending && editor.matches("[data-record-editor]");
+            editor.dispatchEvent(new Event(flush ? "cassini-flush" : "change", {bubbles: true}));
         }
         if (!owner.querySelector(".htmx-request") &&
                 !owner.dataset.pendingFieldRequests) {
@@ -7013,6 +7041,10 @@
                         candidate => candidate.getAttribute(method) === url);
             }
             deferredScreenActions.delete(key);
+            // An invalid edit must not retry indefinitely or save the old value.
+            if (shortcut === "save" && editor?.isConnected &&
+                    editor.matches("[data-record-editor]") &&
+                    editor.value !== editor.dataset.serverValue) return;
             if (currentAction && !currentAction.disabled) {
                 currentAction.click();
             }
