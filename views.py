@@ -4401,6 +4401,8 @@ class WorkspaceRenderer:
             active_tab = active.get('return_tab')
         with nav(
                 id='workspace-tabs',
+                data_move_url=self.pool.get('cassini.shell.control').url(
+                    action='move-tab'),
                 cls='vs-tabs vs-tab-strip',
                 aria_label=_('Open tabs')) as tabs:
             with ul(cls='vs-tab-list', role='tablist'):
@@ -4428,7 +4430,7 @@ class WorkspaceRenderer:
                             role='tab',
                             aria_selected=str(
                                 tab['id'] == active_tab).lower(),
-                            cls='vs-tab-title',
+                            cls='vs-tab-title', draggable='true',
                             data_screen_owner=(
                                 'screen-' + active_tab
                                 if active_tab else None),

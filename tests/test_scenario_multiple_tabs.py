@@ -109,6 +109,18 @@ class TestMultipleTabs(WebTestCase):
 
         expect(page.locator('#workspace-tabs .vs-tab-active')).to_have_css(
             'background-color', 'rgb(223, 223, 223)')
+        titles = page.locator('#workspace-tabs .vs-tab-title')
+        original = titles.first.get_attribute('hx-post')
+        with page.expect_response('**/shell/move-tab'):
+            titles.first.drag_to(titles.last)
+        expect(titles.last).to_have_attribute('hx-post', original)
+        expect(titles.first).to_have_attribute('aria-selected', 'true')
+        page.reload(wait_until='domcontentloaded')
+        expect(titles.last).to_have_attribute('hx-post', original)
+        expect(second_name).to_have_value('Second unsaved tab')
+        with page.expect_response('**/shell/move-tab'):
+            titles.last.drag_to(titles.first)
+        expect(titles.first).to_have_attribute('hx-post', original)
         first_tab = page.locator('.vs-tab-title').nth(0)
         first_url = first_tab.get_attribute('hx-post')
         first_location = re.compile(re.escape(first_url) + '#model=res.group$')
