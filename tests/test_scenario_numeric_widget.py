@@ -99,7 +99,7 @@ class TestNumericWidget(WebTestCase):
 
         numeric = page.locator('[data-field="numeric_value"]')
         expect(numeric.locator('[data-numeric-display]')).to_have_value(
-            '1,234,567.50')
+            '1,234,567.5000')
         expect(numeric.locator('[data-numeric-editor]')).to_be_hidden()
 
         readonly = page.locator('[data-field="monetary_value"]')

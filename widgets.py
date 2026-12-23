@@ -12,6 +12,7 @@ from dominate.tags import (
     select, span, textarea, ul)
 from trytond import __series__
 from trytond.model import DictSchemaMixin, fields
+from trytond.model.exceptions import AccessError
 from trytond.modules.xgettext import _
 from trytond.pool import Pool
 from trytond.pyson import PYSONDecoder
@@ -619,6 +620,23 @@ class WidgetRenderer:
             '0', 'false', 'no'}
         digits = self.evaluate(
             attributes.get('digits', definition.get('digits')))
+        if isinstance(digits, str):
+            # Tryton delegates precision to a related unit or currency.
+            field = self.Model._fields.get(digits)
+            identifier = self.record_context.get(digits)
+            digits = None
+            if (field and field._type in {'many2one', 'one2one'}
+                    and isinstance(identifier, int) and identifier > 0):
+                key = ('digits', field.model_name, identifier)
+                if key not in self.render_cache:
+                    Target = self.pool.get(field.model_name)
+                    try:
+                        self.render_cache[key] = (
+                            Target(identifier).get_digits()
+                            if 'get_digits' in Target.__rpc__ else None)
+                    except AccessError:
+                        self.render_cache[key] = None
+                digits = self.render_cache[key]
         if isinstance(digits, (list, tuple)) and len(digits) > 1:
             digits = digits[1]
         else:
@@ -626,6 +644,8 @@ class WidgetRenderer:
         if digits is not None and factor != 1:
             shift = math.floor(math.log10(abs(factor)) + .5)
             digits = max(0, digits - shift)
+        if digits == 0 and isinstance(value, float) and value.is_integer():
+            value = int(value)  # Keep the unformatted editor free of trailing .0 too.
         return value, digits, grouping
 
     def localized_number(self, value, digits, grouping):
