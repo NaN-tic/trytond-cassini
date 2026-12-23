@@ -8145,6 +8145,7 @@ td > .vs-tree-content {
     }
 }
 
+th[data-column-index],
 #workspace-tabs .vs-tab-title {
     user-select: none;
     -webkit-touch-callout: none;
@@ -8154,10 +8155,12 @@ td > .vs-tree-content {
     opacity: .5;
 }
 
+.vs-table th.vs-insert-left,
 .vs-insert-left {
     box-shadow: inset 3px 0 var(--vs-primary);
 }
 
+.vs-table th.vs-insert-right,
 .vs-insert-right {
     box-shadow: inset -3px 0 var(--vs-primary);
 }

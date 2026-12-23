@@ -138,6 +138,14 @@ class TestPartyEmbeddedEditing(WebTestCase):
                 'table => table.outerHTML.slice(0, 500)'))
         contact_rows = contacts.locator('.vs-x2many-row')
         expect(contact_rows).to_have_count(1)
+        headers = contacts.locator('thead th[data-column-index]')
+        first = headers.first.get_attribute('data-column-index')
+        with page.expect_response('**/shell/move-column'):
+            headers.first.drag_to(headers.nth(1))
+        expect(headers.nth(1)).to_have_attribute('data-column-index', first)
+        with page.expect_response('**/shell/move-column'):
+            headers.nth(1).drag_to(headers.first)
+        expect(headers.first).to_have_attribute('data-column-index', first)
         contact_value = contact_rows.first.locator(
             '[data-field="value"] input')
         expect(contact_value).to_be_editable()
