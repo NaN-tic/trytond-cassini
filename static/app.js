@@ -3586,8 +3586,9 @@
             } catch {}
             pushActive = enable;
             button.dataset.pushEnabled = String(enable);
-            button.textContent = enable ? tr("Disable notifications on this device")
-                : tr("Enable notifications on this device");
+            if (button.matches('[role="switch"]')) {
+                button.setAttribute("aria-checked", String(enable));
+            }
             if (!restoring) showClientNotice(enable ? tr("Notifications enabled on this device.")
                 : tr("Notifications disabled on this device."));
             return true;
@@ -5723,7 +5724,7 @@
             }
         }
         const userItem = event.target.closest(
-            ".vs-user-menu [role='menuitem']");
+            ".vs-user-menu :is([role='menuitem'], [data-push-scope])");
         if (userItem?.hasAttribute("data-push-scope")) {
             changePushSubscription(userItem);
             return;

@@ -3603,8 +3603,8 @@ msgid "Enable notifications on this device"
 msgstr "Activar las notificaciones en este dispositivo"
 
 msgctxt "xgettext:x:"
-msgid "Disable notifications on this device"
-msgstr "Desactivar las notificaciones en este dispositivo"
+msgid "Notifications on this device"
+msgstr "Notificaciones en este dispositivo"
 
 msgctxt "xgettext:x:"
 msgid "Notifications enabled on this device."

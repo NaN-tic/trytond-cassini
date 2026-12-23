@@ -87,7 +87,7 @@ class TestWebPush(WebTestCase):
         offer.get_by_role('button', name='Not now').click()
         expect(offer).to_have_count(0)
         menu = page.get_by_role('button', name='User menu')
-        toggle = page.locator('.vs-user-menu [data-push-scope]')
+        toggle = page.get_by_role('switch', name='Notifications on this device')
 
         def setup_request(response):
             return (response.url == endpoint and
@@ -98,7 +98,7 @@ class TestWebPush(WebTestCase):
         setup.value.finished()
         menu.click()
         expect(offer).to_have_count(0)
-        expect(toggle).to_have_text('Enable notifications on this device')
+        expect(toggle).not_to_be_checked()
         page.evaluate("""() => {
             Object.defineProperty(Notification, 'permission', {value: 'denied'});
         }""")
@@ -147,7 +147,7 @@ class TestWebPush(WebTestCase):
             menu.click()
             toggle.click()
         expect(offer).to_have_count(0)
-        expect(toggle).to_have_text('Disable notifications on this device')
+        expect(toggle).to_be_checked()
         self.assertEqual(page.evaluate(
                 'async () => (await navigator.serviceWorker.ready).scope'),
             self.base_url + scope)
@@ -214,10 +214,10 @@ class TestWebPush(WebTestCase):
         expect(page.locator('.vs-notification-badge')).to_have_count(0)
         self.assertEqual(page.request.get(url).status, 404)
         menu.click()
-        expect(toggle).to_have_text('Disable notifications on this device')
+        expect(toggle).to_be_checked()
         page.evaluate('PushManager.prototype.getSubscription = async () => null')
         toggle.click()
-        expect(toggle).to_have_text('Enable notifications on this device')
+        expect(toggle).not_to_be_checked()
         with Transaction().start(self.database, 1):
             self.assertEqual(Subscription.search_count([]), 0)
 
@@ -231,7 +231,7 @@ class TestWebPush(WebTestCase):
             }''')
         setup.value.finished()
         expect(offer).to_have_count(0)
-        expect(toggle).to_have_text('Enable notifications on this device')
+        expect(toggle).not_to_be_checked()
         self.assertEqual(page.request.post(
                 endpoint, data=device, headers=headers).status, 204)
         # A queued notification may already have been read on another device.
