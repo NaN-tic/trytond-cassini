@@ -16,6 +16,7 @@ from trytond.cache import Cache
 from trytond.model import ModelSQL, ModelView, Unique, fields
 from trytond.modules.xgettext import _
 from trytond.modules.voyager.voyager import Component
+from trytond.pool import Pool
 from trytond.transaction import Transaction, without_check_access
 from werkzeug.wrappers import Response
 
@@ -292,15 +293,28 @@ class Workspace(ModelSQL, ModelView):
         'www.session', 'Session', required=True, ondelete='CASCADE')
     user = fields.Many2One(
         'res.user', 'User', required=True, ondelete='CASCADE')
-    state = fields.Dict(None, 'State', required=True)
+    window = fields.Char('Window', required=True)
     revision = fields.Integer('Revision', required=True)
+    company_context = fields.Dict(None, 'Company Context')
+    state = fields.Dict(None, 'State', required=True)
+
+    @staticmethod
+    def default_window():
+        return 'main'
+
+    @classmethod
+    def __register__(cls, module_name):
+        table = cls.__table_handler__(module_name)
+        if not table.column_exist('window'):
+            table.drop_constraint('session_unique')
+        super().__register__(module_name)
 
     @classmethod
     def __setup__(cls):
         super().__setup__()
         table = cls.__table__()
         cls._sql_constraints += [
-            ('session_unique', Unique(table, table.session),
+            ('session_window_unique', Unique(table, table.session, table.window),
                 WORKSPACE_SESSION_UNIQUE),
             ]
 
@@ -314,36 +328,90 @@ class Workspace(ModelSQL, ModelView):
 
     @classmethod
     def get(cls, session, user):
-        cached = _WORKSPACE_CACHE.get(session.id)
+        window = Transaction().context.get('_cassini_window', 'main')
+        key = (session.id, window)
+        cached = _WORKSPACE_CACHE.get(key)
         if cached and cached[1] == user.id:
             return cls(cached[0])
         workspaces = cls.search([
                 ('session', '=', session.id),
+                ('window', '=', window),
                 ], limit=1)
         if workspaces:
             workspace, = workspaces
             if workspace.user != user:
+                workspace.company_context = None
                 workspace.user = user
                 workspace.state = empty_state()
                 workspace.revision = workspace.revision + 1
                 workspace.save()
             _WORKSPACE_CACHE.set(
-                session.id, (workspace.id, user.id))
+                key, (workspace.id, user.id))
             return workspace
+        if window != 'main':
+            return None
         workspace = cls(
+            window=window,
             session=session,
             user=user,
             state=empty_state(),
             revision=0)
         workspace.save()
         _WORKSPACE_CACHE.set(
-            session.id, (workspace.id, user.id))
+            key, (workspace.id, user.id))
         return workspace
 
     @classmethod
     def delete(cls, workspaces):
         super().delete(workspaces)
         _WORKSPACE_CACHE.clear()
+
+    def window_context(self):
+        User = Pool().get('res.user')
+        if 'company' not in User._fields:
+            return {}
+        user = User(self.user.id)
+        selection = self.company_context
+        if selection is None:
+            selection = {'company': user.company.id if user.company else 0,
+                'employee': user.employee.id if user.employee else None}
+            self.company_context = selection
+            self.save()
+        company_filter = selection.get('company_filter', user.company_filter)
+        company = selection.get('company') or None
+        employee = selection.get('employee')
+        companies = {c.id: c for c in user.companies}
+        employees = {e.id: e for e in user.employees}
+        if ((company and company not in companies)
+                or (not company and company_filter != 'all' and user.company)):
+            # Never render cached records from a company no longer available.
+            self.state = empty_state()
+            company = user.company.id if user.company in companies.values() else None
+            employee = None
+            company_filter = user.company_filter
+            selection = self.company_context = {'company': company or 0}
+            self.save()
+        context = {'company_filter': company_filter}
+        if user.company != companies.get(company):
+            user.company = companies.get(company)
+            user.on_change_company()
+            for name, value in user._default_values.items():
+                if name in User._context_fields and name not in {
+                        'company', 'employee', 'company_filter', 'language', 'groups'}:
+                    context[name] = value
+        for name in User.cassini_context_relations() & selection.keys():
+            context[name] = selection[name] or None
+            context[name + '.rec_name'] = None
+        if employee not in employees or employees[employee].company != companies.get(company):
+            employee = None
+        context.update(company=company, employee=employee,
+            _cassini_user=user.id,
+            _companies=tuple(companies) if company_filter == 'all'
+            else ((company,) if company else ()))
+        for name, record in [('company', companies.get(company)),
+                ('employee', employees.get(employee))]:
+            context[name + '.rec_name'] = record.rec_name if record else None
+        return context
 
     def interface(self):
         return InterfaceState(decode_value(self.state))

@@ -49,7 +49,7 @@ class TranslationTestCase(unittest.TestCase):
                 'msg_expanded_tree_unique':
                     'A tree can only be expanded once per user.',
                 WORKSPACE_SESSION_UNIQUE.removeprefix('cassini.'):
-                    'A Cassini session can only have one workspace.',
+                    'Each browser window must have a unique workspace within its session.',
                 })
 
     def test_all_messages_are_translated(self):

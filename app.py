@@ -1320,6 +1320,16 @@ class CassiniEndpoint(CassiniComponent, Endpoint):
     _cached = False
     _method = ['GET', 'POST']
 
+    @classmethod
+    def url(cls, **kwargs):
+        url = super().url(**kwargs)
+        window = Transaction().context.get('_cassini_window', 'main')
+        prefix = cls.web_prefix()
+        if (window != 'main' and prefix and url.startswith(prefix + '/')
+                and not cls._url.startswith(('/asset/', '/login', '/logout'))):
+            return f'{prefix}/w/{window}' + url[len(prefix):]
+        return url
+
     def __init__(self, *args, **kwargs):
         request = current_request()
         if request:
@@ -1670,7 +1680,8 @@ class Login(CassiniEndpoint):
         session = bind_workspace(request, self.session, user_id,
             cassini_session_id(Transaction().database.name, token))
         if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
-            response = Response(status=204, headers={'X-Cassini-Location': target})
+            response = Response(status=204, headers={
+                'X-Cassini-Location': target, 'X-Cassini-User': str(user_id)})
         else:
             response = redirect(target, code=303)
         remember_workspace(response, session)
@@ -1810,7 +1821,7 @@ class Shell(CassiniEndpoint):
         transaction = Transaction()
         user = User(transaction.user)
         companies = user.companies
-        allow_empty = user.company_filter == 'all'
+        allow_empty = transaction.context.get('company_filter') == 'all'
         if not companies or (len(companies) < 2 and not allow_empty):
             return
         pool = Pool()
@@ -2274,6 +2285,13 @@ class ShellControl(CassiniEndpoint):
 
     @handle_endpoint_errors
     def render(self):
+        if self.action in {'fork', 'blank'}:
+            if current_request().method != 'POST':
+                return Response(status=405)
+            workspace = self.engine.new_window(copy_tabs=self.action == 'fork',
+                active=current_request().args.get('active'))
+            return Response(f'{self.web_prefix()}/w/{workspace.window}/app',
+                mimetype='text/plain')
         state = self.engine.interface.component('shell', {
                 'panel': 'none',
                 'theme': 'system',
@@ -2358,7 +2376,7 @@ class Sessions(CassiniEndpoint):
             ('user', '=', user),
             ('session.system_user', '=', user),
             ('session.site', '=', self.session.site.id),
-            ('session', '!=', self.session.id),
+            ('id', '!=', engine.workspace.id),
             ]
         request = current_request()
         if request.method == 'POST':
@@ -2369,12 +2387,11 @@ class Sessions(CassiniEndpoint):
         opened = {tab['id'] for tab in interface.tabs}
         sessions = []
         for workspace in others:
+            if workspace.company_context != engine.workspace.company_context:
+                continue
             # Wizard sessions and modal editors belong to the source browser.
             tabs = [tab for tab in workspace.state.get('tabs', ())
-                if tab.get('kind') in {'window', 'dashboard', 'url'}
-                and not tab.get('relation_modal')
-                and not tab.get('resource_relation')
-                and tab['id'] not in opened and engine.can_read_tab(tab)]
+                if tab['id'] not in opened and engine.can_copy_tab(tab)]
             if tabs:
                 sessions.append((workspace, tabs))
 
@@ -4869,8 +4886,9 @@ class ShareTabLink(CassiniEndpoint):
             payload = encode_shared_tab(tab)
         except ValueError as error:
             return Response(str(error), status=400, content_type='text/plain')
-        return Response(Pool().get('cassini.share.tab').url(payload=payload),
-            content_type='text/plain', headers={'Cache-Control': 'no-store'})
+        with Transaction().set_context(_cassini_window='main'):
+            link = Pool().get('cassini.share.tab').url(payload=payload)
+        return Response(link, content_type='text/plain', headers={'Cache-Control': 'no-store'})
 
 
 class ShareTab(CassiniEndpoint):
@@ -4886,6 +4904,12 @@ class ShareTab(CassiniEndpoint):
             ShareLogin = Pool().get('cassini.share.login')
             return redirect(ShareLogin.url(payload=self.payload))
         engine = self.engine
+        # A shared link may be opened in a new browser tab. Isolate it
+        # before open_shared_window replaces the current list of tabs.
+        if not is_htmx_request() and engine.interface.tabs:
+            workspace = engine.new_window()
+            with Transaction().set_context(_cassini_window=workspace.window):
+                return redirect(type(self).url(payload=self.payload))
         dashboard = DASHBOARD_SHARE.fullmatch(self.payload)
         if dashboard:
             if not optional_model('babi.dashboard'):
@@ -4898,6 +4922,9 @@ class ShareTab(CassiniEndpoint):
         else:
             engine.open_shared_window(decode_shared_tab(self.payload))
         if not is_htmx_request():
+            if engine.workspace.window != 'main' and engine.interface.active_tab:
+                return redirect(Pool().get('cassini.activate.tab').url(
+                    tab=engine.interface.active_tab['id']))
             return Pool().get('cassini.shell')().tag()
         return workspace_response(engine, {
                 'HX-Push-Url': Pool().get(
@@ -5091,10 +5118,12 @@ class ActivateTab(CassiniEndpoint):
                 return workspace_response(engine, {
                         'HX-Replace-Url': active_workspace_url(engine)})
             return redirect(active_workspace_url(engine))
-        engine.activate_tab(self.tab)
         if not is_htmx_request():
+            # A bookmark may be opening in another browser tab. Let the
+            # client claim or copy the workspace before changing its focus.
             Shell = Pool().get('cassini.shell')
             return Shell().tag()
+        engine.activate_tab(self.tab)
         return workspace_response(engine, {
                 'HX-Push-Url': active_workspace_url(engine)})
 
@@ -8531,10 +8560,12 @@ def preferences_renderer(engine, view, state):
         root=parse_architecture(view))
 
 
-def checked_company(company_id):
+def checked_company(company_id, company_filter=None):
     # Recheck access on each request, including after a save/discard prompt.
     user = Pool().get('res.user')(Transaction().user)
-    if company_id == 0 and getattr(user, 'company_filter', None) == 'all':
+    if company_filter is None:
+        company_filter = Transaction().context.get('company_filter')
+    if company_id == 0 and company_filter == 'all':
         return 0
     for company in getattr(user, 'companies', ()):
         if company.id == company_id:
@@ -8618,7 +8649,15 @@ class Preferences(CassiniEndpoint):
         if engine.interface.data.get('preferences_open'):
             state = engine.interface.component('preferences')
         else:
-            state = engine.open_preferences(User.get_preferences(False))
+            preferences = User.get_preferences(False)
+            if 'company_filter' in preferences:
+                context = Transaction().context
+                preferences['company_filter'] = context['company_filter']
+                for name in User.cassini_context_relations():
+                    if name in (engine.workspace.company_context or {}):
+                        preferences[name] = context.get(name)
+                        preferences.pop(name + '.rec_name', None)
+            state = engine.open_preferences(preferences)
         renderer = preferences_renderer(engine, view, state)
         root = renderer.root
         view_renderer = ViewRenderer(self.engine.interface)
@@ -8658,6 +8697,38 @@ class Preferences(CassiniEndpoint):
         return backdrop
 
     def apply_preferences(self, engine, values):
+        User = Pool().get('res.user')
+        relations = (User.cassini_context_relations()
+            if hasattr(User, 'cassini_context_relations') else set())
+        if (relations | {'company', 'employee', 'company_filter'}) & values.keys():
+            context = Transaction().context
+            selection = dict(engine.workspace.company_context or {})
+            if 'company_filter' in values:
+                mode = values.pop('company_filter')
+                if mode not in {'one', 'all'}:
+                    raise ValueError(_('Company not available'))
+                selection['company_filter'] = mode
+            company = checked_company(values.pop('company', context.get('company')) or 0,
+                selection.get('company_filter'))
+            user = User(Transaction().user)
+            user.company = company or None
+            if (company.id if company else None) != context.get('company'):
+                user.on_change_company()
+                for name in relations:
+                    selection.pop(name, None)
+            changed = relations & values.keys()
+            if changed:
+                for name in changed:
+                    setattr(user, name, values.pop(name) or None)
+                    record = getattr(user, name)
+                    selection[name] = record.id if record else 0
+                User._validate([user], changed)
+            employee = values.pop('employee', user.employee.id if user.employee else None)
+            if employee and not any(e.id == employee and e.company == user.company
+                    for e in user.employees):
+                raise ValueError(_('Company not available'))
+            selection.update(company=company.id if company else 0, employee=employee or None)
+            engine.workspace.company_context = selection
         if values:
             # Tryton's set_preferences RPC restricts updates to the current
             # user's preference fields, even without res.user write access.
@@ -8689,11 +8760,7 @@ class Preferences(CassiniEndpoint):
             engine.close_tab(tab['id'], closing_all=True)
 
         if company is not None:
-            user = Pool().get('res.user')(Transaction().user)
-            user.company = company or None
-            user.on_change_company()
-            # Extensions may also change the warehouse, shop or device.
-            return self.apply_preferences(engine, user._default_values)
+            return self.apply_preferences(engine, {'company': company.id if company else 0})
 
         with div(id='modal', cls='vs-modal-host') as modal:
             modal.add(self.render_preferences(engine))

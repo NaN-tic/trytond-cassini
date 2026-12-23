@@ -33,7 +33,18 @@
                 headers: {"X-Requested-With": "XMLHttpRequest"},
             });
             if (!response.ok) throw new Error();
-            const target = response.headers.get("X-Cassini-Location");
+            let target = response.headers.get("X-Cassini-Location");
+            const user = response.headers.get("X-Cassini-User");
+            if (user && target === root + "/app") {
+                // A reauthentication should return this tab to its own workspace.
+                try {
+                    const key = "cassini.window:" + root.split("/cassini")[0] + ":" + user;
+                    const shell = sessionStorage.getItem(key);
+                    if (shell?.startsWith(root + "/w/") && /\/w\/[a-f0-9]{32}\/app$/.test(shell)) {
+                        target = shell;
+                    }
+                } catch {}
+            }
             if (target || response.redirected) {
                 answers = new FormData();
                 location.replace(target || response.url);

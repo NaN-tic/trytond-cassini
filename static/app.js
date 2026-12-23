@@ -3525,7 +3525,8 @@
         if (!match || match[1] !== encodeURIComponent(chat.dataset.database)) return;
         const [, , model, record, query] = match;
         const params = new URLSearchParams(query);
-        const path = document.documentElement.dataset.cassiniPath + "/open/" + model;
+        const path = document.getElementById("cassini").dataset.shellUrl
+            .replace(/app$/, "open/" + model);
         event.preventDefault();
         window.htmx.ajax("POST", record ? path + "/" + record : path, {
             target: "#workspace", swap: "outerHTML",
@@ -7415,8 +7416,81 @@
         initializeDynamicWidgets();
     }
 
+    // A cookie identifies the login, not a browsing context. Hold the
+    // workspace only for this document's lifetime, including hot upgrades.
+    async function claimWindow() {
+        const app = document.getElementById("cassini");
+        if (!app) return initializeClient();
+        const shell = app.dataset.shellUrl;
+        const key = "cassini.window:" + cassiniDatabasePrefix() + ":" + app.dataset.busUser;
+        const owner = key + ":" + shell;
+        const requested = Array.from(app.querySelectorAll(".vs-tab-title"))
+            .find(button => button.getAttribute("hx-post") === location.pathname);
+        let previous;
+        try { previous = sessionStorage.getItem(key); } catch {}
+        function ready() {
+            try { sessionStorage.setItem(key, shell); } catch {}
+            app.inert = false;
+            app.style.visibility = "";
+            initializeClient();
+            if (requested?.getAttribute("aria-selected") === "false") requested.click();
+        }
+        async function separate() {
+            const copy = previous === shell || location.pathname.includes("/tab/");
+            const endpoint = new URL(shell.replace(/app$/, "shell/" +
+                (copy ? "fork" : "blank")), location.href);
+            if (requested) endpoint.searchParams.set("active", requested.closest("li").dataset.tabId);
+            try {
+                const response = await fetch(endpoint, {method: "POST"});
+                if (response.redirected) return location.replace(response.url);
+                const path = await response.text();
+                if (response.ok && path.startsWith(cassiniDatabasePrefix() + "/cassini/w/")) {
+                    return location.replace(path + location.hash);
+                }
+            } catch {}
+            // Never enable the source workspace when creating a copy failed.
+            const retry = document.createElement("button");
+            retry.className = "vs-button";
+            retry.textContent = tr("Retry");
+            retry.onclick = () => location.reload();
+            app.replaceChildren(tr("The server could not complete this action."), retry);
+            app.inert = false;
+            app.style.visibility = "";
+        }
+        app.inert = true;
+        app.style.visibility = "hidden";
+        if (navigator.locks) {
+            return navigator.locks.request(owner, {ifAvailable: true}, lock => {
+                if (!lock) return separate();
+                const release = new Promise(resolve =>
+                    window.addEventListener("pagehide", resolve, {once: true}));
+                ready();
+                return release;
+            });
+        }
+        // Web Locks are unavailable on plain HTTP.
+        const channel = new BroadcastChannel(owner);
+        const priority = Math.random();
+        let occupied = false;
+        channel.onmessage = event => {
+            if (event.data === "occupied" || event.data < priority) occupied = true;
+            else channel.postMessage(priority);
+        };
+        channel.postMessage(priority);
+        await new Promise(resolve => setTimeout(resolve, 100));
+        if (occupied) {
+            channel.close();
+            return separate();
+        }
+        channel.onmessage = event => {
+            if (typeof event.data === "number") channel.postMessage("occupied");
+        };
+        window.addEventListener("pagehide", () => channel.close(), {once: true});
+        ready();
+    }
+
     if (resuming) initializeClient();
-    else listen(window, "DOMContentLoaded", initializeClient);
+    else listen(window, "DOMContentLoaded", claimWindow);
     listen(window, "load", syncWorkspaceStickyOffsets);
     listen(window, "resize", syncWorkspaceStickyOffsets);
     listen(document, "scroll", scheduleWorkspaceStickyOffsets, true);

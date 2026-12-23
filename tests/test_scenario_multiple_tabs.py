@@ -175,6 +175,7 @@ class TestMultipleTabs(WebTestCase):
 
         # On small screens the menu replaces the workspace, preserving drafts.
         page.set_viewport_size({'width': 390, 'height': 844})
+        expect(page.locator('#workspace')).to_have_attribute('data-compact', 'true')
         panel_button = page.locator('[data-panel-option="menu"]')
         sidebar = page.locator('#main-menu')
         tabs = page.locator('#workspace-tabs')
@@ -227,6 +228,7 @@ class TestMultipleTabs(WebTestCase):
         expect(main).to_be_hidden()
         expect(tabs).to_be_hidden()
         page.set_viewport_size({'width': 1280, 'height': 800})
+        expect(page.locator('#workspace')).to_have_attribute('data-compact', 'false')
         expect(sidebar).to_be_visible()
         expect(main).to_be_visible()
         self.assertLess(sidebar.bounding_box()['width'], 390)
@@ -252,6 +254,8 @@ class TestMultipleTabs(WebTestCase):
         header = page.locator('.vs-header')
         for width in (1280, 390):
             page.set_viewport_size({'width': width, 'height': 800})
+            expect(page.locator('#workspace')).to_have_attribute(
+                'data-compact', 'true' if width == 390 else 'false')
             expect(tabs).to_have_css('overscroll-behavior-x', 'contain')
             page.wait_for_function(active_visible, timeout=5000)
             self.assertTrue(tabs.locator('.vs-tab-title').evaluate_all(
@@ -312,6 +316,7 @@ class TestMultipleTabs(WebTestCase):
             re.compile('vs-tab-active'))
 
         page.set_viewport_size({'width': 1280, 'height': 800})
+        expect(page.locator('#workspace')).to_have_attribute('data-compact', 'false')
         # A browser that handles an edge swipe as Back must restore the
         # whole application, not replace the body with a workspace fragment.
         urls = tabs.locator('.vs-tab-title').evaluate_all(
@@ -337,6 +342,7 @@ class TestMultipleTabs(WebTestCase):
                 expect(header).to_be_in_viewport()
                 expect(panel_button).to_be_in_viewport()
         page.set_viewport_size({'width': 390, 'height': 800})
+        expect(page.locator('#workspace')).to_have_attribute('data-compact', 'true')
         # Mobile navigation does not add entries or replay desktop fragments.
         length = page.evaluate('history.length')
         mobile_url = self.base_url + urls[0] + '#model=res.group'
