@@ -860,7 +860,7 @@ button.vs-menu-group:focus-visible {
     height: 1rem;
 }
 
-.vs-header:has(.vs-global-favorites-popup[open]) {
+.vs-header:has(.vs-global-favorites-popup[open], .vs-search-results:not([hidden])) {
     z-index: 210;
 }
 
