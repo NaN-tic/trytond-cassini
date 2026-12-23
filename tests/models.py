@@ -234,6 +234,8 @@ class TreeNode(ModelSQL, ModelView):
     'Cassini Test Tree Node'
     __name__ = 'cassini.test.tree.node'
 
+    image_url = fields.Char('Image URL')
+
     name = fields.Char('Name', required=True)
     sequence = fields.Integer('Sequence')
     amount = fields.Numeric('Amount')
