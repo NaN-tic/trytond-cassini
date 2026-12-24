@@ -1,5 +1,6 @@
 from datetime import date
 from decimal import Decimal
+from unittest.mock import patch
 
 from playwright.sync_api import Page, expect
 from trytond.pool import Pool
@@ -38,6 +39,15 @@ class TestRelationDomainCreation(WebTestCase):
                         'rounding': Decimal('0.01'),
                         'digits': 2,
                         }])
+            dollar, = Currency.create([{
+                        'name': 'Cassini Dollar', 'symbol': '$', 'code': 'QAD',
+                        'rounding': Decimal('0.01'), 'digits': 2,
+                        }])
+            cls.dollar_id = dollar.id
+            pool.get('currency.currency.rate').create([
+                    {'currency': c.id, 'date': date.today(), 'rate': rate}
+                    for c, rate in [(currency, Decimal('1')), (dollar, Decimal('1.1'))]
+                    ])
             company_party, = Party.create([{
                         'name': 'Cassini Relation Company',
                         }])
@@ -92,6 +102,7 @@ class TestRelationDomainCreation(WebTestCase):
                             }])
                 pool.get('account.statement.origin').create([{
                             'statement': statement.id, 'number': 'Test origin',
+                            'second_currency': dollar.id,
                             'date': date.today(), 'amount': Decimal('125.00'),
                             }])
                 action = ActionWindow(ModelData.get_id(
@@ -250,6 +261,20 @@ class TestRelationDomainCreation(WebTestCase):
         expect(amount).to_have_value('125.00')
         pending = page.locator('[data-field="pending_amount"] [data-numeric-display]')
         expect(pending).to_have_value('0.00')
+        reference = row.locator('[data-field="related_to"] [data-reference-model]')
+        with page.expect_response(lambda r: r.url.endswith('/field/related_to')):
+            reference.select_option('account.invoice')
+        with Transaction().start(self.database, 1):
+            Invoice = Pool().get('account.invoice')
+        dialog = page.locator('.vs-relation-search-dialog')
+        with patch.object(Invoice, 'search', wraps=Invoice.search) as search:
+            row.locator('[data-field="related_to"]').get_by_role(
+                'button', name='Search a record').click()
+            expect(dialog).to_be_visible()
+            domain = search.call_args.args[0]
+            self.assertIn(['currency', '=', self.dollar_id], domain)
+        page.keyboard.press('Escape')
+        expect(dialog).to_be_hidden()
         for field in ('account', 'party'):
             cell = row.locator('[data-field="' + field + '"]')
             cell.get_by_role('button', name='Search a record').click()
