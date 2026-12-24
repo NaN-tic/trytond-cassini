@@ -947,7 +947,7 @@
             if (!element) {
                 continue;
             }
-            if (element === active) {
+            if (element === active && element.disabled === incoming.disabled) {
                 // Tab can reach the other half of a datetime before the
                 // response arrives. Keep any input already typed there.
                 if (event.detail.requestConfig?.parameters?.temporal_part &&
