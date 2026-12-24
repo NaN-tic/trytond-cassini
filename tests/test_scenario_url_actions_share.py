@@ -235,15 +235,7 @@ class TestURLActionsShare(WebTestCase):
 
         recipient_context = page.context.browser.new_context()
         recipient_page = recipient_context.new_page()
-        recipient_page.goto(
-            f'{self.base_url}/{self.database}/cassini/',
-            wait_until='domcontentloaded')
-        recipient_page.locator('#username').fill(self.recipient)
-        recipient_page.get_by_role('button', name='Sign in').click()
-        recipient_page.locator('#password').fill(self.password)
-        recipient_page.get_by_role('button', name='Sign in').click()
-        recipient_page.wait_for_url(f'{self.base_url}/{self.database}/cassini/app')
-        expect(recipient_page.locator('#cassini')).to_be_visible()
+        self.login(recipient_page, username=self.recipient)
         recipient_page.goto(dated_url, wait_until='domcontentloaded')
         expect(recipient_page.get_by_role(
             'tab', name='Before 2100')).to_have_attribute('aria-selected', 'true')
