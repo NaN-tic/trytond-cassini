@@ -7,7 +7,9 @@ __all__ = ['register', 'routes']
 
 
 def register():
-    Pool.register(draft.Snapshot, draft.Conversation, draft.ChatWindow, draft.ChatMessage,
+    Pool.register(
+        app.ChatAttachment, draft.Snapshot, draft.Conversation,
+        draft.ChatWindow, draft.ChatMessage,
         module='cassini', type_='model', depends=['nantic_connection'])
     Pool.register(company.Company, company.User, module='cassini', type_='model',
         depends=['company'])

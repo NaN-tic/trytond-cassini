@@ -1177,8 +1177,13 @@ class TestAssistantLoading(ChatTestCase):
                 {'name': 'picture.png', 'mimeType': 'image/png',
                     'buffer': (Path(__file__).parents[1] / 'static'
                         / 'cassini-orbit-192.png').read_bytes()},
+                {'name': 'drawing.svg', 'mimeType': 'image/svg+xml',
+                    'buffer': self.svg.encode()},
+                {'name': 'active.svg', 'mimeType': 'image/svg+xml',
+                    'buffer': self.svg.replace(
+                        '<circle', '<circle onclick="alert(1)"').encode()},
                 *[{'name': f'file-{i}.txt', 'mimeType': 'text/plain',
-                    'buffer': b'Attachment'} for i in range(1, 6)]])
+                    'buffer': b'Attachment'} for i in range(3, 6)]])
         with page.expect_response(
                 lambda response: '/help/resource/artifacts' in response.url,
                 timeout=5000) as artifacts:
@@ -1191,9 +1196,13 @@ class TestAssistantLoading(ChatTestCase):
         expect(rows).to_have_count(6)
         expect(rows.filter(has_text='file-5.txt')).to_be_visible()
         expect(rows.locator('.vs-tree-binary a')).to_have_count(6)
-        thumbnail = rows.locator('img.vs-tree-image')
-        expect(thumbnail).to_have_count(1)
-        expect(thumbnail).to_have_js_property('naturalWidth', 96)
+        expect(rows.locator('img.vs-tree-image')).to_have_count(2)
+        for filename, width in [('picture.png', 96), ('drawing.svg', 128)]:
+            thumbnail = rows.filter(has_text=filename).locator('img.vs-tree-image')
+            thumbnail.scroll_into_view_if_needed()
+            expect(thumbnail).to_have_js_property('naturalWidth', width)
+        expect(rows.filter(has_text='active.svg').locator(
+            'img.vs-tree-image')).to_have_count(0)
         expect(indicator).to_be_visible()
         with page.expect_response('**/help/resource/artifacts*'):
             documents.click()

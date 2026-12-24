@@ -28,7 +28,7 @@ from trytond.model import ModelStorage, fields
 from trytond.model.exceptions import ValidationError
 from trytond.modules.xgettext import _
 from trytond.modules.voyager.voyager import Component, Endpoint
-from trytond.pool import Pool
+from trytond.pool import Pool, PoolMeta
 from trytond.protocols.jsonrpc import JSONDecoder
 from trytond.protocols.wrappers import (
     TRYTON_SESSION_COOKIE, add_auth_cookies, remove_auth_cookies)
@@ -3827,6 +3827,24 @@ def static_svg_preview(data):
     return etree.tostring(root, encoding='utf-8')
 
 
+class ChatAttachment(metaclass=PoolMeta):
+    __name__ = 'ir.attachment'
+
+    def get_image(self, name):
+        if not (self.name or '').lower().endswith('.svg'):
+            return super().get_image(name)
+        # Keep the vector image for the browser to scale to the tree cell.
+        with Transaction().set_context({'ir.attachment.data': None}):
+            data = self.__class__(self.id).data
+        preview = static_svg_preview(data or b'')
+        if preview and Transaction().context.get(f'{self.__name__}.{name}') == 'size':
+            return len(preview)
+        return preview
+
+
+SVG_PREVIEW_CSP = "sandbox; default-src 'none'; frame-ancestors 'none'"
+
+
 class ChatArtifact(CassiniEndpoint):
     'Private Conversation Artifact'
     __name__ = 'cassini.chat.artifact'
@@ -3895,8 +3913,7 @@ class ChatArtifact(CassiniEndpoint):
                 'Content-Security-Policy': "default-src 'none'; frame-ancestors 'self'",
                 })
         if mime == 'image/svg+xml':
-            response.headers['Content-Security-Policy'] = (
-                "sandbox; default-src 'none'; frame-ancestors 'none'")
+            response.headers['Content-Security-Policy'] = SVG_PREVIEW_CSP
         return response
 
 
@@ -9284,8 +9301,20 @@ class DownloadBinary(CassiniEndpoint):
 
     @handle_endpoint_errors
     def render(self):
-        return self.engine.binary_response(
+        response = self.engine.binary_response(
             self.tab, self.record, self.field, inline=self.inline)
+        if (self.field == 'chat_image'
+                and self.engine.interface.get_tab(self.tab)['model'] == 'ir.attachment'
+                and response.data and not response.data.startswith(b'\x89PNG')):
+            # The binary field has no filename. Only serve validated SVG inline.
+            preview = static_svg_preview(response.data)
+            if preview:
+                response.data = preview
+                response.content_type = 'image/svg+xml'
+                response.headers['Content-Disposition'] = 'inline'
+                response.headers['Content-Security-Policy'] = SVG_PREVIEW_CSP
+                response.headers['X-Content-Type-Options'] = 'nosniff'
+        return response
 
 
 class DownloadX2ManyBinary(CassiniEndpoint):
