@@ -381,11 +381,14 @@ class TestAssistantLoading(ChatTestCase):
         expect(message).to_be_visible()
         expect(message).to_have_value('Closed manually')
         message.fill('')
+        expect(message).to_have_js_property('rows', 1)
         single_height = message.bounding_box()['height']
+        self.assertAlmostEqual(chat.locator('#chat-form').bounding_box()['height'],
+            single_height, delta=3)
         message.fill('A long question without explicit line breaks. ' * 20)
         wrapped_height = message.bounding_box()['height']
         self.assertGreater(wrapped_height, single_height)
-        message.fill('First line')
+        message.fill('Hi')
         previous = single_height
         for _ in range(3):
             message.press('Shift+Enter')
@@ -395,7 +398,7 @@ class TestAssistantLoading(ChatTestCase):
         full_height = message.bounding_box()['height']
         self.assertAlmostEqual(full_height, wrapped_height, delta=1)
         message.press('Shift+Enter')
-        expect(message).to_have_value('First line' + '\n' * 4)
+        expect(message).to_have_value('Hi' + '\n' * 4)
         self.assertEqual(message.bounding_box()['height'], full_height)
         self.assertTrue(message.evaluate(
             'input => input.scrollHeight > input.clientHeight'))
@@ -837,6 +840,11 @@ class TestAssistantLoading(ChatTestCase):
         message.fill('Unsent follow-up')
         self.assertEqual(message.bounding_box()['height'], mobile_height)
         tools = chat.locator('.vs-chat-tools > summary')
+        documents = chat.get_by_role('button', name='Documents and attachments')
+        expect(documents).to_be_in_viewport(ratio=1)
+        box = documents.bounding_box()
+        self.assertLessEqual(box['x'] + box['width'], tools.bounding_box()['x'])
+        self.assertAlmostEqual(box['y'], tools.bounding_box()['y'], delta=2)
         self.assertAlmostEqual(tools.bounding_box()['y'],
             send.bounding_box()['y'], delta=2)
         tools.click()
@@ -1097,6 +1105,9 @@ class TestAssistantLoading(ChatTestCase):
         expect(thumbnail).to_have_count(1)
         expect(thumbnail).to_have_js_property('naturalWidth', 96)
         expect(indicator).to_be_visible()
+        with page.expect_response('**/help/resource/artifacts*'):
+            documents.click()
+        expect(rows).to_have_count(6)
 
         with page.expect_response(
                 lambda response:

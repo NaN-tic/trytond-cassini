@@ -3264,6 +3264,24 @@ class HelpPanel(CassiniEndpoint):
                     disabled=not enabled or None,
                     cls='vs-chat-message-input')
                 with div(cls='vs-chat-composer-actions'):
+                    with button(
+                            type='button',
+                            cls='vs-chat-action',
+                            title=_('Documents and attachments'),
+                            aria_label=_('Documents and attachments'),
+                            disabled=(
+                                not enabled or not conversation or None),
+                            data_chat_artifacts='true',
+                            hx_post=HelpResource.url(
+                                resource='artifacts',
+                                conversation=(
+                                    conversation.identifier
+                                    if conversation else '')),
+                            hx_target='#workspace',
+                            hx_swap='outerHTML'):
+                        img(
+                            src=HELP_ICONS + 'artifacts.svg',
+                            alt='', aria_hidden='true', cls='vs-icon')
                     with details(cls='vs-popup vs-chat-tools'):
                         summary('+', cls='vs-chat-action',
                             aria_label=_('Tools'), title=_('Tools'))
@@ -3300,24 +3318,6 @@ class HelpPanel(CassiniEndpoint):
                                         + 'text_speech_shutdown.svg'),
                                     alt='', aria_hidden='true',
                                     cls='vs-icon')
-                            with button(
-                                    type='button',
-                                    cls='vs-chat-action',
-                                    title=_('Documents and attachments'),
-                                    aria_label=_('Documents and attachments'),
-                                    disabled=(
-                                        not enabled or not conversation or None),
-                                    data_chat_artifacts='true',
-                                    hx_post=HelpResource.url(
-                                        resource='artifacts',
-                                        conversation=(
-                                            conversation.identifier
-                                            if conversation else '')),
-                                    hx_target='#workspace',
-                                    hx_swap='outerHTML'):
-                                img(
-                                    src=HELP_ICONS + 'artifacts.svg',
-                                    alt='', aria_hidden='true', cls='vs-icon')
                     with div(cls='vs-chat-actions-right'):
                         with button(
                                 type='button',
