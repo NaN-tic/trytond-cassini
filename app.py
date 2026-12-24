@@ -7754,7 +7754,7 @@ class UpdateX2ManyField(CassiniEndpoint):
             record_values[parent_field.field] = self.engine.relation_parent(
                 tab, stored)
         relation_instance = Relation(row.get('id'), **record_values)
-        before = encode_value(relation_instance._default_values)
+        before = encode_value(self.engine._on_change_values(relation_instance))
         setattr(relation_instance, self.child, parsed)
         filename_field = (
             child_attributes.get('filename')
