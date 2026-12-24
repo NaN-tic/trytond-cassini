@@ -128,8 +128,13 @@ class TestActivityTask(WebTestCase):
         entry.fill('New task from meeting')
         with page.expect_response('**/wizard/field/task'):
             wizard.get_by_role('option', name=title, exact=True).click()
+        # The click sets the live value before HTMX replaces the field.
+        expect(entry).to_have_attribute('value', title)
         expect(entry).to_have_value(title)
-        wizard.locator('.vs-dialog-actions').get_by_text('Next', exact=True).click()
+        with page.expect_response('**/wizard/open_task') as response:
+            wizard.locator('.vs-dialog-actions').get_by_text(
+                'Next', exact=True).click()
+        self.assertTrue(response.value.ok)
         expect(wizard).to_have_count(0)
         with Transaction().start(self.database, 1):
             self.assertEqual(Activity(activity.id).resource.id, task.id)

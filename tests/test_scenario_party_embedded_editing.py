@@ -202,12 +202,12 @@ class TestPartyEmbeddedEditing(WebTestCase):
                 lambda response: response.url.endswith('/field/type')):
             inline_contact.locator(
                 '[data-field="type"] select').select_option('email')
-        page.wait_for_timeout(100)
-        contacts = page.locator('[data-field="contact_mechanisms"]')
-        inline_contact = contacts.locator('.vs-x2many-row').last
-        inline_contact.locator('[data-field="value"] input').fill(
-            'second@example.test')
-        page.wait_for_timeout(600)
+        expect(inline_contact.locator(
+            'a.vs-tree-affix[href^="mailto:"]')).to_have_count(1)
+        second = inline_contact.locator('[data-field="value"] input')
+        second.fill('second@example.test')
+        expect(second).to_have_attribute(
+            'data-server-value', 'second@example.test')
 
         page.evaluate('''Object.defineProperty(navigator, "clipboard", {
             value: {writeText: async text => { window.copied = text; }}
@@ -215,6 +215,8 @@ class TestPartyEmbeddedEditing(WebTestCase):
         with page.expect_response(
                 lambda response: response.url.endswith('/x2many/select')):
             contacts.get_by_role('checkbox', name='Select all records').check()
+        expect(inline_contact).to_have_attribute(
+            'data-rec-name', 'second@example.test')
         page.keyboard.press('Control+c')
         names = contacts.locator('.vs-x2many-row').evaluate_all(
             'rows => rows.map(row => row.dataset.recName)')
@@ -261,9 +263,8 @@ class TestPartyEmbeddedEditing(WebTestCase):
                 lambda response: response.url.endswith('/field/type')):
             new_contact.locator(
                 '[data-field="type"] select').select_option('email')
-        page.wait_for_timeout(100)
-        contacts = page.locator('[data-field="contact_mechanisms"]')
-        new_contact = contacts.locator('.vs-x2many-row').last
+        expect(new_contact.locator(
+            'a.vs-tree-affix[href^="mailto:"]')).to_have_count(1)
         third = new_contact.locator('[data-field="value"] input')
         third.fill('third@example.test')
         with page.expect_response(
