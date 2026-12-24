@@ -221,6 +221,15 @@ class TestDynamicWidgets(WebTestCase):
                 expect(other.locator('[data-cassini-chart]')).to_have_count(1)
             finally:
                 recipient.close()
+            page.get_by_role(
+                'tab', name='Cassini Dynamic Widgets', exact=True).click()
+            page.get_by_role(
+                'button', name='Open Dashboard', exact=True).click()
+            expect(page.get_by_role(
+                'tab', name='Cassini Dashboard', exact=True)).to_have_count(1)
+            expect(dashboard).to_be_visible()
+
+            # A shared link opens its own workspace when tabs are open.
             page.locator('.vs-tab-active .vs-tab-close').click()
             expect(dashboard).to_have_count(0)
             page.goto(dashboard_url, wait_until='domcontentloaded')
@@ -229,9 +238,4 @@ class TestDynamicWidgets(WebTestCase):
             expect(dashboard.locator(
                 '[data-cassini-chart]')).to_have_attribute(
                     'data-plotly-rendered', 'true')
-            page.get_by_role(
-                'tab', name='Cassini Dynamic Widgets', exact=True).click()
-            page.get_by_role(
-                'button', name='Open Dashboard', exact=True).click()
-            expect(page.get_by_role(
-                'tab', name='Cassini Dashboard', exact=True)).to_have_count(1)
+            expect(page.locator('#workspace-tabs .vs-tab')).to_have_count(1)
