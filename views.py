@@ -3738,7 +3738,9 @@ class ViewRenderer:
         else:
             url = self.pool.get('cassini.run.button').url(
                 tab=tab['id'], button=name, kind=kind, record=record['key'])
-            disabled = record.get('new') and kind != 'instance'
+            # Relation drafts are applied to the parent without creating a row.
+            disabled = (tab.get('relation_draft') and record.get('new')
+                and kind != 'instance')
         icon_name = attributes.get('icon')
         if renderer:
             state_values = renderer.evaluate(

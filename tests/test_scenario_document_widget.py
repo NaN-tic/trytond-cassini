@@ -104,7 +104,7 @@ class TestDocumentWidget(WebTestCase):
                         'name': 'Cassini Document Widget',
                         'res_model': 'cassini.test.widget',
                         'domain': '[]',
-                        'context': '{}',
+                        'context': '{"default_char_value": "New document"}',
                         'search_value': '[]',
                         }])
             ActionWindowView.create([{
@@ -265,6 +265,20 @@ class TestDocumentWidget(WebTestCase):
         page.set_viewport_size({'width': 1230, 'height': 820})
         expect(page.locator('#workspace')).to_have_attribute('data-compact', 'false')
         page.emulate_media(reduced_motion='reduce')
+        page.get_by_role('button', name='New', exact=True).first.click()
+        expect(text).to_have_value('')
+        mark = page.get_by_role('button', name='Mark', exact=True)
+        expect(mark).to_be_enabled()
+        text.fill('Save before marking')
+        with page.expect_response(lambda r: '/button/mark' in r.url):
+            mark.click()
+        expect(page.locator('[data-field="selection_value"] select')).to_have_value(
+            'marked')
+        with Transaction().start(self.database, 1, readonly=True):
+            Widget = Pool().get('cassini.test.widget')
+            saved, = Widget.search([('text_value', '=', 'Save before marking')])
+            self.assertEqual(saved.selection_value, 'marked')
+
         menu = page.locator('[data-panel-option="menu"]')
         menu.click()
         page.get_by_role('button', name='Projectes', exact=True).click()

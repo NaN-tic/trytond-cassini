@@ -2930,7 +2930,7 @@ class CassiniEngine:
         for key in keys:
             record = tab.get('records', {}).get(key)
             if record:
-                if save_dirty and record.get('dirty'):
+                if save_dirty and (record.get('dirty') or record.get('new')):
                     record = self.save_record(tab['id'], key)
                 if record.get('id'):
                     ids.append(record['id'])
