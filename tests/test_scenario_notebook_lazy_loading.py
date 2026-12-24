@@ -1,5 +1,6 @@
 from playwright.sync_api import Page, expect
 from trytond.pool import Pool
+from trytond.pyson import Eval, PYSONEncoder
 from trytond.transaction import Transaction
 
 from trytond.modules.cassini.tests.tools import WebTestCase
@@ -22,12 +23,14 @@ class TestNotebookLazyLoading(WebTestCase):
 
             group, = pool.get('res.group').create([{'name': 'Notebook reviewer'}])
             Widget.create([{'char_value': 'Notebook record', 'many2one_value': group.id}])
+            states = PYSONEncoder().encode({'invisible': ~Eval('boolean_value')})
             form_view, = View.create([{
                         'model': 'cassini.test.widget',
                         'type': 'form',
                         'data': (
                             '<form>'
                             '<field name="char_value"/>'
+                            '<field name="boolean_value"/>'
                             '<notebook>'
                             '<page id="first" string="First">'
                             '<separator id="initial" '
@@ -42,6 +45,9 @@ class TestNotebookLazyLoading(WebTestCase):
                             '<field name="many2one_value"/>'
                             '<label name="readonly_url_value"/>'
                             '<field name="readonly_url_value" widget="url"/>'
+                            '</page>'
+                            f"<page id='extra' string='Extra' states='{states}'>"
+                            '<separator id="extra_content" string="Extra Content"/>'
                             '</page>'
                             '</notebook>'
                             '</form>'),
@@ -85,6 +91,17 @@ class TestNotebookLazyLoading(WebTestCase):
             '[hx-get][hx-trigger="intersect"]')).to_have_count(1)
         expect(more_page.locator(
             '[role="status"][aria-label="Loading"]')).to_have_count(1)
+        toggle = page.locator('[data-field="boolean_value"] input[type="checkbox"]')
+        extra_tab = notebook.get_by_role('tab', name='Extra', exact=True)
+        expect(extra_tab).to_have_count(0)
+        toggle.check()
+        expect(extra_tab).to_be_visible()
+        extra_tab.click()
+        expect(notebook.get_by_text('Extra Content', exact=True)).to_be_visible()
+        first_tab.click()
+        toggle.uncheck()
+        expect(extra_tab).to_have_count(0)
+        expect(first_tab).to_have_attribute('aria-selected', 'true')
         page.evaluate(
             'window.__cassiniNotebookScreen = '
             'document.querySelector(".vs-screen")')
