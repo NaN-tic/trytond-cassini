@@ -1886,8 +1886,11 @@ class WidgetRenderer:
                 return div(id=field_id + '-input', cls='vs-hidden')
         depth = self.tab.get('_x2many_form_depth', 0)
         record_key = self.record['key']
+        # Nested lines use the draft dialog, never the inline editor.
+        popup_create = (depth == 1 and not readonly and widget == 'one2many'
+            and self.tab.get('kind') == 'window'
+            and self.tab['relation_origin'].get('type') == 'one2many')
         if depth:
-            # Nested panels have independent navigation but no draft editor.
             readonly = True
             record_key = self.record['relation_key']
             if depth >= 2 or self.tab.get('kind') not in {'window', 'wizard'}:
@@ -1918,7 +1921,7 @@ class WidgetRenderer:
         relation_root = ElementTree.fromstring(
             relation_view.get('arch') or '<tree/>')
         inline_create = (
-            widget == 'one2many'
+            not depth and widget == 'one2many'
             and (view_type == 'form' or (
                 view_type == 'tree'
                 and relation_root.attrib.get('editable') in {'1', 'top', 'bottom'}
@@ -1940,7 +1943,7 @@ class WidgetRenderer:
         current_row = next(
             (row for row in rows if row['key'] == current), None)
         can_create = (
-            not readonly
+            (not readonly or popup_create)
             and relation_access['create']
             and str(attributes.get('create', '1')).lower()
             not in {'0', 'false', 'no'})
@@ -2351,6 +2354,7 @@ class WidgetRenderer:
                     definition, self.Model._fields.get(name)),
                 'relation_origin': {
                     'parent_eval': self.parent_eval(name, definition),
+                    'type': definition['type'],
                     'record': parent_key,
                     'field': name,
                     'target': '#' + dom_id(
