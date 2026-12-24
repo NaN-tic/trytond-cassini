@@ -90,6 +90,8 @@ class TestFinancialStatement(WebTestCase):
                         }])
             transaction.commit()
         page.set_viewport_size({'width': 390, 'height': 780})
+        expect(page.locator('#workspace')).to_have_attribute(
+            'data-compact', 'true')
         page.locator('.vs-mobile-tools').click()
         page.locator('[data-action-category="print"] > summary').click()
         page.get_by_role('menuitem', name='Account Financial Statement').click()
