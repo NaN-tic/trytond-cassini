@@ -4465,7 +4465,7 @@ td > .vs-tree-content {
     position: relative;
     display: grid;
     flex: 0 0 auto;
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
     align-items: end;
     gap: 0;
     margin-top: .4rem;
@@ -4479,7 +4479,7 @@ td > .vs-tree-content {
 }
 
 .vs-chat-message-input {
-    grid-area: 2 / 2;
+    grid-area: 2 / 3;
     line-height: 1.5;
     min-width: 0;
     width: 100%;
@@ -4490,6 +4490,12 @@ td > .vs-tree-content {
     resize: none;
     background: transparent;
     color: var(--vs-ink);
+}
+
+.vs-chat-message-input:placeholder-shown {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
 }
 
 .vs-chat-message-input.vs-dragging {
@@ -4538,9 +4544,14 @@ td > .vs-tree-content {
     display: contents;
 }
 
-.vs-chat-tools {
+[data-chat-artifacts] {
     grid-area: 2 / 1;
-    margin: .2rem;
+    margin: .2rem 0 .2rem .2rem;
+}
+
+.vs-chat-tools {
+    grid-area: 2 / 2;
+    margin: .2rem .2rem .2rem .15rem;
 }
 
 .vs-chat-tools > summary {
@@ -4626,7 +4637,7 @@ td > .vs-tree-content {
 }
 
 .vs-chat-actions-right {
-    grid-area: 2 / 3;
+    grid-area: 2 / 4;
     margin: .2rem;
 }
 
