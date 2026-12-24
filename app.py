@@ -289,6 +289,10 @@ def relation_source(
     definition = view.get('fields', {}).get(field_name)
     Parent = Pool().get(tab['model'])
     field = Parent._fields.get(field_name)
+    dynamic = (endpoint == 'wizard' and field is None and definition
+        and definition.get('type') == 'many2one' and definition.get('relation'))
+    if dynamic:
+        field = fields.Many2One(definition['relation'], definition['string'])
     if allow_reference and field and field._type == 'reference':
         field_type = 'reference'
     if field_type:
@@ -301,7 +305,10 @@ def relation_source(
             or field._type not in {
                 'many2one', 'one2one', 'one2many', 'many2many'}):
         raise ValueError(_('Unknown relation field'))
-    if not Pool().get('ir.model.access').check_relation(Parent.__name__, field_name):
+    Access = Pool().get('ir.model.access')
+    readable = (Access.check(field.model_name, mode='read', raise_exception=False)
+        if dynamic else Access.check_relation(Parent.__name__, field_name))
+    if not readable:
         raise ValueError(_('This relation is not readable'))
     renderer = WidgetRenderer(
         tab, record, view, editable=editable, endpoint=endpoint)
@@ -9148,10 +9155,9 @@ class WizardStep(CassiniEndpoint):
                     if definition.get('type') in {
                         'many2many', 'one2many', 'multiselection'}
                     else raw_values[-1])
-                values[name] = (
-                    self.engine.parse_value(field, raw_value, definition,
-                        tab=tab, values=current_values, view=view)
-                    if field else raw_value)
+                values[name] = self.engine.parse_value(
+                    field, raw_value, definition, tab=tab,
+                    values=current_values, view=view)
             elif definition.get('type') == 'boolean':
                 values[name] = False
             elif name in current_values:

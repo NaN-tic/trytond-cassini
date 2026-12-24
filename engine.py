@@ -1434,12 +1434,20 @@ class CassiniEngine:
         tab = self._tab(tab_id, kind='wizard')
         view = decode_value(tab.get('view', {}))
         Model = self.pool.get(view['model'])
-        if field_name not in Model._fields:
+        definition = view.get('fields', {}).get(field_name)
+        if not definition:
             raise ValueError(_('Unknown wizard field %s') % field_name)
-        definition = view.get('fields', {}).get(field_name, {})
         values = decode_value(tab.get('values', {}))
+        field = Model._fields.get(field_name)
         value = self.parse_value(
-            Model._fields[field_name], raw_value, definition, tab=tab, values=values, view=view)
+            field, raw_value, definition, tab=tab, values=values, view=view)
+        if field is None:
+            # A StateView can declare keywords without model descriptors
+            # or on_change methods, e.g. account.move.template.create.
+            values[field_name] = value
+            tab['values'] = encode_value(values)
+            self.save()
+            return tab, {field_name}
         record = Model(**self._record_values(Model, values))
         before = encode_value(self._wizard_values(record))
         setattr(record, field_name, value)
@@ -3179,6 +3187,8 @@ class CassiniEngine:
 
     def parse_value(self, field, value, definition=None, *, tab=None, values=None, view=None):
         definition = definition or {}
+        if field is None and tab and tab.get('kind') == 'wizard':
+            return self._parse_field_value(definition['type'], value, definition, tab)
         # Wizard, context and preference forms submit field definitions
         # without the XML attributes available on ordinary record edits.
         if (view and field._type in {'numeric', 'float', 'integer'}
