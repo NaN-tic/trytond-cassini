@@ -20,7 +20,7 @@ from dominate.tags import (
     header, img, input_, kbd, label, li, link, main, meta, nav, option, p,
     script, section, select, span, strong, summary, td, textarea, tr, ul)
 from dominate.util import raw
-from lxml import html
+from lxml import etree, html
 from sql.conditionals import Coalesce, NullIf
 from trytond.exceptions import (
     LoginException, RateLimitException, TrytonException, UserWarning)
@@ -3779,6 +3779,36 @@ class ChatRequest(CassiniEndpoint):
         return Pool().get('cassini.help.panel')().tag()
 
 
+def static_svg_preview(data):
+    # Only serve a newly serialized, inert SVG as an image. The original
+    # remains available as a download, never inserted into the chat DOM.
+    if len(data) > 2 * 1024 * 1024:
+        return
+    try:
+        root = etree.fromstring(data, etree.XMLParser(
+            resolve_entities=False, load_dtd=False, no_network=True,
+            remove_comments=True, remove_pis=True))
+    except (etree.XMLSyntaxError, ValueError):
+        return
+    namespace = '{http://www.w3.org/2000/svg}'
+    if root.tag != namespace + 'svg' or root.getroottree().docinfo.doctype:
+        return
+    elements = {namespace + tag for tag in (
+        'svg', 'g', 'title', 'desc', 'path', 'circle', 'ellipse', 'rect',
+        'line', 'polygon', 'polyline', 'text', 'tspan', 'defs', 'clipPath',
+        'linearGradient', 'radialGradient', 'stop', 'mask')}
+    for node in root.iter():
+        if node.tag not in elements:
+            return
+        for key, value in node.attrib.items():
+            name = etree.QName(key).localname.lower()
+            if (name.startswith('on') or name in {'href', 'style', 'base', 'src'}
+                    or ('url(' in value.lower()
+                        and not re.fullmatch(r'url\(#[\w.-]+\)', value))):
+                return
+    return etree.tostring(root, encoding='utf-8')
+
+
 class ChatArtifact(CassiniEndpoint):
     'Private Conversation Artifact'
     __name__ = 'cassini.chat.artifact'
@@ -3828,6 +3858,11 @@ class ChatArtifact(CassiniEndpoint):
             mime = 'video/webm'
         else:
             mime = 'application/octet-stream'
+        if (mime == 'application/octet-stream' and not self.download
+                and filename.lower().endswith('.svg')):
+            preview = static_svg_preview(data)
+            if preview:
+                data, mime = preview, 'image/svg+xml'
         request = current_request()
         try:
             response = send_file(io.BytesIO(data), request.environ,
@@ -3841,6 +3876,9 @@ class ChatArtifact(CassiniEndpoint):
                 'Cross-Origin-Resource-Policy': 'same-origin',
                 'Content-Security-Policy': "default-src 'none'; frame-ancestors 'self'",
                 })
+        if mime == 'image/svg+xml':
+            response.headers['Content-Security-Policy'] = (
+                "sandbox; default-src 'none'; frame-ancestors 'none'")
         return response
 
 

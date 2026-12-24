@@ -3871,7 +3871,7 @@
                         download.download = name;
                         download.textContent = name;
                         const type = {
-                            "image/png": "img", "image/jpeg": "img", "image/gif": "img",
+                            "image/svg+xml": "img", "image/png": "img", "image/jpeg": "img", "image/gif": "img",
                             "image/webp": "img", "audio/mpeg": "audio", "audio/mp3": "audio",
                             "audio/wav": "audio", "audio/x-wav": "audio", "audio/ogg": "audio",
                             "video/mp4": "video", "video/webm": "video", "application/pdf": "iframe",
@@ -3886,7 +3886,12 @@
                         if (type === "img") {
                             media.alt = label;
                             media.loading = "lazy";
-                            element.replaceWith(media);
+                            if (mime === "image/svg+xml") {
+                                media.addEventListener("error", () => media.remove(), {once: true});
+                                element.replaceWith(media, download);
+                            } else {
+                                element.replaceWith(media);
+                            }
                         } else if (type === "iframe") {
                             media.title = label;
                             media.loading = "lazy";
