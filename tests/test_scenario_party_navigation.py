@@ -112,6 +112,8 @@ class TestPartyNavigation(WebTestCase):
         form = screen.locator(':scope > .vs-form')
         for width in (320, 390, 820):
             page.set_viewport_size({'width': width, 'height': 760})
+            expect(page.locator('#workspace')).to_have_attribute('data-compact', 'true')
+            expect(contacts).to_be_visible()
             self.assertTrue(form.evaluate('''form => [
                 form, ...form.querySelectorAll(
                     '.vs-group, .vs-page, .vs-field:not(.vs-field-compact)')
