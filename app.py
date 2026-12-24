@@ -7749,6 +7749,10 @@ class UpdateX2ManyField(CassiniEndpoint):
                     raise ValueError(_('Choose a related record'))
         record_values = self.engine._record_values(
             Relation, row['values'])
+        # Inline drafts omit the inverse, but on_change needs the live parent.
+        if parent_field._type == 'one2many':
+            record_values[parent_field.field] = self.engine.relation_parent(
+                tab, stored)
         relation_instance = Relation(row.get('id'), **record_values)
         before = encode_value(relation_instance._default_values)
         setattr(relation_instance, self.child, parsed)
