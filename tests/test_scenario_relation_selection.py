@@ -165,12 +165,21 @@ class TestRelationSelection(WebTestCase):
             dialog.locator('[data-field="name"] input').fill('Edited')
         dialog.get_by_role('button', name='Close', exact=True).click()
         expect(row).to_contain_text('Edited')
+        panel = page.locator('.vs-x2many-form [data-x2many="children"]')
+        panel.get_by_role('button', name='New', exact=True).click(timeout=5000)
+        with page.expect_response('**/field/name'):
+            dialog.locator('[data-field="name"] input').fill('Added')
+        dialog.get_by_role('button', name='Close', exact=True).click()
+        expect(panel.locator('.vs-row')).to_have_count(2)
+        expect(panel).to_contain_text('Added')
         with Transaction().start(self.database, 1):
             self.assertEqual(Node(line).name, 'Original')
+            self.assertEqual(len(Node(line).parent.children), 1)
         with page.expect_response('**/save'):
             page.get_by_role('button', name='Save', exact=True).click()
         with Transaction().start(self.database, 1):
-            self.assertEqual(Node(line).name, 'Edited')
+            self.assertCountEqual([child.name for child in Node(line).parent.children],
+                ['Edited', 'Added'])
 
     @browser()
     def test(self, page: Page):
