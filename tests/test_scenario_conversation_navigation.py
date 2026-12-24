@@ -60,12 +60,7 @@ class TestConversationNavigation(ChatTestCase):
 
     @browser()
     def test(self, page: Page):
-        page.goto(f'{self.base_url}/{self.database}/cassini/',
-            wait_until='domcontentloaded')
-        page.locator('#username').fill(self.user)
-        page.get_by_role('button', name='Sign in').click()
-        page.locator('#password').fill(self.password)
-        page.get_by_role('button', name='Sign in').click()
+        self.login(page)
         desktop = page.viewport_size
         page.set_viewport_size({'width': 390, 'height': 844})
         page.locator('[data-panel-option="help"]').click()
@@ -98,6 +93,7 @@ class TestConversationNavigation(ChatTestCase):
             return text.clientWidth >= text.scrollWidth;
         }'''))
         page.set_viewport_size(desktop)
+        expect(page.locator('#workspace')).to_have_attribute('data-compact', 'false')
         chat = page.locator('#assistant-chat')
         output = chat.locator('#chat-output')
         at_end = '''() => {
@@ -203,6 +199,7 @@ class TestConversationNavigation(ChatTestCase):
             for row in copied))
 
         page.set_viewport_size({'width': 390, 'height': 844})
+        panel.get_by_role('button', name='Unlock', exact=True).click(timeout=5000)
         panel.locator('.vs-record-button').get_by_text('Open', exact=True).click()
         expect(chat.get_by_role('link', name='First conversation')).to_be_visible()
         expect(chat.locator('.vs-chat-assistant')).to_contain_text(
