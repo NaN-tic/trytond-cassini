@@ -7008,11 +7008,17 @@ class OpenRelationNew(CassiniEndpoint):
 
     @handle_endpoint_errors
     def render(self):
-        (
-            parent, stored, view, renderer, Parent, field, endpoint,
-            ) = relation_input_source(
-                self.engine, self.tab, self.record, self.field)
-        if (endpoint not in {'record', 'wizard', 'context', 'x2many'}
+        args = self.engine, self.tab, self.record, self.field
+        if self.record.startswith('nested~'):
+            source = x2many_source(*args, popup=True)
+        else:
+            source = relation_input_source(*args)
+        parent, stored, view, renderer, Parent, field, endpoint = source
+        if (endpoint == 'nested' and (
+                    parent.get('kind') != 'window'
+                    or parent['relation_origin'].get('type') != 'one2many'
+                    or field._type != 'one2many')
+                or endpoint not in {'record', 'wizard', 'context', 'x2many', 'nested'}
                 or endpoint == 'context' and field._type == 'one2many'):
             raise ValueError(
                 _('Create the related record from its own window'))
