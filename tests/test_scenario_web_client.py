@@ -141,8 +141,7 @@ class TestWebClient(WebTestCase):
         expect(page.locator('.vs-notification-badge')).to_have_count(0)
         preferences = page.get_by_role(
             'menuitem', name='Preferences', exact=True)
-        expect(preferences.locator(
-            'img[src$="tryton-launch.svg"]')).to_be_visible()
+        expect(preferences.locator("svg.vs-icon")).to_be_visible()
         preferences.click()
         close_tabs = page.get_by_role(
             'alertdialog', name='Close all tabs?')
