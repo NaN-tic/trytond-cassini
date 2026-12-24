@@ -85,6 +85,15 @@ class TestAssistantLoading(ChatTestCase):
             cls.image_usage = image['usage']
             token = image['tag'][len(RECORD_DELIMITER):-len(RECORD_DELIMITER)]
             cls.image_token = token
+            cls.svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="128" '
+                'height="128"><title>Minairó</title><!-- Gorra -->'
+                '<circle cx="64" cy="64" r="50" fill="#c63c32"/></svg>')
+            svg, _, _, _ = Artifact.execute(
+                conversation, 'minairo.svg', cls.svg, encoding='text')
+            active, _, _, _ = Artifact.execute(conversation, 'active.svg',
+                cls.svg.replace('<circle', '<circle onclick="alert(1)"'),
+                encoding='text')
+            cls.active_id = active['id']
             disguised, = pool.get('nantic.chat.artifact').create([{
                         'conversation': conversation.id, 'name': 'fake.png',
                         'mimetype': 'image/png', 'data': b'<svg></svg>',
@@ -122,6 +131,7 @@ class TestAssistantLoading(ChatTestCase):
                         '| A | B |\n| --- | --- |\n'
                         f'| ![Spring](artifact:{token}) | *spring.png* |\n'
                         f'| ![Tagged](artifact:{image["tag"]}) | |\n\n'
+                        f'![Minairó](artifact:{svg["tag"]})\n\n'
                         '![External](https://example.invalid/photo.png)\n\n'
                         f'![Sound](artifact:{audio.id}) ![Movie](artifact:{video.id}) '
                         f'![Report](artifact:{pdf.id}) ![Notes](artifact:{document.id})\n\n'
@@ -652,6 +662,16 @@ class TestAssistantLoading(ChatTestCase):
         expect(assistant.locator('img[alt="Tagged"]')).to_have_attribute(
             'src', photos.first.get_attribute('src'))
         expect(assistant.locator('img[alt="External"]')).to_have_count(0)
+        drawing = assistant.locator('img[alt="Minairó"]')
+        drawing.scroll_into_view_if_needed()
+        expect(drawing).to_have_js_property('naturalWidth', 128)
+        drawing_url = self.base_url + drawing.get_attribute('src')
+        preview = page.request.get(drawing_url)
+        self.assertIn('sandbox', preview.headers['content-security-policy'])
+        self.assertEqual(preview.headers['content-type'].split(';')[0], 'image/svg+xml')
+        original = page.request.get(drawing_url + '?download=1')
+        self.assertEqual(original.body(), self.svg.encode())
+        self.assertIn('attachment', original.headers['content-disposition'])
         url = self.base_url + photos.first.get_attribute('src')
         preview = page.request.get(url)
         self.assertEqual(preview.status, 200, preview.body()[:300])
@@ -673,7 +693,8 @@ class TestAssistantLoading(ChatTestCase):
             self.assertEqual(page.request.get(src, headers={
                         'Range': 'bytes=999-'}).status, 416)
         download = assistant.locator('a[download="notes.html"]')
-        for path in [f'{prefix}/artifact/{self.disguised_id}',
+        for path in [f'{prefix}/artifact/{self.active_id}',
+                f'{prefix}/artifact/{self.disguised_id}',
                 self.base_url + download.get_attribute('href')]:
             response = page.request.get(path)
             self.assertEqual(response.headers['content-type'], 'application/octet-stream')
