@@ -7948,6 +7948,12 @@ class UpdateField(CassiniEndpoint):
                 attributes)
         tab = self.engine.interface.get_tab(self.tab)
         renderer = WidgetRenderer(tab, stored, view, root=root)
+        # Hidden pages have no DOM target for a field-only update.
+        # Lazy page URLs also depend on the order of the visible pages.
+        if any(previous_renderer.states({}, page.attrib)[2]
+                != renderer.states({}, page.attrib)[2]
+                for page in root.iter('page') if page.get('states')):
+            return screen_response(self.engine, tab, all_out_of_band=True)
         visible_changed, changed_states = form_field_changes(
             previous_renderer, renderer, changed)
         for node in root.iter('field'):
