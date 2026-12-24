@@ -385,9 +385,13 @@ class Conversation(metaclass=PoolMeta):
         return tools
 
     def get_tools(self):
-        from trytond.modules.nantic_connection.chat_tools import get_latest_context_message
+        from trytond.modules.nantic_connection.chat_tools import (
+            Interface, get_latest_context_message)
         tools = super().get_tools()
-        if ('user_context' not in tools or 'interface' not in tools
+        # Only Cassini's own interface requires an open draft.
+        if tools.get('interface') is not Interface:
+            return tools
+        if ('user_context' not in tools
                 or not Pool().get('cassini.draft.snapshot').for_message(
                     get_latest_context_message(self))):
             tools.pop('interface', None)
@@ -418,7 +422,7 @@ class Conversation(metaclass=PoolMeta):
         message = get_latest_context_message(self)
         snapshot = Snapshot.for_message(message)
         if (not snapshot or self.execution_state == 'wait_confirmation'
-                or 'interface' not in self.get_tools()):
+                or not {'user_context', 'interface'} <= self.get_tools().keys()):
             raise ValueError('No interface for this request.')
         if not isinstance(operations, list) or not 1 <= len(operations) <= 50:
             raise ValueError('Expected 1 to 50 operations.')

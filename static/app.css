@@ -4270,6 +4270,7 @@ td > .vs-tree-content {
 }
 
 /* Let the list use the whole heading, including the space past the arrow. */
+.vs-assistant-resources,
 .vs-nan-popup {
     position: static;
 }
@@ -4286,6 +4287,22 @@ td > .vs-tree-content {
 .vs-nan-toggle .vs-icon {
     width: 1rem;
     height: 1rem;
+}
+
+.vs-assistant-resources > summary {
+    grid-template-columns: 24px 16px;
+    width: auto;
+    padding-inline: 5px 2px;
+}
+
+.vs-assistant-resources .vs-resources-arrow {
+    width: 16px;
+    height: 16px;
+}
+
+.vs-assistant-resources > .vs-popup-menu {
+    right: .45rem;
+    min-width: min(14rem, 100% - .9rem);
 }
 
 .vs-nan-popup-menu {
@@ -7748,6 +7765,12 @@ td > .vs-tree-content {
         display: none;
     }
 
+    :where(.vs-app) .vs-assistant-resources .vs-resources-arrow {
+        order: 1;
+        margin-inline-start: auto;
+    }
+
+    :where(.vs-app) .vs-assistant-resources > .vs-popup-menu,
     :where(.vs-app) .vs-help-heading-actions .vs-nan-popup-menu {
         position: static;
         display: block;

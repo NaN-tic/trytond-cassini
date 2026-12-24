@@ -1,4 +1,5 @@
 import json
+import os
 from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -22,11 +23,17 @@ class TestAssistantLoading(ChatTestCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        cls.enterClassContext(patch.dict(os.environ))
+        os.environ.pop('DISPLAY', None)
+        os.environ.pop('WAYLAND_DISPLAY', None)
         with Transaction().start(cls.database, 1) as transaction:
             pool = Pool()
             ActionWizard = pool.get('ir.action.wizard')
             ActionWindow = pool.get('ir.action.act_window')
             Conversation = pool.get('nantic.chat.conversation')
+            cls.minairo_model = getattr(Conversation, 'minairo_model', None)
+            if cls.minairo_model:
+                pool.get(cls.minairo_model).create([{'name': 'Test desktop'}])
             Menu = pool.get('ir.ui.menu')
             Notification = pool.get('res.notification')
             Update = pool.get('nantic_connection.notification')
@@ -888,6 +895,19 @@ class TestAssistantLoading(ChatTestCase):
         nan_item.click()
         expect(chat.locator('.vs-nan-conversation-pill')).to_contain_text(nan_name)
         expect(page.locator('#help-section-actions')).to_be_hidden()
+        goblins = page.get_by_role(
+            'button', name='NaNs and elves', exact=True)
+        if self.minairo_model:
+            minairons = page.get_by_role('menuitem', name='Minairons', exact=True)
+            agents = page.get_by_role('menuitem', name='NaNs and elves', exact=True)
+            with page.expect_response('**/help/nans'):
+                page.locator('.vs-help-current').click()
+            goblins.click()
+            expect(agents).to_be_visible()
+            expect(minairons).to_be_in_viewport()
+            goblins.click()
+            page.locator('.vs-help-current').click()
+            expect(page.locator('#help-section-actions')).to_be_hidden()
         resize(desktop)
 
         conversations = page.get_by_role(
@@ -901,12 +921,10 @@ class TestAssistantLoading(ChatTestCase):
                 - nan_toggle.bounding_box()['x']
                 - nan_toggle.bounding_box()['width']),
             6)
-        self.assertEqual(conversations.evaluate(
-            '''element =>
-                element.nextElementSibling.getAttribute('aria-label')'''),
-            'NaNs and elves')
-        goblins = page.get_by_role(
-            'button', name='NaNs and elves', exact=True)
+        if self.minairo_model:
+            expect(goblins.locator('.vs-resources-arrow')).to_be_visible()
+        expect(goblins.locator('img').first).to_have_attribute(
+            'src', '/cassini-help-icons/goblin.svg')
         self.assertEqual(
             round(
                 goblins.bounding_box()['x']
@@ -994,9 +1012,60 @@ class TestAssistantLoading(ChatTestCase):
         self.assertTrue(sizes[0] > sizes[1] > sizes[2] > body_size)
         page.get_by_role('button', name='Assistant', exact=True).click()
 
+        if self.minairo_model:
+            expect(minairons).to_be_hidden()
+            goblins.click()
+            with page.expect_response(
+                    lambda response: '/help/resource/minairons' in response.url):
+                minairons.click()
+            expect(minairons).to_be_hidden()
+            expect(page.locator('.vs-tab', has_text='Minairons')).to_be_visible()
+            device_row = page.locator('tr', has_text='Test desktop')
+            disconnect = device_row.get_by_role('button', name='Disconnect', exact=True)
+            expect(disconnect).to_be_hidden()
+            device_row.get_by_role('button', name='Connect Minairó', exact=True).click()
+            pairing = page.locator('.vs-wizard')
+            instructions = pairing.get_by_text('Download the file and drag it')
+            expect(instructions).to_be_visible()
+            expect(instructions).to_have_css('text-align', 'start')
+            expect(pairing.get_by_text(
+                'Both the file and the copied text are valid for two minutes')).to_be_visible()
+            summary = pairing.get_by_text('Pairing code', exact=True)
+            expect(summary).to_be_visible()
+            field = pairing.locator('.vs-wizard-content textarea')
+            expect(field).to_be_hidden()
+            with page.expect_download() as downloaded:
+                pairing.get_by_role('button', name='Download', exact=True).click()
+            self.assertEqual(downloaded.value.suggested_filename, 'minairo.txt')
+            expect(field).to_be_hidden()
+            summary.click()
+            expect(field).to_be_visible()
+            code = field.input_value()
+            self.assertEqual(set(json.loads(code)), {'url', 'code'})
+            self.assertEqual(downloaded.value.path().read_text(), code)
+            summary.click()
+            expect(field).to_be_hidden()
+            pairing.get_by_role('button', name='Close', exact=True).click()
+            expect(pairing).to_be_hidden()
+            device = json.loads(code)
+            response = page.request.post(device['url'] + 'pair', headers={
+                    'Authorization': 'Bearer ' + device['code'],
+                    })
+            self.assertEqual(response.status, 200)
+            page.get_by_role('button', name='Reload/Undo', exact=True).click()
+            expect(disconnect).to_be_visible()
+            disconnect.click()
+            expect(disconnect).to_be_hidden()
+            device_row.get_by_text('Test desktop', exact=True).dblclick()
+            expect(page.get_by_role(
+                'button', name='Connect Minairó', exact=True)).to_be_visible()
+            expect(page.get_by_role(
+                'button', name='Disconnect', exact=True)).to_be_hidden()
+
+            goblins.click()
         with page.expect_response(
                 lambda response: '/help/resource/agents' in response.url):
-            goblins.click()
+            (agents if self.minairo_model else goblins).click()
         expect(page.locator(
             '.vs-tab', has_text='NaNs & Elves')).to_be_visible()
 

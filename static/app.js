@@ -3399,6 +3399,13 @@
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
+    listen(document, "click", event => {
+        const button = event.target.closest("button[data-minairo-download]");
+        if (!button) return;
+        const code = button.form.querySelector(".vs-wizard-content textarea").value;
+        downloadBlob(new Blob([code], {type: "text/plain;charset=utf-8"}), "minairo.txt");
+    });
+
     async function downloadOrPrint(url) {
         const response = await actionFetch(url, {credentials: "same-origin"});
         if (!response.ok) {
