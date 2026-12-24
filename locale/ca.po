@@ -2342,7 +2342,7 @@ msgstr "NaNs"
 
 msgctxt "xgettext:x:"
 msgid "NaNs and elves"
-msgstr "NaNs i elfs"
+msgstr "NaNs i follets"
 
 msgctxt "xgettext:x:"
 msgid "New"
