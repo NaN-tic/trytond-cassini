@@ -3345,15 +3345,14 @@ class ViewRenderer:
                     parent.add(image)
             elif child.tag == 'group':
                 group_columns = attributes.get('col', 4)
-                expandable = str(
-                    attributes.get('expandable', '0')).lower() in {
-                        '1', 'true', 'yes'}
-                if expandable:
+                if 'expandable' in attributes:
+                    expanded = attributes['expandable'] == '1'
                     with details(
                             cls='vs-group vs-expandable',
-                            style=layout_style, open=True) as group:
+                            style=layout_style, open=expanded or None) as group:
                         summary(
                             attributes.get('string')
+                            or definition.get('string')
                             or _('Details'),
                             cls='vs-expandable-summary')
                         with div(
@@ -4057,9 +4056,9 @@ class ViewRenderer:
             hx_sync='body:queue all')
         with header(cls='vs-wizard-header') as wizard_header:
             try:
-                self.pool.get('nantic.chat.conversation')
+                Conversation = self.pool.get('nantic.chat.conversation')
             except KeyError:
-                pass
+                Conversation = None
             else:
                 with button(
                         type='button',
@@ -4111,6 +4110,10 @@ class ViewRenderer:
             wizard.add(self.wizard_help(tab))
         wizard.add(content)
         with div(cls='vs-dialog-actions') as actions:
+            if (values.get('code') and view.get('model')
+                    and view['model'] == getattr(Conversation, 'minairo_pair_model', None)):
+                button(_('Download'), type='button', cls='vs-button',
+                    data_minairo_download='true')
             for definition in decode_value(tab.get('buttons', [])):
                 button(
                     definition['string'], type='button',

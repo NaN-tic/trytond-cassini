@@ -2341,6 +2341,10 @@ msgid "NaNs"
 msgstr "NaNs"
 
 msgctxt "xgettext:x:"
+msgid "Download"
+msgstr "Descarrega"
+
+msgctxt "xgettext:x:"
 msgid "NaNs and elves"
 msgstr "NaNs i follets"
 
