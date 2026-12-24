@@ -50,11 +50,6 @@ class WebTestCase(voyager.WebTestCase):
     def setUpClass(cls):
         with patch.object(voyager, 'activate_modules', _activate_modules):
             super().setUpClass()
-        if backend.name == 'sqlite':
-            # Avatar.get writes its cache in a separate transaction. Do
-            # this before the first workspace write locks the database.
-            with Transaction().start(cls.database, 1, readonly=True) as tx:
-                Pool().get('res.user').read([tx.user], ['avatar'])
         with Transaction().start(cls.database, 1) as transaction:
             pool = Pool()
             ConfigItem = pool.get('ir.module.config_wizard.item')
@@ -69,6 +64,16 @@ class WebTestCase(voyager.WebTestCase):
                             'url': 'http://localhost/',
                             }])
             transaction.commit()
+
+    def setUp(self):
+        if backend.name == 'sqlite':
+            # Include users created by the scenario's setUpClass. Avatar.get
+            # writes its cache in a separate transaction, which would block
+            # once the first workspace write has locked the database.
+            with Transaction().start(self.database, 1, readonly=True):
+                User = Pool().get('res.user')
+                User.search_read([], fields_names=['avatar'])
+        super().setUp()
 
     def assert_pull_to_refresh_enabled(self, surface):
         # Headless Firefox has no mobile browser chrome. Check that the gesture
