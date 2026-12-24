@@ -1,4 +1,5 @@
 import os
+import re
 import unittest
 from unittest.mock import patch
 
@@ -49,6 +50,11 @@ class WebTestCase(voyager.WebTestCase):
     def setUpClass(cls):
         with patch.object(voyager, 'activate_modules', _activate_modules):
             super().setUpClass()
+        if backend.name == 'sqlite':
+            # Avatar.get writes its cache in a separate transaction. Do
+            # this before the first workspace write locks the database.
+            with Transaction().start(cls.database, 1, readonly=True) as tx:
+                Pool().get('res.user').read([tx.user], ['avatar'])
         with Transaction().start(cls.database, 1) as transaction:
             pool = Pool()
             ConfigItem = pool.get('ir.module.config_wizard.item')
@@ -79,10 +85,21 @@ class WebTestCase(voyager.WebTestCase):
         }''')
         self.assertIsNone(blocker)
 
+    # Cold CI browsers can take longer than the default navigation timeout.
+    navigation_timeout = 90000
+
+    def wait_for_app(self, page):
+        # The login response precedes location.replace(). Wait for deferred
+        # scripts and for Cassini to finish claiming the browser window.
+        page.wait_for_url(
+            re.compile(r'/cassini/(?:w/[^/]+/)?app(?:[?#]|$)'),
+            wait_until='domcontentloaded', timeout=self.navigation_timeout)
+        page.locator('#cassini').wait_for(state='visible')
+
     def login(self, page, username=None):
         page.goto(
             f'{self.base_url}/{self.database}/cassini/',
-            wait_until='domcontentloaded')
+            wait_until='domcontentloaded', timeout=self.navigation_timeout)
         # A cold browser can still move the button as the logo loads.
         # Submit each challenge from its own input, including after a DOM swap.
         for selector, value in (
@@ -93,6 +110,7 @@ class WebTestCase(voyager.WebTestCase):
             with page.expect_response('**/cassini/login-request') as response:
                 field.press('Enter')
             self.assertTrue(response.value.ok, response.value.status)
+        self.wait_for_app(page)
 
 
 @unittest.skipUnless('nantic_connection' in get_modules(),

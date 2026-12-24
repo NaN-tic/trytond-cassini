@@ -1,5 +1,3 @@
-import re
-
 from playwright.sync_api import Page, expect
 from trytond.pool import Pool
 from trytond.transaction import Transaction
@@ -31,7 +29,6 @@ class TestFormViewPreview(WebTestCase):
     @browser()
     def test(self, page: Page):
         self.login(page)
-        page.wait_for_url(re.compile(r'/cassini/app'))
 
         def show(view_id):
             page.evaluate(

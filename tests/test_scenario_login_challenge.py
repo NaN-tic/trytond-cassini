@@ -28,7 +28,8 @@ class TestLoginChallenge(WebTestCase):
                     wraps=User._get_preferences) as preferences:
                 page.goto(
                     f'{self.base_url}/{self.database}/cassini/',
-                    wait_until='domcontentloaded')
+                    wait_until='domcontentloaded',
+                    timeout=self.navigation_timeout)
                 self.assertIn(public.id, [
                         call.args[0].id for call in preferences.call_args_list])
         page.route('**/webauthn/desktop/status?*',
@@ -94,7 +95,7 @@ class TestLoginChallenge(WebTestCase):
         page.get_by_role('button', name='Sign in').click()
         page.locator('#password').fill(self.password)
         page.get_by_role('button', name='Sign in').click()
-        expect(page.locator('#cassini')).to_be_visible()
+        self.wait_for_app(page)
         page.emulate_media(color_scheme='dark')
         expect(page.locator('html')).to_have_attribute('data-theme', 'dark')
         page.emulate_media(color_scheme='light')
