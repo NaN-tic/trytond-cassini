@@ -52,10 +52,11 @@ class TestPeriodWizardLayout(WebTestCase):
                             'account', 'sequence_type_account_move'),
                         'company': company.id,
                         }])
+            year = date.today().year
             fiscalyear, = FiscalYear.create([{
-                        'name': 'Cassini Fiscal Year 2026',
-                        'start_date': date(2026, 1, 1),
-                        'end_date': date(2026, 12, 31),
+                        'name': 'Cassini Fiscal Year',
+                        'start_date': date(year, 1, 1),
+                        'end_date': date(year, 12, 31),
                         'move_sequence': sequence.id,
                         'company': company.id,
                         }])
@@ -70,10 +71,27 @@ class TestPeriodWizardLayout(WebTestCase):
                         'name': 'Cassini Period Layout',
                         'action': str(action),
                         }])
+            template, = pool.get('account.move.template').create([{
+                        'name': 'Cassini Payroll',
+                        'company': company.id,
+                        'journal': ModelData.get_id('account', 'journal_miscellaneous'),
+                        'description': '{Concept}: {TotalBrut} - {Employee}',
+                        'keywords': [('create', [
+                                    {'name': 'TotalBrut', 'string': 'Total Gross',
+                                        'type_': 'numeric', 'digits': 2, 'required': True},
+                                    {'name': 'Employee', 'string': 'Employee',
+                                        'type_': 'party', 'required': True},
+                                    {'name': 'Concept', 'string': 'Concept',
+                                        'type_': 'char', 'required': True},
+                                    ])],
+                        }])
+            cls.template_id = template.id
             transaction.commit()
 
     @browser()
     def test(self, page: Page):
+        with Transaction().start(self.database, 1):
+            Pool().get('res.user').read([1], ['avatar'])
         self.login(page)
 
         search = page.get_by_label('Global search')
@@ -82,7 +100,7 @@ class TestPeriodWizardLayout(WebTestCase):
             '[data-global-search-result]',
             has_text='Cassini Period Layout').click()
         row = page.get_by_role('row').filter(
-            has_text='Cassini Fiscal Year 2026')
+            has_text='Cassini Fiscal Year')
         expect(row).to_be_visible()
         row.dblclick()
         page.get_by_role(
@@ -109,7 +127,7 @@ class TestPeriodWizardLayout(WebTestCase):
         expect(wizard).not_to_be_visible()
         expect(page.locator(
                 '[data-field="name"] input')).to_have_value(
-                    'Cassini Fiscal Year 2026')
+                    'Cassini Fiscal Year')
 
         page.get_by_role(
             'button', name='Create Periods', exact=True).click()
@@ -119,3 +137,31 @@ class TestPeriodWizardLayout(WebTestCase):
         expect(wizard).not_to_be_visible()
         expect(page.locator(
             '[data-field="periods"] .vs-x2many-row')).to_have_count(12)
+
+        search.fill('Create Move from Template')
+        page.locator('[data-global-search-result]',
+            has_text='Create Move from Template').first.click()
+        with page.expect_response(
+                lambda response: response.url.endswith('/wizard/field/template')):
+            wizard.locator('[data-field="template"] select').select_option(
+                str(self.template_id))
+        wizard.get_by_role('button', name='Next', exact=True).click()
+        gross = wizard.locator('[data-field="TotalBrut"] input:visible')
+        gross.fill('123.45')
+        with page.expect_response(
+                lambda response: response.url.endswith('/wizard/field/TotalBrut')):
+            gross.press('Tab')
+        expect(page.get_by_role('alertdialog')).not_to_be_visible()
+        party = wizard.locator('[data-field="Employee"]')
+        party.locator('[data-relation-input]').fill('Cassini Period')
+        with page.expect_response(
+                lambda response: response.url.endswith('/wizard/field/Employee')):
+            party.locator('.vs-relation-option',
+                has_text='Cassini Period Company').click()
+        wizard.locator('[data-field="Concept"] input:visible').fill('Payroll')
+        wizard.get_by_role('button', name='Create', exact=True).click()
+        expect(wizard).not_to_be_visible()
+        with Transaction().start(self.database, 1):
+            move, = Pool().get('account.move').search([])
+            self.assertEqual(move.description,
+                'Payroll: 123.45 - Cassini Period Company')
