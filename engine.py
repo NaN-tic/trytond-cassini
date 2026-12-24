@@ -1288,7 +1288,7 @@ class CassiniEngine:
         return tab
 
     @staticmethod
-    def _wizard_values(record):
+    def _on_change_values(record):
         # Tryton defaults describe One2Many rows as values for creation,
         # omitting the IDs of existing records returned by on_change_with.
         values = record._default_values
@@ -1320,7 +1320,7 @@ class CassiniEngine:
                 dependent = self._dependent_fields(fields_view, changed)
                 if dependent:
                     record.on_change_with(dependent)
-                values.update(self._wizard_values(record))
+                values.update(self._on_change_values(record))
             tab.update({
                     'wizard_state': view['state'],
                     'model': fields_view.get('model'),
@@ -1449,14 +1449,14 @@ class CassiniEngine:
             self.save()
             return tab, {field_name}
         record = Model(**self._record_values(Model, values))
-        before = encode_value(self._wizard_values(record))
+        before = encode_value(self._on_change_values(record))
         setattr(record, field_name, value)
         record.on_change({field_name})
         dependent = self._dependent_fields(view, {field_name})
         if dependent:
             record.on_change_with(dependent)
         changed = {name: value
-            for name, value in self._wizard_values(record).items()
+            for name, value in self._on_change_values(record).items()
             if name not in before or encode_value(value) != before[name]}
         values.update(changed)
         tab['values'] = encode_value(values)
@@ -1708,7 +1708,7 @@ class CassiniEngine:
         record = User(
             Transaction().user,
             **record_values)
-        before = encode_value(record._default_values)
+        before = encode_value(self._on_change_values(record))
         setattr(record, field_name, value)
         record.on_change({field_name})
         dependent = self._dependent_fields(view, {field_name})
@@ -3163,7 +3163,7 @@ class CassiniEngine:
 
     def _record_changes(self, record, before):
         changes = {}
-        for name, value in record._default_values.items():
+        for name, value in self._on_change_values(record).items():
             if name not in before or encode_value(value) != before[name]:
                 changes[name] = value
         return changes
@@ -3362,7 +3362,7 @@ class CassiniEngine:
         if parent_field and parent_record:
             record_values[parent_field] = parent_record
         record = Model(stored.get('id'), **record_values)
-        before = encode_value(record._default_values)
+        before = encode_value(self._on_change_values(record))
         setattr(record, field_name, value)
         record.on_change({field_name})
         dependent = self._dependent_fields(view, {field_name})
@@ -3418,7 +3418,7 @@ class CassiniEngine:
         record = Model(
             stored.get('id'),
             **self._record_values(Model, values))
-        before = encode_value(record._default_values)
+        before = encode_value(self._on_change_values(record))
         record.on_scan_code(code)
         changes = self._record_changes(record, before)
         values.update(changes)
@@ -3796,7 +3796,7 @@ class CassiniEngine:
         Model = self.pool.get(parent['model'])
         values = decode_value(source['values'])
         record = Model(source['id'], **self._record_values(Model, values))
-        before = encode_value(record._default_values)
+        before = encode_value(self._on_change_values(record))
         setattr(record, name, self._record_values(Model, {name: items})[name])
         record.on_change({name})
         dependent = self._dependent_fields(parent['view'], {name})
@@ -3976,7 +3976,7 @@ class CassiniEngine:
             values = decode_value(stored['values'])
             record = Model(
                 stored.get('id'), **self._record_values(Model, values))
-            before = encode_value(record._default_values)
+            before = encode_value(self._on_change_values(record))
             getattr(record, button_name)()
             changes = self._record_changes(record, before)
             values.update(changes)
