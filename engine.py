@@ -3240,6 +3240,35 @@ class CassiniEngine:
             return None, None
         return tab.get('relation_parent_field'), self.relation_parent(parent, stored)
 
+    def _pre_validate_children(self, tab, stored):
+        # Accepting a dialog only merges drafts. Ordinary database writes
+        # already call pre_validate in ModelStorage._validate.
+        if not stored.get('x2many'):
+            return
+        view = decode_value(tab.get('view', {}))
+        if 'pre_validate' not in (view.get('arch') or ''):
+            return
+        renderer = WidgetRenderer(tab, stored, view)
+        validated = set()
+        for node in renderer.root.iter('field'):
+            name = node.get('name')
+            if (node.get('pre_validate') != '1' or name in validated
+                    or name not in stored.get('dirty', ())):
+                continue
+            definition = view['fields'][name]
+            if (definition['type'] not in renderer.x2many_widgets
+                    or renderer.states(definition, node.attrib)[0]):
+                continue
+            current = stored['x2many'].get(name, {}).get('current')
+            for index, item in enumerate(renderer.values.get(name) or []):
+                if (isinstance(item, dict)
+                        and renderer.x2many_item_key(item, index) == current):
+                    self.pre_validate_child(tab, stored, renderer.Model._fields[name],
+                        item.get('id'), item.get('values', item),
+                        renderer.relation_context(definition))
+                    validated.add(name)
+                    break
+
     def pre_validate_child(self, tab, stored, field, record_id, values, context):
         Relation = field.get_target()
         with Transaction().set_context(context):
@@ -3901,6 +3930,7 @@ class CassiniEngine:
             return
         if tab['relation_origin'].get('readonly'):
             raise ValueError(_('This relation field is read-only'))
+        self._pre_validate_children(tab, stored)
         parent, source, name, items = self._relation_draft_source(tab)
         Model = self.pool.get(tab['model'])
         values = decode_value(stored['values'])
