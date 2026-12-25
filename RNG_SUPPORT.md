@@ -106,8 +106,15 @@ getters, setters, searchers and translation lookup remain with Tryton.
   current value. References choose an order per target model.
 - Relation search applies the field context, historical timestamp,
   search context and search order. Embedded lists enforce size limits.
-  The one-to-many product picker creates combinations of selected relations
-  with defaults and on-change processing, up to 1000 rows per operation.
+  A One2Many field with `product="product,warehouse"` asks for warehouses
+  first and then products when the user clicks New. Both must be relation
+  fields on the line. Select multiple entries in each search and confirm
+  with OK. Two warehouses and three products yield six draft lines. Leaving
+  a selection empty keeps that field's default. Without any selections no
+  lines are created. Searches retain existing choices across pages. Each
+  combination receives defaults, on-change processing and the tree sequence.
+  Batches over 1000 lines continue in the same dialog. Save the parent to
+  persist the new lines.
   Pre-validation runs when leaving changed child rows and applying dialogs.
 - Number, date, time and duration controls use field precision, time format
   and duration converters. Binary and dictionary controls use the filename
