@@ -1018,6 +1018,13 @@ class WidgetRenderer:
             height = attributes.get('height')
             if str(height).isdigit():
                 common['style'] = 'height:%spx;min-height:0' % height
+            if widget == 'richtext' and attributes.get('toolbar', '1') != '0' and not readonly:
+                with div(cls='vs-richtext') as editor:
+                    with div(role='toolbar', aria_label=definition.get('string') or name):
+                        for tag, text in [('b', 'B'), ('i', 'I'), ('u', 'U'), ('s', 'S')]:
+                            button(text, type='button', data_richtext_tag=tag, cls='vs-button')
+                    textarea('\n' + stringify(value), rows=5, **common)
+                return editor
             # The HTML parser consumes one leading newline in a textarea.
             return textarea(
                 '\n' + stringify(value), rows=6 if widget == 'dict' else 5, **common)
@@ -2606,12 +2613,17 @@ class WidgetRenderer:
         if text_only:
             return text
         width = min(100, max(0, percent))
+        direction = {
+            'right_to_left': 'left',
+            'top_to_bottom': 'bottom',
+            'bottom_to_top': 'top',
+            }.get(attributes.get('orientation'), 'right')
         return div(
             span(text), cls='vs-progress', role='progressbar',
             aria_label=attributes.get('string') or definition.get('string') or name,
             aria_valuemin='0', aria_valuemax='100', aria_valuenow=float(width),
             aria_valuetext=text or None, title=text or None,
-            style=f'--vs-progress-width:{width:f}%')
+            style=f'--vs-progress-width:{width:f}%;--vs-progress-direction:{direction}')
 
     def relation_source_key(self):
         key = self.record['key']
