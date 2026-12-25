@@ -3433,13 +3433,21 @@ class CassiniEngine:
         stored = tab.get('records', {}).get(record_key)
         if not stored:
             raise ValueError(_('Select a record before scanning'))
-        Model = self.pool.get(tab['model'])
         values = decode_value(stored.get('values', {}))
-        record = Model(
-            stored.get('id'),
-            **self._record_values(Model, values))
-        before = encode_value(self._on_change_values(record))
-        record.on_scan_code(code)
+        view = decode_value(tab['view'])
+        root = ElementTree.fromstring(view['arch'])
+        renderer = WidgetRenderer(tab, stored, view, root=root)
+        readonly, _required, invisible = renderer.states({}, {'states': root.get('scan_code_states')})
+        right = 'create' if stored.get('new') else 'write'
+        if (not root.get('scan_code') or readonly or invisible
+                or not self.interface.window_access(tab).get(right)
+                or decode_value(tab.get('context', {})).get('_datetime')):
+            raise ValueError(_('This relation field is read-only'))
+        depends = renderer.evaluate(root.get('scan_code_depends'), [])
+        with Transaction().set_context(decode_value(tab.get('context', {}))):
+            record = renderer.dependency_record(depends)
+            before = encode_value(self._on_change_values(record))
+            record.on_scan_code(code)
         changes = self._record_changes(record, before)
         values.update(changes)
         stored['values'] = encode_value(values)

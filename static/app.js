@@ -3239,6 +3239,22 @@
         });
     }
 
+    document.addEventListener("click", event => {
+        const tool = event.target.closest("[data-richtext-tag]");
+        if (!tool) return;
+        const tag = tool.dataset.richtextTag;
+        const source = tool.closest(".vs-richtext")?.querySelector("textarea");
+        if (!source || source.disabled || !["b", "i", "u", "s"].includes(tag)) return;
+        const start = source.selectionStart;
+        const end = source.selectionEnd;
+        const text = source.value.slice(start, end);
+        // Keep the source as text. Never insert record markup into the page.
+        source.setRangeText(`<${tag}>${text}</${tag}>`, start, end);
+        source.focus();
+        source.setSelectionRange(start + 3, end + 3);
+        source.dispatchEvent(new Event("input", {bubbles: true}));
+    });
+
     function initializeDynamicWidgets(root=document) {
         renderChatMarkdown(root, "[data-document-markdown]");
         root.querySelectorAll(".vs-pane-handle:not([aria-valuenow])").forEach(initializePane);

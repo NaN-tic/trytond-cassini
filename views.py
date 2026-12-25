@@ -2924,10 +2924,14 @@ class ViewRenderer:
             rules.append('min-height: %spx' % attributes['height'])
         xexpand = str(attributes.get('xexpand', '1')).lower() not in {
             '0', 'false', 'no'}
-        xfill = str(attributes.get('xfill', '1')).lower() not in {
+        xfill = str(attributes.get('xfill', attributes.get('fill', '1'))).lower() not in {
             '0', 'false', 'no'}
         if xexpand and xfill:
             rules.append('width:100%')
+        if attributes.get('yfill') == '1':
+            rules.append('height:100%')
+        if attributes.get('yexpand') == '1':
+            rules.append('align-self:stretch')
         if 'xalign' in attributes:
             try:
                 xalign = float(attributes.get('xalign', 0))
@@ -2967,6 +2971,8 @@ class ViewRenderer:
     def form_grid_style(node, columns):
         """Build the flexible/min-content column tracks used by Sao forms."""
         columns = ViewRenderer.form_columns(node, columns)
+        if node.get('homogeneous') == '1':
+            return 'grid-template-columns:repeat(%d,minmax(0,1fr))' % columns
         expanded = set()
         action_columns = set()
         button_columns = set()
@@ -3079,22 +3085,20 @@ class ViewRenderer:
                 with form(
                         cls='vs-scan-code%s' % (
                             ' vs-hidden' if scan_invisible else ''),
+                        hx_post=ScanCode.url(tab=tab['id'], record=record['key']),
+                        hx_target='#screen-' + tab['id'], hx_swap='outerHTML',
                         style='grid-column:1/-1;grid-row:1'):
                     input_(
-                        type='text', name='code', disabled=not editable or None,
+                        type='text', name='code', disabled=scan_readonly or not editable or None,
+                        autofocus=root.get('scan_code') == 'loop' or None,
                         placeholder=_('Scan or enter a code'),
                         aria_label=_('Code'), cls='vs-input',
                         autocomplete='off')
                     with button(
-                            type='button',
+                            type='submit',
                             cls='vs-icon-button vs-button-primary',
                             disabled=scan_readonly or not editable or None,
-                            title=_('Scan'), aria_label=_('Scan'),
-                            hx_post=ScanCode.url(
-                                tab=tab['id'], record=record['key']),
-                            hx_include='closest form',
-                            hx_target='#screen-' + tab['id'],
-                            hx_swap='outerHTML'):
+                            title=_('Scan'), aria_label=_('Scan')):
                         icon('barcode-scanner')
             self.form_children(
                 tag, root, renderer, tab, record,
@@ -3211,6 +3215,7 @@ class ViewRenderer:
             mnemonics[item.attrib['name']] = form_accesskey(text)
         grid_column = 1
         grid_row = row_start
+        occupied = {}
         for index, child in enumerate(node):
             attributes = dict(child.attrib)
             if child.tag == 'label':
@@ -3228,9 +3233,25 @@ class ViewRenderer:
             except (TypeError, ValueError):
                 colspan = 1
             colspan = min(columns, colspan)
-            if grid_column + colspan > columns + 1:
-                grid_column = 1
-                grid_row += 1
+            # A row-spanning group reserves its columns on subsequent rows.
+            while True:
+                if grid_column + colspan > columns + 1:
+                    grid_column = 1
+                    grid_row += 1
+                    if occupied:
+                        available = min(max(occupied.get(c, 0)
+                                for c in range(start, start + colspan))
+                            for start in range(1, columns - colspan + 2))
+                        grid_row = max(grid_row, available)
+                blocked = [c for c in range(grid_column, grid_column + colspan)
+                    if occupied.get(c, 0) > grid_row]
+                if not blocked:
+                    break
+                grid_column = blocked[-1] + 1
+            rowspan = attributes.get('rowspan', '1')
+            if rowspan.isdigit() and int(rowspan) > 1:
+                for c in range(grid_column, grid_column + colspan):
+                    occupied[c] = grid_row + int(rowspan)
             attributes['_grid_column'] = '%d / %d' % (
                 grid_column, grid_column + colspan)
             # A document and its hidden filename share a preview group.
@@ -3492,11 +3513,17 @@ class ViewRenderer:
                                                 icon(page.attrib[
                                                         'icon'].removeprefix(
                                                             'tryton-'))
+                                            angle = page.get('angle', '0')
                                             span(
                                                 page.attrib.get('string')
                                                 or page.attrib.get('name')
                                                 or _('Page %(page)d') % {
-                                                    'page': page_index + 1})
+                                                    'page': page_index + 1},
+                                                style=('writing-mode:vertical-rl;'
+                                                    'transform:rotate(180deg)'
+                                                    if angle == '90' else
+                                                    'writing-mode:vertical-rl'
+                                                    if angle in {'270', '-90'} else None))
                     if pages and notebook_kind in {'window', 'wizard'}:
                         for page_index, page in enumerate(pages):
                             selected = page_index == active
@@ -3770,6 +3797,11 @@ class ViewRenderer:
             span(
                 attributes.get('string')
                 or attributes.get('name', _('Action')))
+            if attributes.get('rule') == '1' and record.get('id'):
+                clicks = self.pool.get('ir.model.button.click').get_click(
+                    tab['model'], name, record['id'])
+                if clicks:
+                    span(str(len(clicks)), cls='vs-badge', title=', '.join(clicks.values()))
         return control
 
     def list_form(self, tab, view, root=None):
