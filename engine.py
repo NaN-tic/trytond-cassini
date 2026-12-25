@@ -1457,12 +1457,16 @@ class CassiniEngine:
         wizard_model = data.get('model')
         if not wizard_model or wizard_model == 'ir.ui.menu':
             return
+        written = data.get('ids', [])
         if source_model != wizard_model:
             # Sao reloads the current parent when a wizard was launched from
             # one of its children.
             current = source.get('current_record')
             if not current or current not in source.get('records', {}):
                 return
+            written = [source['records'][current].get('id')]
+        if source.get('on_write') and written and all(written):
+            self._refresh_written(source, self._on_write_ids(source, written))
         if source.get('view_type') == 'form' and source.get('current_record'):
             key = source['current_record']
             if source['records'][key].get('id'):
@@ -2031,6 +2035,13 @@ class CassiniEngine:
                         if name in Model._fields and name != 'id'
                         ]
             root = ElementTree.fromstring(view.get('arch') or '<form/>')
+            if root.get('on_write') and tab['view_type'] not in arches:
+                callbacks = tab.setdefault('on_write', [])
+                if root.get('on_write') not in callbacks:
+                    callbacks.append(root.get('on_write'))
+            if (issubclass(Model, ModelSQL) and not Model._is_table_query()
+                    and '_timestamp' not in read_fields):
+                read_fields.append('_timestamp')
             if root.tag == 'tree' and root.get('tree_state') == '1' and not append:
                 domain_key = json.dumps(decode_value(tab['domain']), cls=JSONEncoder)
                 if tab.get('tree_state') != domain_key:
@@ -2063,6 +2074,13 @@ class CassiniEngine:
                 if (field and field._type in {'many2one', 'one2one'}
                         and related_name not in read_fields):
                     read_fields.append(related_name)
+                if (field and field._type == 'one2many'
+                        and tab['view_type'] in {'form', 'list-form'}
+                        and not field.readonly and name + '._timestamp' not in read_fields
+                        and issubclass(field.get_target(), ModelSQL)
+                        and not field.get_target()._is_table_query()
+                        and ModelAccess.check_relation(tab['model'], name)):
+                    read_fields.append(name + '._timestamp')
             tab['read_fields'] = read_fields
 
             domain = self._update_window_counts(
@@ -3833,6 +3851,60 @@ class CassiniEngine:
             result[name] = values.get(name)
         return result
 
+    @staticmethod
+    def _check_revision(Model, stored):
+        """Pass the versions the user actually edited to Tryton's write/delete checks."""
+        baseline = stored.get('baseline', {})
+        timestamps = Transaction().timestamp
+        if stored.get('id') and baseline.get('_timestamp') is not None:
+            timestamps[str(Model(stored['id']))] = baseline['_timestamp']
+        for name in stored.get('dirty', ()):
+            field = Model._fields.get(name)
+            if not field or field._type != 'one2many':
+                continue
+            Target = field.get_target()
+            items = decode_value(stored['values'].get(name)) or []
+            versions = {row['id']: row.get('_timestamp')
+                for row in decode_value(baseline.get(name + '.', []))}
+            for item in items:
+                if isinstance(item, dict) and item.get('id') and item.get('baseline'):
+                    versions.setdefault(item['id'], item['baseline'].get('_timestamp'))
+            for id_, stamp in versions.items():
+                if stamp is not None:
+                    timestamps[str(Target(id_))] = stamp
+
+    def _on_write_ids(self, tab, ids):
+        Model = self.pool.get(tab['model'])
+        affected = set()
+        with Transaction().set_context(self.context(decode_value(tab.get('context', {})))):
+            for name in tab.get('on_write', []):
+                rpc = Model.__rpc__.get(name)
+                if rpc is None:
+                    continue
+                args, _, _, _ = rpc.convert(Model, ids, {})
+                affected.update(getattr(Model, name)(*args) or [])
+        return affected.difference(ids)
+
+    def _refresh_written(self, tab, ids):
+        # Restrict propagation to clean records already in the window's
+        # domain. Each tab must re-read under its own company and context.
+        if not ids:
+            return
+        for other in self.interface.tabs:
+            if (other.get('kind') != 'window' or other.get('model') != tab['model']
+                    or other.get('relation_draft')
+                    or decode_value(other.get('context', {})).get('_datetime')):
+                continue
+            keys = [str(id_) for id_ in ids if str(id_) in other['records']
+                and not other['records'][str(id_)].get('dirty')]
+            if not keys:
+                continue
+            fresh = dict(other, records={})
+            self.load_tab(fresh, ids=list(map(int, keys)), refresh_count=False)
+            for key in keys:
+                if key in fresh['records']:
+                    other['records'][key] = fresh['records'][key]
+
     def save_record(self, tab_id, record_key):
         tab = self._tab(tab_id, kind='window')
         stored = tab['records'][record_key]
@@ -3855,6 +3927,7 @@ class CassiniEngine:
                 record_id = record.id
             else:
                 record_id = stored['id']
+                self._check_revision(Model, stored)
                 by_company = stored.get('company_values', {})
                 names = [name for name in stored.get('dirty', []) if name not in by_company]
                 write_values = self._savable_values(
@@ -3971,16 +4044,8 @@ class CassiniEngine:
             for record in tab['records'].values()
             if record.get('id')
             ]
-        view = decode_value(tab.get('view', {}))
-        root = ElementTree.fromstring(
-            view.get('arch') or '<form/>')
-        on_write = root.attrib.get('on_write')
-        if on_write:
-            callback = getattr(Model, on_write, None)
-            if callback:
-                with Transaction().set_context(context):
-                    loaded_ids.extend(callback([record_id]) or [])
-                loaded_ids = list(dict.fromkeys(loaded_ids))
+        if tab.get('on_write'):
+            self._refresh_written(tab, self._on_write_ids(tab, [record_id]))
         if record_id not in loaded_ids:
             loaded_ids.append(record_id)
         if tab['view_type'] == 'form':
@@ -4093,6 +4158,9 @@ class CassiniEngine:
                 replacement = (
                     dict(existing, id=stored['id'], values=draft)
                     if draft else stored['id'])
+                if draft and baseline.get('_timestamp') is not None:
+                    replacement.setdefault('baseline', {}).setdefault(
+                        '_timestamp', baseline['_timestamp'])
                 if draft and stored.get('relation_baseline'):
                     replacement.setdefault('baseline', {}).update(
                         stored['relation_baseline'])
@@ -4196,9 +4264,14 @@ class CassiniEngine:
             else:
                 raise KeyError(_('Unknown record %s') % key)
             if record_id:
+                if key in tab['records']:
+                    self._check_revision(Model, tab['records'][key])
                 records.append(Model(record_id))
         if records:
-            Model.delete(records)
+            affected = self._on_write_ids(tab, [record.id for record in records])
+            with Transaction().set_context(self.context(decode_value(tab.get('context', {})))):
+                Model.delete(records)
+            self._refresh_written(tab, affected)
         removed = set(keys)
         order = tab['record_order']
         current = tab.get('current_record')
@@ -4341,7 +4414,11 @@ class CassiniEngine:
         if not records:
             raise ValueError(_('Select a saved record first'))
         with Transaction().set_context(self.context(context)):
+            for record_id in record_ids:
+                self._check_revision(Model, tab['records'].get(str(record_id), {}))
             result = getattr(Model, button_name)(records)
+        if tab.get('on_write'):
+            self._refresh_written(tab, self._on_write_ids(tab, record_ids))
         if isinstance(result, str):
             self.client_action(tab, result)
         elif result:
