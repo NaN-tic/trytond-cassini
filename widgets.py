@@ -584,6 +584,9 @@ class WidgetRenderer:
                     required = value
                 else:
                     invisible = value
+        if (definition.get('type') in self.x2many_widgets
+                and definition.get('datetime_field')):
+            readonly |= bool(self.relation_context(definition).get('_datetime'))
         return readonly, required, invisible
 
     def evaluate(self, value, default=None):
@@ -1169,7 +1172,8 @@ class WidgetRenderer:
             if isinstance(relation_value, (list, tuple)):
                 relation_value = (
                     relation_value[0] if relation_value else None)
-            related = None if reference else self.values.get(name + '.')
+            related = (None if reference or definition.get('datetime_field')
+                else self.values.get(name + '.'))
             title = (
                 related.get('rec_name', '')
                 if isinstance(related, dict) else '')
@@ -1631,7 +1635,8 @@ class WidgetRenderer:
         for record in records:
             for name, model in relations.items():
                 values = decode_value(record['values'].get(name)) or []
-                if not access[model]['read']:
+                if (not access[model]['read']
+                        or view['fields'][name].get('datetime_field')):
                     continue
                 if expanded:
                     ids = pending.setdefault(name, set())
@@ -2788,7 +2793,14 @@ class WidgetRenderer:
                 tab=self.tab['id'], model=self.tab['model'],
                 record=self.record['id'], field=name)
         elif items:
-            labels = self.render_cache.get('x2many_names', {}).get(relation, {})
+            if definition.get('datetime_field'):
+                ids = [item.get('id') if isinstance(item, dict) else item
+                    for item in items]
+                with Transaction().set_context(self.relation_context(definition)):
+                    labels = self.related_names(self.pool.get(relation),
+                        [id_ for id_ in ids if id_])
+            else:
+                labels = self.render_cache.get('x2many_names', {}).get(relation, {})
             OpenResource = self.pool.get('cassini.open.resource')
             for item in items:
                 if isinstance(item, dict):
@@ -2838,7 +2850,7 @@ class WidgetRenderer:
                     value = value[0] if value else None
                 relation_value = value
                 related = self.values.get(name + '.')
-                if related:
+                if related and not definition.get('datetime_field'):
                     value = related.get('rec_name', value)
                 else:
                     value = self.relation_title(definition, value)
