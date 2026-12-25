@@ -7479,14 +7479,7 @@ class X2ManyAction(CassiniEndpoint):
         current = state.get('current')
         if current not in keys:
             current = keys[0] if keys else None
-        if (current and not readonly and attributes.get('pre_validate') == '1'
-                and self.action in {'new', 'select', 'switch', 'previous', 'next'}
-                and not (self.action == 'select' and self.item == current)):
-            draft = dict(active).get(current)
-            if isinstance(draft, dict):
-                self.engine.pre_validate_child(tab, stored, field,
-                    draft.get('id'), draft.get('values', draft),
-                    renderer.relation_context(definition))
+        previous_current = current
         stored_selection = state.get('selected')
         selected = (
             [key for key in stored_selection if key in keys]
@@ -7527,6 +7520,15 @@ class X2ManyAction(CassiniEndpoint):
             else:
                 current = self.item
                 selected = [self.item]
+        if (previous_current and not readonly and attributes.get('pre_validate') == '1'
+                and (self.action in {'new', 'switch', 'previous', 'next'}
+                    or (self.action == 'select' and current != previous_current))):
+            draft = dict(active).get(previous_current)
+            if isinstance(draft, dict):
+                self.engine.pre_validate_child(tab, stored, field,
+                    draft.get('id'), draft.get('values', draft),
+                    renderer.relation_context(definition))
+        if self.action == 'select':
             state['selected'] = selected
         elif self.action == 'button':
             view_type = state.get('view', modes[0])
