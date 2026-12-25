@@ -68,12 +68,17 @@ class TestCalendarDrag(WebTestCase):
             saved = Widget(event.id)
             self.assertEqual(saved.datetime_value, start + timedelta(hours=25))
             self.assertEqual(saved.timestamp_value, start + timedelta(hours=27))
-        handle = card.get_by_role('button', name='Resize')
-        # Wait for the replacement screen to be visible and stable after
-        # the automatic save before starting the second pointer gesture.
+        # The saved event replaces the calendar. Start the next gesture on
+        # the settled day, using the handle's current viewport coordinates.
+        expect(page.locator('.htmx-settling')).to_have_count(0)
+        handle = page.locator('[data-calendar-day]').nth(1).get_by_role(
+            'button', name='Resize')
         handle.hover(position={'x': 8, 'y': 4})
-        box = handle.bounding_box()
-        x, y = box['x'] + 8, box['y'] + 4
+        expect(handle).to_be_in_viewport()
+        x, y = handle.evaluate('''element => {
+            const rect = element.getBoundingClientRect();
+            return [rect.left + 8, rect.top + 4];
+        }''')
         page.mouse.move(x, y)
         page.mouse.down()
         page.mouse.move(x, y + 30, steps=6)
