@@ -4226,3 +4226,11 @@ msgstr "Cassini – Traduccions"
 msgctxt "model:cassini.undo.draft,string:"
 msgid "Cassini Undo Draft"
 msgstr "Cassini – Desfés els canvis a l'esborrany"
+
+msgctxt "xgettext:x:"
+msgid "Assistant tools"
+msgstr "Eines de l’assistent"
+
+msgctxt "xgettext:x:"
+msgid "Workspaces"
+msgstr "Espais de treball"

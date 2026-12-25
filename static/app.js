@@ -3433,6 +3433,7 @@
         if (!button) return;
         const code = button.form.querySelector(".vs-wizard-content textarea").value;
         downloadBlob(new Blob([code], {type: "text/plain;charset=utf-8"}), "minairo.txt");
+        button.form.querySelector("button[data-modal-cancel]").click();
     });
 
     async function downloadOrPrint(url) {

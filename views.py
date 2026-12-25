@@ -4302,9 +4302,9 @@ class ViewRenderer:
             hx_sync='body:queue all')
         with header(cls='vs-wizard-header') as wizard_header:
             try:
-                Conversation = self.pool.get('nantic.chat.conversation')
+                self.pool.get('nantic.chat.conversation')
             except KeyError:
-                Conversation = None
+                pass
             else:
                 with button(
                         type='button',
@@ -4356,8 +4356,7 @@ class ViewRenderer:
             wizard.add(self.wizard_help(tab))
         wizard.add(content)
         with div(cls='vs-dialog-actions') as actions:
-            if (values.get('code') and view.get('model')
-                    and view['model'] == getattr(Conversation, 'minairo_pair_model', None)):
+            if view.get('model') == 'nantic.minairo.pair.start' and values.get('code'):
                 button(_('Download'), type='button', cls='vs-button',
                     data_minairo_download='true')
             for definition in decode_value(tab.get('buttons', [])):
