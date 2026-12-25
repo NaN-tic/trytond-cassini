@@ -75,7 +75,10 @@ class TestActivityTask(WebTestCase):
         self.assertTrue(response.value.ok)
         contact = contacts.locator('.vs-x2many-row [data-relation-input]')
         contact.fill('Pam')
-        contacts.get_by_role('option', name='Pam Beesly').click()
+        with page.expect_response('**/field/contacts/x2many/*/field/party'):
+            contacts.get_by_role('option', name='Pam Beesly').click()
+        # The live value changes before the server replaces the contact row.
+        expect(contact).to_have_attribute('value', 'Pam Beesly')
         expect(contact).to_have_value('Pam Beesly')
         with page.expect_response('**/records/save'):
             page.get_by_role('button', name='Save', exact=True).click()
