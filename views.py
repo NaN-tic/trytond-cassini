@@ -121,6 +121,10 @@ def parse_architecture(view):
                 and 'string' not in node.attrib
                 and definition.get('string') is not None):
             node.attrib['string'] = definition['string']
+        if node.tag == 'field':
+            for permission in ('create', 'delete'):
+                if not definition.get(permission, True):
+                    node.set(permission, '0')
         for attribute in ('states', 'invisible'):
             if (
                     attribute not in node.attrib

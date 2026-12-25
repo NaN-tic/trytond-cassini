@@ -1969,10 +1969,9 @@ class WidgetRenderer:
                 or relation_access['delete'])
             and str(attributes.get('delete', '1')).lower()
             not in {'0', 'false', 'no'})
-        size = self.evaluate(attributes.get('size'))
+        size = self.evaluate(attributes.get('size', definition.get('size')))
         size_limit = (
-            widget == 'many2many'
-            and isinstance(size, (int, float))
+            isinstance(size, (int, float))
             and not isinstance(size, bool)
             and size >= 0
             and len(value or []) >= size)
@@ -1985,7 +1984,7 @@ class WidgetRenderer:
             and not readonly
             and relation_access['read']
             and not size_limit)
-        if widget == 'many2many' and size_limit:
+        if size_limit:
             can_create = False
         target = '#screen-' + dialog if dialog else '#' + field_id
 
@@ -2143,7 +2142,7 @@ class WidgetRenderer:
                                         record=record_key,
                                         field=name,
                                         action='new')
-                                    if inline_create and can_create else
+                                    if (inline_create or attributes.get('product')) and can_create else
                                     OpenRelationNew.url(
                                         tab=self.tab['id'],
                                         record=record_key,
@@ -2153,9 +2152,10 @@ class WidgetRenderer:
                                     '#' + entry_id
                                     if has_add_remove else None),
                                 hx_target=(
+                                    modal_target if attributes.get('product') else
                                     target if inline_create
                                     else '#workspace'),
-                                hx_swap='outerHTML',
+                                hx_swap='innerHTML' if attributes.get('product') else 'outerHTML',
                                 data_x2many_action='new',
                                 data_x2many_inline_new=(
                                     'true' if inline_create else None)):
