@@ -2480,6 +2480,17 @@ class WidgetRenderer:
     def dependency_record(self, dependencies):
         values = {}
         for name in dependencies:
+            if name.startswith('_parent_') and '.' in name:
+                # Model.__init__ accepts dotted parent arguments, just as
+                # supplied by Sao's _get_on_change_args for a draft.
+                value = self.record_context
+                for part in name.split('.'):
+                    if not isinstance(value, dict) or part not in value:
+                        break
+                    value = value[part]
+                else:
+                    values[name] = value
+                continue
             if name == 'id' or name not in self.Model._fields:
                 continue
             value = self.values.get(name)
