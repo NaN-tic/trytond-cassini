@@ -4283,6 +4283,7 @@ class ViewRenderer:
             'id': tab['id'],
             'model': view.get('model'),
             'kind': 'wizard',
+            'context': tab.get('context', {}),
             'pages': tab.get('pages', {}),
             'screen_width': self.interface.data.get('screen_width'),
             }
