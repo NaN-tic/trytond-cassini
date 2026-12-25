@@ -4053,26 +4053,27 @@ class ViewRenderer:
             days = [day for week in weeks for day in week]
         # Index only the visible span. A multi-day event shares its decoded
         # fields and renderer across all the days on which it appears.
+        timed = (mode != 'month' and view['fields'][start_name]['type']
+            in {'datetime', 'timestamp'})
         events = {day: [] for day in days}
         for key in tab.get('record_order', []):
             record = tab['records'][key]
-            values = record.get('values', {})
-            start = decode_value(values.get(start_name))
-            end = decode_value(values.get(end_name)) if end_name else None
-            if not start:
+            renderer = WidgetRenderer(tab, record, view, editable=False, root=root)
+            start = renderer.values.get(start_name)
+            end = renderer.values.get(end_name)
+            if not start or (end and end < start):
                 continue
             if isinstance(start, datetime):
-                start = to_local_datetime(start, context).date()
-            if isinstance(end, datetime):
-                end = to_local_datetime(end, context).date()
-            first = max(start, days[0])
-            last = min(end or start, days[-1])
-            if first > last:
-                continue
-            renderer = WidgetRenderer(
-                tab, record, view, editable=False, root=root)
-            for day in days[(first - days[0]).days:(last - days[0]).days + 1]:
-                events[day].append((key, renderer))
+                start = to_local_datetime(start, context)
+                end = to_local_datetime(end, context) if end else start
+                first, last = start.date(), end.date()
+                if end > start and end.time() == time.min:
+                    last -= timedelta(days=1)
+            else:
+                first, last = start, end or start
+            for day in days:
+                if first <= day <= last:
+                    events[day].append((start, key, renderer, end, day == last))
         with div(
                 cls='vs-calendar vs-calendar-' + mode,
                 style=';'.join(
@@ -4145,6 +4146,8 @@ class ViewRenderer:
                                 ' vs-calendar-day-outside'
                                 if mode == 'month'
                                 and day.month != current.month else ''),
+                            data_calendar_day=day.isoformat(),
+                            data_timed='true' if timed else None,
                             aria_current='date' if day == today else None,
                             aria_label=day.isoformat()):
                         h3(str(day.day))
@@ -4160,13 +4163,33 @@ class ViewRenderer:
                                     day=day.isoformat()),
                                 hx_target='#screen-' + tab['id'],
                                 hx_swap='outerHTML')
-                        for key, renderer in events[day]:
+                        if timed:
+                            for hour in range(24):
+                                span(f'{hour:02}:00', cls='vs-calendar-hour',
+                                    style=f'top:calc(2.5rem + {hour * 60}px)')
+                        lanes = []
+                        for start, key, renderer, end, last_day in sorted(events[day]):
                             values = renderer.values
+                            can_move = (editable and not any(
+                                renderer.states(view['fields'][name], {})[0]
+                                for name in (start_name, end_name) if name and values.get(name)))
+                            can_resize = (can_move and end_name and end_name != start_name
+                                and last_day and not renderer.states(view['fields'][end_name], {})[0])
+                            placement = None
+                            if timed:
+                                top = start.hour * 60 + start.minute if day == start.date() else 0
+                                bottom = end.hour * 60 + end.minute if day == end.date() else 1440
+                                lane = next((i for i, t in enumerate(lanes) if t <= top), len(lanes))
+                                height = max(30, bottom - top)
+                                lanes[lane:lane + 1] = [top + height]
+                                placement = (f'top:calc(2.5rem + {top}px);height:{height}px;'
+                                    f'left:calc(2.3rem + {lane * 12}px);z-index:{lane + 1}')
                             foreground = css_color(values.get(
                                 root.attrib.get('color')))
                             background = css_color(values.get(
                                 root.attrib.get('background_color')))
                             style = ';'.join(filter(None, [
+                                    placement,
                                     'color: %s' % foreground
                                     if foreground else None,
                                     'background-color: %s' % background
@@ -4174,8 +4197,16 @@ class ViewRenderer:
                                     ])) or None
                             with article(
                                     cls='vs-calendar-event',
+                                    data_drop_url=MoveCalendarRecord.url(tab=tab['id'],
+                                        record=key, direction='drop') if can_move else None,
+                                    data_resize_url=MoveCalendarRecord.url(tab=tab['id'],
+                                        record=key, direction='resize') if can_resize else None,
                                     style=style):
-                                if editable:
+                                if can_resize:
+                                    button('↔' if not timed else '↕', type='button',
+                                        cls='vs-calendar-resize', title=_('Resize'),
+                                        aria_label=_('Resize'))
+                                if can_move:
                                     with div(
                                             cls='vs-calendar-move'):
                                         for direction, image in (
@@ -4223,8 +4254,8 @@ class ViewRenderer:
                                         values.get(start_name),
                                         datetime):
                                     p(
-                                        to_local_datetime(values[start_name], context).strftime(
-                                            '%H:%M'),
+                                        start.strftime('%H:%M') + (
+                                            end.strftime(' – %H:%M') if end != start else ''),
                                         cls='vs-calendar-start')
                                 for node in field_nodes:
                                     name = node.attrib['name']

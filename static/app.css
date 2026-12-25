@@ -8317,3 +8317,72 @@ th[data-column-index],
 .vs-insert-right {
     box-shadow: inset -3px 0 var(--vs-primary);
 }
+
+.vs-calendar-event[data-drop-url] {
+    position: relative;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    padding-bottom: .85rem;
+}
+
+.vs-calendar-resize {
+    position: absolute;
+    inset: auto 0 0;
+    height: .85rem;
+    line-height: .8rem;
+    border: 0;
+    color: inherit;
+    background: transparent;
+    cursor: ew-resize;
+}
+
+.vs-calendar-grid > [data-timed] {
+    position: relative;
+    height: calc(1440px + 3rem);
+    background-image: repeating-linear-gradient(to bottom,
+        var(--vs-line) 0 1px, transparent 1px 60px);
+    background-position: 0 2.5rem;
+}
+
+.vs-calendar-hour {
+    position: absolute;
+    left: .15rem;
+    font-size: .65rem;
+    opacity: .7;
+}
+
+.vs-calendar-grid [data-timed] .vs-calendar-event {
+    position: absolute;
+    right: .15rem;
+    overflow: hidden;
+    padding: .12rem .25rem;
+    box-sizing: border-box;
+    border: 1px solid var(--vs-primary);
+    border-radius: .25rem;
+}
+
+.vs-calendar-grid [data-timed] .vs-calendar-event:is(:hover, :focus-within) {
+    z-index: 1001 !important;
+    min-height: 3.8rem;
+    padding-bottom: .85rem;
+}
+
+[data-timed] .vs-calendar-resize {
+    cursor: ns-resize;
+}
+
+.vs-calendar-target {
+    outline: 2px solid var(--vs-primary);
+    outline-offset: -2px;
+}
+
+.vs-calendar-ghost {
+    position: fixed;
+    pointer-events: none;
+    z-index: 9999;
+    background: var(--vs-primary);
+    color: var(--vs-primary-contrast);
+    border-radius: .35rem;
+    padding: .4rem;
+}

@@ -1283,7 +1283,7 @@ def handle_endpoint_errors(method):
                 headers={'X-Cassini-Warning': '1', 'HX-Reswap': 'none'})
         except (TrytonException, KeyError, ValueError) as exception:
             wizard = isinstance(self, (WizardStep, UpdateWizardField))
-            saving = request and (isinstance(self, NewRecord)
+            saving = request and (isinstance(self, (NewRecord, MoveCalendarRecord))
                 or request.path.endswith('/save')
                 or request.form.get('decision') == 'save')
             if wizard or saving or isinstance(exception, TrytonException):
@@ -5873,14 +5873,17 @@ class MoveCalendarRecord(CassiniEndpoint):
         '/tab/<string:tab>/calendar/record/<string:record>/'
         'move/<string:direction>')
 
+    _method = ['POST']
     tab = fields.Char('Tab')
     record = fields.Char('Record')
     direction = fields.Char('Direction')
 
     @handle_endpoint_errors
     def render(self):
+        request = current_request()
         self.engine.move_calendar_record(
-            self.tab, self.record, self.direction)
+            self.tab, self.record, self.direction,
+            int(request.form.get('days', 0)), int(request.form.get('minutes', 0)))
         tab = self.engine.interface.get_tab(self.tab)
         return screen_response(self.engine, tab)
 
