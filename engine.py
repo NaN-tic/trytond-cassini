@@ -3328,22 +3328,21 @@ class CassiniEngine:
                 changes[name] = value
         return changes
 
-    def _dependent_fields(self, view, changed):
+    @staticmethod
+    def _dependent_fields(view, changed):
+        # Sao schedules two groups in model order. Only dependencies on
+        # fields already scheduled in the first group defer a calculation.
+        changed = set(changed)
         immediate = []
         later = []
         for name, definition in view.get('fields', {}).items():
             dependencies = set(definition.get('on_change_with') or [])
-            if dependencies & set(changed):
-                immediate.append(name)
-        immediate_set = set(immediate)
-        for name in immediate:
-            dependencies = set(
-                view['fields'][name].get('on_change_with') or [])
-            if dependencies & immediate_set:
-                later.append(name)
-        return [
-            name for name in immediate if name not in later
-            ] + later
+            if dependencies & changed:
+                if dependencies.intersection(immediate):
+                    later.append(name)
+                else:
+                    immediate.append(name)
+        return immediate + later
 
     def parse_value(self, field, value, definition=None, *, tab=None, values=None, view=None):
         definition = definition or {}
