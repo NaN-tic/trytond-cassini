@@ -4233,3 +4233,11 @@ msgstr "Cassini – Traducciones"
 msgctxt "model:cassini.undo.draft,string:"
 msgid "Cassini Undo Draft"
 msgstr "Cassini – Deshacer los cambios en el borrador"
+
+msgctxt "xgettext:x:"
+msgid "Assistant tools"
+msgstr "Herramientas del asistente"
+
+msgctxt "xgettext:x:"
+msgid "Workspaces"
+msgstr "Espacios de trabajo"

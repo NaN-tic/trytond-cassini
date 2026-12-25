@@ -31,9 +31,10 @@ class TestAssistantLoading(ChatTestCase):
             ActionWizard = pool.get('ir.action.wizard')
             ActionWindow = pool.get('ir.action.act_window')
             Conversation = pool.get('nantic.chat.conversation')
-            cls.minairo_model = getattr(Conversation, 'minairo_model', None)
-            if cls.minairo_model:
-                pool.get(cls.minairo_model).create([{'name': 'Test desktop'}])
+            cls.has_workspaces = bool(ActionWindow.search([
+                        ('res_model', '=', 'nantic.chat.workspace')], limit=1))
+            if cls.has_workspaces:
+                pool.get('nantic.chat.workspace').create([{'name': 'Test desktop'}])
             Menu = pool.get('ir.ui.menu')
             Notification = pool.get('res.notification')
             Update = pool.get('nantic_connection.notification')
@@ -896,15 +897,20 @@ class TestAssistantLoading(ChatTestCase):
         expect(chat.locator('.vs-nan-conversation-pill')).to_contain_text(nan_name)
         expect(page.locator('#help-section-actions')).to_be_hidden()
         goblins = page.get_by_role(
-            'button', name='NaNs and elves', exact=True)
-        if self.minairo_model:
-            minairons = page.get_by_role('menuitem', name='Minairons', exact=True)
+            'button', name='Assistant tools' if self.has_workspaces else 'NaNs and elves',
+            exact=True)
+        if self.has_workspaces:
+            workspaces = page.get_by_role('menuitem', name='Workspaces', exact=True)
             agents = page.get_by_role('menuitem', name='NaNs and elves', exact=True)
             with page.expect_response('**/help/nans'):
                 page.locator('.vs-help-current').click()
             goblins.click()
             expect(agents).to_be_visible()
-            expect(minairons).to_be_in_viewport()
+            expect(workspaces).to_be_in_viewport()
+            symbol = workspaces.locator('img')
+            expect(symbol).to_have_js_property('naturalWidth', 24)
+            expect(symbol).to_have_css('filter', agents.locator('img').evaluate(
+                'img => getComputedStyle(img).filter'))
             goblins.click()
             page.locator('.vs-help-current').click()
             expect(page.locator('#help-section-actions')).to_be_hidden()
@@ -921,10 +927,12 @@ class TestAssistantLoading(ChatTestCase):
                 - nan_toggle.bounding_box()['x']
                 - nan_toggle.bounding_box()['width']),
             6)
-        if self.minairo_model:
-            expect(goblins.locator('.vs-resources-arrow')).to_be_visible()
-        expect(goblins.locator('img').first).to_have_attribute(
-            'src', '/cassini-help-icons/goblin.svg')
+        if self.has_workspaces:
+            expect(goblins.locator('svg.vs-icon')).to_be_visible()
+            expect(goblins.locator('img')).to_have_count(0)
+        else:
+            expect(goblins.locator('img').first).to_have_attribute(
+                'src', '/cassini-help-icons/goblin.svg')
         self.assertEqual(
             round(
                 goblins.bounding_box()['x']
@@ -1012,14 +1020,14 @@ class TestAssistantLoading(ChatTestCase):
         self.assertTrue(sizes[0] > sizes[1] > sizes[2] > body_size)
         page.get_by_role('button', name='Assistant', exact=True).click()
 
-        if self.minairo_model:
-            expect(minairons).to_be_hidden()
+        if self.has_workspaces:
+            expect(workspaces).to_be_hidden()
             goblins.click()
             with page.expect_response(
-                    lambda response: '/help/resource/minairons' in response.url):
-                minairons.click()
-            expect(minairons).to_be_hidden()
-            expect(page.locator('.vs-tab', has_text='Minairons')).to_be_visible()
+                    lambda response: '/help/resource/workspaces' in response.url):
+                workspaces.click()
+            expect(workspaces).to_be_hidden()
+            expect(page.locator('.vs-tab', has_text='Workspaces')).to_be_visible()
             device_row = page.locator('tr', has_text='Test desktop')
             disconnect = device_row.get_by_role('button', name='Disconnect', exact=True)
             expect(disconnect).to_be_hidden()
@@ -1034,18 +1042,16 @@ class TestAssistantLoading(ChatTestCase):
             expect(summary).to_be_visible()
             field = pairing.locator('.vs-wizard-content textarea')
             expect(field).to_be_hidden()
-            with page.expect_download() as downloaded:
-                pairing.get_by_role('button', name='Download', exact=True).click()
-            self.assertEqual(downloaded.value.suggested_filename, 'minairo.txt')
-            expect(field).to_be_hidden()
             summary.click()
             expect(field).to_be_visible()
             code = field.input_value()
             self.assertEqual(set(json.loads(code)), {'url', 'code'})
-            self.assertEqual(downloaded.value.path().read_text(), code)
             summary.click()
             expect(field).to_be_hidden()
-            pairing.get_by_role('button', name='Close', exact=True).click()
+            with page.expect_download() as downloaded:
+                pairing.get_by_role('button', name='Download', exact=True).click()
+            self.assertEqual(downloaded.value.suggested_filename, 'minairo.txt')
+            self.assertEqual(downloaded.value.path().read_text(), code)
             expect(pairing).to_be_hidden()
             device = json.loads(code)
             response = page.request.post(device['url'] + 'pair', headers={
@@ -1065,7 +1071,7 @@ class TestAssistantLoading(ChatTestCase):
             goblins.click()
         with page.expect_response(
                 lambda response: '/help/resource/agents' in response.url):
-            (agents if self.minairo_model else goblins).click()
+            (agents if self.has_workspaces else goblins).click()
         expect(page.locator(
             '.vs-tab', has_text='NaNs & Elves')).to_be_visible()
 

@@ -44,7 +44,7 @@ from . import push
 from .engine import (
     RECORD_COUNT_LIMIT, CassiniEngine, decode_shared_tab, encode_shared_tab,
     menu_action_url)
-from .icons import fullscreen_icon, icon, manage_accounts_icon, theme_icon
+from .icons import fullscreen_icon, icon, manage_accounts_icon, theme_icon, toolbox_icon
 from .i18n import javascript_translations
 from .search import date_format, to_local_datetime
 from .state import (
@@ -2869,27 +2869,24 @@ class HelpPanel(CassiniEndpoint):
                 icon('history')
             agents_title = _('NaNs and elves')
             goblin = HELP_ICONS + 'goblin.svg'
-            if getattr(Conversation, 'minairo_model', None):
+            if HelpResource.get_workspace_action_id():
+                tools_title = _('Assistant tools')
                 with details(cls='vs-popup vs-help-heading-separated '
                         'vs-assistant-resources'):
                     with summary(cls='vs-help-heading-button', role='button',
-                            title=agents_title, aria_label=agents_title,
+                            title=tools_title, aria_label=tools_title,
                             aria_haspopup='menu'):
-                        img(src=goblin, alt='', aria_hidden='true', cls='vs-icon')
-                        icon('arrow-down', cls='vs-icon vs-resources-arrow')
+                        toolbox_icon()
                     with div(cls='vs-popup-menu', role='menu',
-                            aria_label=agents_title):
+                            aria_label=tools_title):
                         for resource, caption, image in (
-                                ('agents', agents_title, goblin),
-                                ('minairons', 'Minairons',
-                                    STATIC + '/minairo.svg')):
+                                ('agents', agents_title, 'goblin'),
+                                ('workspaces', _('Workspaces'), 'workspace')):
                             with button(type='button', role='menuitem',
                                     cls='vs-popup-item vs-popup-item-icon',
                                     hx_post=HelpResource.url(resource=resource),
                                     hx_target='#workspace', hx_swap='outerHTML'):
-                                img(src=image, alt='', aria_hidden='true',
-                                    cls='vs-icon', style='filter: none'
-                                    if resource == 'minairons' else None)
+                                icon(image)
                                 span(caption)
             else:
                 with button(type='button',
@@ -4156,13 +4153,20 @@ class HelpResource(CassiniEndpoint):
     resource = fields.Char('Resource')
     conversation = fields.Char('Conversation')
 
+    @staticmethod
+    def get_workspace_action_id():
+        try:
+            return Pool().get('ir.model.data').get_id(
+                'nantic_connection', 'act_chat_workspace')
+        except KeyError:
+            return None
+
     @handle_endpoint_errors
     def render(self):
-        Conversation = optional_model('nantic.chat.conversation')
         resources = {
             'conversations': 'nantic.chat.conversation',
             'agents': 'nantic.agent',
-            'minairons': getattr(Conversation, 'minairo_model', None),
+            'workspaces': 'nantic.chat.workspace',
             'tickets': 'nantic.ticket',
             'artifacts': 'ir.attachment',
             'updates': 'nantic_connection.notification',
@@ -4170,10 +4174,10 @@ class HelpResource(CassiniEndpoint):
         if self.resource not in resources:
             raise ValueError(_('Unknown help resource'))
         model = resources[self.resource]
-        if not model or not optional_model(model):
+        if not optional_model(model):
             raise ValueError(_('This help resource is not installed'))
         domain = None
-        if self.resource in {'conversations', 'minairons'}:
+        if self.resource == 'conversations':
             domain = [['create_uid.id', '=', Transaction().user]]
         elif self.resource == 'artifacts':
             state = self.engine.interface.component('assistant', {})
@@ -4188,9 +4192,8 @@ class HelpResource(CassiniEndpoint):
             domain = [['chat_origins.conversation', '=', conversation.id]]
         ActionWindow = Pool().get('ir.action.act_window')
         action_windows = ActionWindow.search([
-                ('id', '=', Pool().get('ir.model.data').get_id(
-                    'nantic_connection', Conversation.minairo_action))
-                if self.resource == 'minairons'
+                ('id', '=', self.get_workspace_action_id())
+                if self.resource == 'workspaces'
                 else ('usage', '=', 'chat_documents') if self.resource == 'artifacts'
                 else ('usage', '=', 'sao') if self.resource == 'updates'
                 else ('res_model', '=', model),
