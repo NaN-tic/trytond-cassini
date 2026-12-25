@@ -1,8 +1,8 @@
 # Tryton view schema coverage
 
-This file records the implementation review against the Relax NG schemas in
-`trytond/ir/ui`. It is kept beside the renderer so changes to Tryton's schemas
-can be audited deliberately.
+This review compares Cassini with the Tryton 8.0 Relax NG schemas in
+`trytond/ir/ui`, the field definitions in `trytond/model/fields` and the
+Sao renderers in `sao/src/view`. The `list-form` view uses the form schema.
 
 ## Form
 
@@ -15,18 +15,16 @@ can be audited deliberately.
   `yfill`, `width`, `height`, `help` and `help_field`.
 - Field behaviour: `widget`, `factor`, `symbol`, `filename`,
   `filename_visible`, `completion`, `create`, `delete`, `view_ids`,
-  `orientation`, `pre_validate`, `spell`, `mode`, `empty` and `toolbar`.
+  `orientation`, `pre_validate`, `spell`, `mode`, `product` and `toolbar`.
 - Images and links: field/value images, URL images, colour swatches, sizes,
-  action links and state evaluation.
+  action links, URL size query parameters and state evaluation.
 - Buttons: class and instance methods, states, confirmation, icon, keyword,
-  change metadata and multiple selection.
+  change metadata, rule click counts and multiple selection.
 
-`scan_code_depends`, alignment/fill flags and x2many orientation are honoured
-through the server record/context and responsive CSS rather than by copying
-GTK layout behaviour literally.
-
-Nested `col`/`colspan` grids, row spans, dimensions and alignment are
-translated to CSS grid. Expandable groups remain native keyboard-accessible
+Barcode scanning honours the declared dependencies and states. Loop mode
+requests focus after submission. Nested `col`/`colspan` grids, row spans,
+homogeneous groups, dimensions and alignment are translated to CSS grid.
+Page titles support vertical orientation with `angle`. Expandable groups remain native keyboard-accessible
 `details` elements. Relation-created records carry an origin descriptor and
 are linked back to the unfinished many2one, one2one or x2many value after save.
 
@@ -43,9 +41,11 @@ are linked back to the unfinished many2one, one2one or x2many value after save.
   selection.
 
 Hierarchical trees start collapsed, load descendants already returned by
-Tryton progressively and persist expanded paths in the workspace. Optional
-columns use the Sao hamburger icon. Sequence controls update both the visible
-order and the sequence field; totals are rendered in a footer. Row and cell
+Tryton progressively and persist expanded paths in the workspace. With
+`tree_state="1"`, closing or switching the tree stores expanded and selected paths in `ir.ui.view_tree_state`. Optional
+columns use the Sao hamburger icon. When `expand` is set, flexible column
+widths depend on the widget, symbol and expansion factor. Sequence controls update both the visible
+order and the sequence field. Totals are rendered in a footer. Row and cell
 `visual` expressions map to Sao's muted/success/warning/danger states.
 
 ## Calendar
@@ -53,8 +53,9 @@ order and the sequence field; totals are rendered in a footer. Row and cell
 `dtstart`, `dtend`, `mode`, `editable`, `color`, `background_color`, `width`
 and `height` are parsed. Day, week and month navigation persist their current
 date. Events may span dates, show configured fields and use validated dynamic
-foreground/background colours. The user can switch the day/week/month mode;
-blank days create a server-side draft and editable events can move between
+foreground/background colours. The user can switch the day/week/month mode.
+Date-time events use the local time zone and preserve local time when moved.
+Blank days create a server-side draft and editable events can move between
 days without being saved first.
 
 ## Widget families
@@ -70,12 +71,57 @@ The renderer has explicit implementations for:
 
 Every editable control posts its value to the workspace even when no
 `on_change` is declared. Relation completion calls the related model's
-`autocomplete` method with its domain; open and create actions are available.
+`autocomplete` method with its domain. Open and create actions are available.
 
-## Other schemas
+## Graph and board
 
-`graph.rng` and `board.rng` were reviewed for shared field and structural
-attributes. The requested Sao-compatible public view set is tree, form,
-list-form and calendar, so graph and board are not advertised as selectable
-views. Shared attributes used by board structures are implemented by the form
-component renderer.
+Graph actions support vertical and horizontal bars, lines and pies. Cassini
+groups the current result page by the displayed X field, sums Y series or
+counts records with `#`, evaluates PYSON domains per record and passes
+the series to Plotly. The renderer handles series keys, names, colours,
+legend, background, interpolation, fill, empty points and duration labels.
+Selecting a point invokes the first matching `graph_open` action with the
+grouped records. Pie charts use the first Y series.
+
+A model-less window opens a board. Each action loads its own view with
+model access, context, domain, order and limit. Selecting a row refreshes
+dependent panels through `_actions`. Panel titles open the corresponding
+window. Graphs render in place. Other panel types use a read-only table
+preview, with editing and navigation in the full window.
+
+## Field definitions
+
+The client consumes the definitions exported by `fields_get`. Field
+construction options such as database indexes, storage, SQL constraints,
+getters, setters, searchers and translation lookup remain with Tryton.
+
+- FullText queries pass the search terms directly to the server's full-text
+  operator without adding SQL wildcards. Function and MultiValue use the
+  definition of their underlying field.
+- Char and Text use strip mode, size, help and translations. Char completion
+  uses the server's declared dependencies. Rich text has a source-formatting
+  toolbar for bold, italic, underline and strike-through.
+- Selection and MultiSelection honour sort, selection changes and option
+  help. Single selections filter options by domain while retaining the
+  current value. References choose an order per target model.
+- Relation search applies the field context, historical timestamp,
+  search context and search order. Embedded lists enforce size limits.
+  The one-to-many product picker creates combinations of selected relations
+  with defaults and on-change processing, up to 1000 rows per operation.
+  Pre-validation runs when leaving changed child rows and applying dialogs.
+- Number, date, time and duration controls use field precision, time format
+  and duration converters. Binary and dictionary controls use the filename
+  and schema model supplied by the server.
+
+## Scope
+
+Tryton resolves inherited `data` and `xpath` elements before rendering.
+The client uses responsive CSS for alignments, expansion and panel sizing.
+The XML `visible` hint prevents deferring an explicitly visible field on
+a later page. Cassini defers eligible `loading="lazy"` fields on later
+notebook pages and hidden tree columns. Dependencies and fields needed
+by editable trees stay available. Embedded lists inherit the relation's
+`order` when sorting is reset.
+
+The form field `empty` attribute has no corresponding behaviour in the
+8.0 Sao form renderer. Link visibility uses its own `empty="hide"` option.
