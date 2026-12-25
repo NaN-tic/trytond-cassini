@@ -553,6 +553,7 @@
             focusState.selectedValues = null;
             return;
         }
+        focusState.treeCell = element.closest(".vs-row .vs-field")?.closest("td");
         focusState.id = element.id;
         focusState.start = element.selectionStart;
         focusState.end = element.selectionEnd;
@@ -574,6 +575,14 @@
             return false;
         }
         const element = document.getElementById(focusState.id);
+        const cell = focusState.treeCell;
+        if (cell?.isConnected && (!element || element.disabled || !isVisible(element))) {
+            const controls = editableControls(cell.parentElement);
+            const next = controls.find(input => input.closest("td").cellIndex > cell.cellIndex);
+            const target = next || controls.at(-1);
+            target?.focus({preventScroll: true});
+            return Boolean(target);
+        }
         if (!element) {
             return false;
         }

@@ -391,7 +391,19 @@ class WidgetRenderer:
                 tab=self.tab['id'], record=self.record['key'], field=name),
             hx_target='#modal')
 
-    def render(self, name, attributes=None, compact=False):
+    def field_id(self, name, attributes, occurrence=1):
+        field_id = dom_id('field', self.tab['id'],
+            self.record.get('dom_key', self.record['key']), name)
+        widget = attributes.get('widget')
+        if (widget in {'date', 'time'}
+                and (self.root.tag == 'tree' or widget == 'time')
+                and self.view['fields'][name].get('type') in {'datetime', 'timestamp'}):
+            field_id += '-part-' + widget
+        if occurrence > 1:
+            field_id += '-column-%d' % occurrence
+        return field_id
+
+    def render(self, name, attributes=None, compact=False, *, occurrence=1):
         attributes = dict(attributes or {})
         definition = self.view.get('fields', {}).get(name, {})
         widget = attributes.get('widget') or definition.get('type', 'char')
@@ -401,13 +413,7 @@ class WidgetRenderer:
         if field and hasattr(field, 'setter') and not field.setter:
             readonly = True
         readonly = readonly or not self.editable
-        field_id = dom_id(
-            'field', self.tab['id'],
-            self.record.get('dom_key', self.record['key']), name)
-        if (widget in {'date', 'time'}
-                and (self.root.tag == 'tree' or widget == 'time')
-                and definition.get('type') in {'datetime', 'timestamp'}):
-            field_id += '-part-' + widget
+        field_id = self.field_id(name, attributes, occurrence)
         style = attributes.get('_layout_style')
         if not compact and style is None:
             rules = []
@@ -1864,6 +1870,59 @@ class WidgetRenderer:
             else:
                 entry['values'] = {'rec_name': stringify(item)}
         return relation_view, entries
+
+    def tree_hidden(self, node):
+        definition = self.view['fields'].get(node.get('name'), {})
+        return bool((definition.get('states') or node.get('states')
+                or node.get('invisible'))
+            and self.states(definition, node.attrib)[2])
+
+    def tree_content(self, node, occurrence, *, editable, expanded, autofocus=False):
+        """Render the same cell, including its affixes, on initial and partial loads."""
+        name = node.get('name')
+        definition = self.view['fields'].get(name, {})
+        widget = node.get('widget') or definition.get('type', 'char')
+        target = 'cell-' + self.field_id(name, node.attrib, occurrence) if editable else None
+
+        def affixes(kind):
+            for affix in node.findall(kind):
+                attributes = dict(affix.attrib)
+                attributes.setdefault('name', name)
+                tag = self.tree_affix(attributes)
+                if tag is not None:
+                    content.add(tag)
+
+        with div(id=target, cls='vs-tree-content') as content:
+            if self.tree_hidden(node):
+                return content
+            if widget in self.url_widgets:
+                link = self.tree_affix(node.attrib, protocol=widget)
+                if link is not None:
+                    content.add(link)
+            if node.get('icon'):
+                image = self.tree_affix(node.attrib)
+                if image is not None:
+                    content.add(image)
+            affixes('prefix')
+            if expanded and widget in self.textarea_widgets | self.x2many_widgets:
+                self.render(name, node.attrib, compact=True, occurrence=occurrence)
+            elif widget == 'url':
+                pass
+            elif editable and widget not in self.x2many_widgets:
+                attributes = dict(node.attrib)
+                if widget in self.textarea_widgets:
+                    # Preserve multiline drafts even in a collapsed row.
+                    text = self.values.get(name) or ''
+                    attributes['widget'] = 'text' if '\n' in text or '\r' in text else 'char'
+                if autofocus and not self.states(definition, attributes)[0]:
+                    attributes['autofocus'] = '1'
+                self.render(name, attributes, compact=True, occurrence=occurrence)
+            else:
+                self.display(name, node.attrib)
+                if editable and widget == 'many2many':
+                    self.tree_relation_actions(name, definition, node.attrib)
+            affixes('suffix')
+        return content
 
     def tree_affix(self, attributes, protocol=None):
         attributes = dict(attributes)

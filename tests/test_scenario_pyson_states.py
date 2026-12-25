@@ -57,6 +57,37 @@ class TestPysonStates(WebTestCase):
                         'name': 'Cassini PYSON States',
                         'action': str(action),
                         }])
+            PysonState.create([{
+                        'street_unstructured': 'Old street',
+                        'street_number_value': '42',
+                        'street_name_value': 'Old',
+                        'street_area_value': 'West',
+                        }, {
+                        'street_unstructured': 'Other street',
+                        'street_number_value': '43',
+                        'street_area_value': 'West',
+                        }])
+            for label, editable in [('Addresses', ''), ('Edit addresses', ' editable="1"')]:
+                view, = pool.get('ir.ui.view').create([{
+                            'model': PysonState.__name__, 'type': 'tree',
+                            'data': (
+                                f'<tree{editable}>'
+                                '<field name="street_unstructured"/>'
+                                '<field name="street_name_value">'
+                                '<prefix id="street" string="Street:"/>'
+                                '</field>'
+                                '<field name="street_name_value"/>'
+                                '<field name="street_area_value"/>'
+                                '</tree>'),
+                            }])
+                action, = pool.get('ir.action.act_window').create([{
+                            'name': label, 'res_model': PysonState.__name__,
+                            'domain': '[["street_area_value", "=", "West"]]',
+                            'order': '[["street_number_value", "ASC"]]',
+                            'act_window_views': [('create', [{
+                                            'sequence': 1, 'view': view.id}])],
+                            }])
+                pool.get('ir.ui.menu').create([{'name': label, 'action': str(action)}])
             transaction.commit()
 
     def test_editable_state(self):
@@ -144,3 +175,25 @@ class TestPysonStates(WebTestCase):
         save.click()
         expect(alert).to_have_count(0)
         expect(page.locator('.vs-window-dirty-status')).to_have_count(0)
+
+        page.get_by_role('button', name='Addresses', exact=True).click()
+        rows = page.locator('.vs-active-panel .vs-row')
+        expect(rows).to_have_count(2)
+        expect(rows.first).to_contain_text('Street:')
+        expect(rows.last).not_to_contain_text('Street:')
+        page.get_by_role('button', name='Edit addresses', exact=True).click()
+        names = rows.first.locator('[data-field="street_name_value"] input')
+        expect(names).to_have_count(2)
+        expect(rows.last.locator('[data-field="street_name_value"]')).to_have_count(0)
+        names.last.fill('New')
+        expect(names.first).to_have_value('New')
+        expect(names.last).to_be_focused()
+        names.last.fill('')
+        expect(names).to_have_count(0)
+        expect(rows.first).not_to_contain_text('Street:')
+        unstructured = rows.first.locator('[data-field="street_unstructured"] input')
+        expect(unstructured).to_be_focused()
+        unstructured.fill('')
+        expect(names).to_have_count(2)
+        expect(rows.first).to_contain_text('Street:')
+        expect(rows.last).not_to_contain_text('Street:')
