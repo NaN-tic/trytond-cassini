@@ -45,7 +45,7 @@ def image_url(url, attributes, size):
     return parts._replace(query=urlencode(query)).geturl()
 
 
-def dict_keys(definition, context, names, query=None, limit=None):
+def dict_keys(definition, context, names, query=None, limit=None, *, screen_domain=None):
     """Fetch existing entries (including inactive ones) or available keys."""
     if query is None and not names:
         return []
@@ -55,9 +55,11 @@ def dict_keys(definition, context, names, query=None, limit=None):
     extra = definition.get('context') or {}
     if isinstance(domain, str):
         domain = decoder.decode(domain)
+    if screen_domain:
+        domain = concat(localize_domain(screen_domain), domain)
     if isinstance(extra, str):
         extra = decoder.decode(extra)
-    with Transaction().set_context(extra), check_access():
+    with Transaction().set_context(dict(context['context'], **extra)), check_access():
         if query is None:
             keys = Schema.search_get_keys([
                     ('name', 'in', list(names)), domain])
@@ -879,7 +881,8 @@ class WidgetRenderer:
     def dict_control(
             self, name, values, definition, attributes, field_id, common,
             readonly):
-        keys = dict_keys(definition, self.state_context, values)
+        keys = dict_keys(definition, self.state_context, values,
+            screen_domain=self.screen_domain(name))
         common.pop('hx_preserve', None)
         common.pop('required', None)
         with div(cls='vs-dict') as control:

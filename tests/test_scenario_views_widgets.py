@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 from playwright.sync_api import Page, expect
 from trytond.exceptions import UserWarning
 from trytond.pool import Pool
+from trytond.pyson import Eval, PYSONEncoder
 from trytond.transaction import Transaction
 
 from trytond.modules.cassini.tests.tools import WebTestCase
@@ -13,6 +14,7 @@ from trytond.modules.voyager.tests.tools import browser
 
 from trytond.modules.cassini.search import format_timedelta, parse_timedelta
 from trytond.modules.cassini.views import parse_architecture
+from trytond.modules.cassini.widgets import WidgetRenderer, dict_keys
 
 
 class TestViewsWidgets(WebTestCase):
@@ -401,6 +403,19 @@ class TestViewsWidgets(WebTestCase):
 
     @browser()
     def test_dictionary(self, page: Page):
+        with Transaction().start(self.database, 1):
+            Widget = Pool().get('cassini.test.widget')
+            fields = Widget.fields_get(['dict_value'])
+            definition = fields['dict_value']
+            definition['domain'] = PYSONEncoder().encode([
+                    ('name', 'in', [Eval('char_value'), 'price'])])
+            renderer = WidgetRenderer({'model': Widget.__name__,
+                    'context': {'char_value': 'qty'},
+                    'domain': [('dict_value.name', '!=', 'price')]},
+                {'values': {'char_value': 'flag'}}, {'fields': fields})
+            keys = dict_keys(definition, renderer.state_context, [], query='',
+                screen_domain=renderer.screen_domain('dict_value'))
+            self.assertEqual([key['name'] for key in keys], ['flag'])
         self.login(page)
         page.locator('[data-panel-option="menu"]').click()
         page.get_by_role('button', name='Cassini Widget Matrix', exact=True).click()
