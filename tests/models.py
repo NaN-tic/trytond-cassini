@@ -215,9 +215,14 @@ class WidgetChild(ModelSQL, ModelView):
     def __setup__(cls):
         super().__setup__()
         cls._buttons.update({
+            'rename_line': {},
             'review': {'invisible': Bool(Eval('reviewed')), 'depends': ['reviewed']},
             'reopen': {'invisible': ~Bool(Eval('reviewed')), 'depends': ['reviewed']},
             })
+
+    @ModelView.button_change('name')
+    def rename_line(self):
+        self.name = self.name + '!'
 
     @classmethod
     @ModelView.button

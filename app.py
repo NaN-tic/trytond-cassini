@@ -43,11 +43,11 @@ from werkzeug.wrappers import Response
 
 from . import push
 from .engine import (
-    RECORD_COUNT_LIMIT, CassiniEngine, decode_shared_tab, encode_shared_tab,
+    RECORD_COUNT_LIMIT, CassiniEngine, calendar_navigate, decode_shared_tab, encode_shared_tab,
     menu_action_url)
 from .icons import fullscreen_icon, icon, manage_accounts_icon, theme_icon, toolbox_icon
 from .i18n import javascript_translations
-from .search import date_format, to_local_datetime
+from .search import date_format, to_local_datetime, to_server_datetime
 from .state import (
     CLIENT_VERSION, Fragment, FragmentResponse, current_request,
     decode_value, encode_value,
@@ -349,7 +349,8 @@ def embedded_form_renderer(
     modes, state = parent.x2many_state(record, name, field._type, attributes)
     child_view, rows = parent.x2many_rows(
         definition, attributes, parent.values.get(name), state,
-        state.get('view', modes[0]) if current else 'form', item_key=item)
+        state.get('view', modes[0]) if current or state.get('view') == 'list-form'
+        else 'form', item_key=item)
     row = next((r for r in rows if r['key'] == item), None)
     if row is None and (rows or item != 'empty'):
         raise ValueError(_('Unknown related record'))
@@ -5007,6 +5008,10 @@ class OpenRelationRecord(CassiniEndpoint):
                 origin['exclude_fields'] = renderer.relation_excluded_fields(
                     definition, field)
                 attrs = field_attributes(view, self.field)
+                modes, _state = renderer.x2many_state(stored, self.field, field._type, attrs)
+                if 'form' in modes and attrs.get('view_ids'):
+                    form_view = renderer.x2many_view(definition, attrs, 'form')
+                    origin['form_view_id'] = form_view.get('view_id')
                 origin['pre_validate'] = attrs.get('pre_validate') == '1'
                 origin['readonly'] = (
                     not renderer.editable or renderer.states(definition, attrs)[0]
@@ -7159,6 +7164,8 @@ class OpenRelationNew(CassiniEndpoint):
     field = fields.Char('Field')
     dialog = fields.Char('Dialog')
     item = fields.Char('Item')
+    day = fields.Char('Day')
+    minute = fields.Integer('Minute')
     query = fields.Char('Query')
 
     @handle_endpoint_errors
@@ -7268,6 +7275,25 @@ class OpenRelationNew(CassiniEndpoint):
         context = decode_value(related.get('context', {}))
         for name, value in renderer.relation_defaults(definition).items():
             context['default_' + name] = value
+        if self.day:
+            if field._type != 'one2many' or self.item:
+                raise ValueError(_('Unknown relation field'))
+            modes, state = renderer.x2many_state(stored, self.field, field._type, attributes)
+            if state.get('view', modes[0]) != 'calendar':
+                raise ValueError(_('Unknown relation field'))
+            calendar = renderer.x2many_view(definition, attributes, 'calendar')
+            root = parse_architecture(calendar)
+            start = root.get('dtstart')
+            if root.get('editable') == '0' or not start:
+                raise ValueError(_('This relation field is read-only'))
+            day = date.fromisoformat(self.day)
+            if calendar['fields'][start]['type'] != 'date':
+                minute = self.minute or 0
+                if not 0 <= minute < 1440:
+                    raise ValueError(_('Invalid date or time'))
+                day = to_server_datetime(datetime.combine(day, time(*divmod(minute, 60))),
+                    self.engine.context(context))
+            context['default_' + start] = day
         if self.query:
             context.setdefault('default_rec_name', self.query)
         if parent.get('resource_relation'):
@@ -7348,6 +7374,9 @@ class X2ManyAction(CassiniEndpoint):
     selection = fields.Char('Selection')
     current = fields.Char('Current')
     mode = fields.Char('Mode')
+
+    days = fields.Integer('Days')
+    minutes = fields.Integer('Minutes')
 
     def product_dialog(self, child, definition, targets, selections, start=0, total=0):
         """One multi-selection per relation, keeping choices across searches."""
@@ -7560,6 +7589,62 @@ class X2ManyAction(CassiniEndpoint):
                     renderer.relation_context(definition))
         if self.action == 'select':
             state['selected'] = selected
+        elif self.action == 'graph':
+            if not relation_access['read'] or state['view'] != 'graph':
+                raise ValueError(_('Unknown relation field'))
+            selected_keys = json.loads(self.selection or '[]')
+            if not isinstance(selected_keys, list) or not set(selected_keys) <= set(dict(active)):
+                raise ValueError(_('Unknown related record'))
+            ids = [int(k) for k in selected_keys if k.isdigit()]
+            if not ids:
+                return Response('', status=204)
+            model = definition['relation']
+            actions = Pool().get('ir.action.keyword').get_keyword('graph_open', (model, ids[0]))
+            if not actions:
+                return Response('', status=204)
+            result = self.engine.open_action(actions[0],
+                {'model': model, 'id': ids[0], 'ids': ids}, renderer.relation_context(definition))
+            return result if isinstance(result, Response) else workspace_response(self.engine)
+        elif self.action in {'period', 'event'}:
+            if state['view'] != 'calendar' or not relation_access['read']:
+                raise ValueError(_('Unknown relation field'))
+            calendar = renderer.x2many_view(definition, attributes, 'calendar')
+            if self.action == 'period':
+                if self.mode in {'month', 'week', 'day'}:
+                    state['calendar_mode'] = self.mode
+                else:
+                    calendar_navigate(state, parse_architecture(calendar), self.mode)
+            else:
+                if readonly or self.item not in dict(active):
+                    raise ValueError(_('This relation field is read-only'))
+                _calendar_view, rows = renderer.x2many_rows(definition, attributes,
+                    relation_values, state, 'calendar', item_key=self.item)
+                row = next(r for r in rows if r['key'] == self.item)
+                if not relation_access['write' if row['id'] else 'create']:
+                    raise ValueError(_('This relation field is read-only'))
+                child = renderer.x2many_form_renderer(
+                    self.field, definition, calendar, row, readonly, relation_access)
+                changes = self.engine.calendar_changes(child.tab, row, calendar,
+                    self.mode, self.days or 0, self.minutes or 0)
+                data = self.engine._record_values(child.Model, row['values'])
+                data[field.field] = self.engine.relation_parent(tab, stored)
+                with Transaction().set_context(renderer.relation_context(definition)):
+                    line = child.Model(row['id'], **data)
+                    before = encode_value(self.engine._on_change_values(line))
+                    for name, value in changes.items():
+                        setattr(line, name, value)
+                        line.on_change({name})
+                        self.engine.apply_on_change_with(line, calendar, {name})
+                    updates = self.engine._record_changes(line, before)
+                    updates.pop(field.field, None)
+                index = [key for key, value in active].index(self.item)
+                item = relation_values[index]
+                if not isinstance(item, dict):
+                    item = relation_values[index] = {'id': item}
+                draft = item.setdefault('values', {}) if row['id'] else item
+                draft.update(updates)
+                current = self.item
+                update_value = True
         elif self.action == 'button':
             view_type = state.get('view', modes[0])
             if (readonly or not relation_access['read']
