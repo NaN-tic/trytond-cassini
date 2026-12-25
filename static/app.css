@@ -5895,6 +5895,26 @@ td > .vs-tree-content {
     background: var(--vs-panel);
 }
 
+.vs-dashboard-item:has(.vs-board-table) {
+    overflow: auto;
+    max-height: 28rem;
+}
+
+.vs-board-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.vs-board-table :is(th, td) {
+    padding: .35rem .65rem;
+    text-align: start;
+    border-bottom: 1px solid var(--vs-line);
+}
+
+.vs-board-table tr[aria-selected="true"] {
+    background: var(--vs-panel-soft);
+}
+
 .vs-dashboard-item > .vs-dashboard-grid {
     padding: .75rem;
 }

@@ -181,7 +181,7 @@ class ViewRenderer:
         self.pool = Pool()
 
     def screen(self, tab):
-        if tab.get('kind') == 'dashboard':
+        if tab.get('kind') in {'board', 'dashboard'}:
             return self.dashboard(tab)
         tab = dict(tab)
         tab['screen_width'] = self.interface.data.get('screen_width')
@@ -366,7 +366,7 @@ class ViewRenderer:
                 id='screen-' + tab['id'],
                 cls='vs-screen vs-dashboard-screen',
                 data_tab=tab['id'],
-                data_view='dashboard') as screen:
+                data_view=tab['kind']) as screen:
             with header(cls='vs-toolbar vs-dashboard-toolbar'):
                 h2(tab['title'], cls='vs-dashboard-title')
                 with button(
@@ -378,9 +378,58 @@ class ViewRenderer:
                         hx_target='#screen-' + tab['id'],
                         hx_swap='outerHTML'):
                     icon('refresh')
-            self.dashboard_items(
-                decode_value(tab.get('dashboard_items', [])))
+            if tab['kind'] == 'board':
+                view = tab['view']
+                root = parse_architecture(view)
+                record = {'key': 'board', 'id': None, 'values': {}}
+                renderer = WidgetRenderer(tab, record, view, editable=False, root=root)
+                with div(cls='vs-form', style=self.form_grid_style(root, 4)) as grid:
+                    self.form_children(grid, root, renderer, tab, record)
+            else:
+                self.dashboard_items(decode_value(tab.get('dashboard_items', [])))
         return screen
+
+    def board_panel(self, tab, panel_name, panel, style):
+        view = decode_value(panel['view'])
+        root = parse_architecture(view)
+        OpenAction = self.pool.get('cassini.open.action')
+        with article(cls='vs-dashboard-item', style=style) as item:
+            button(panel['title'], type='button', cls='vs-link-button',
+                hx_post=OpenAction.url(action=panel['action_id']),
+                hx_target='#workspace', hx_swap='outerHTML')
+            if panel['view_type'] == 'graph':
+                self.graph(panel, view, root, board=tab, panel=panel_name)
+            else:
+                columns = [node for node in root.iter('field')
+                    if node.get('name') in view['fields']
+                    and node.get('invisible') != '1' and node.get('widget') != 'password'
+                    and not evaluate(node.get('tree_invisible'),
+                        decode_value(panel['context']), False)]
+                Reload = self.pool.get('cassini.reload.tab')
+                with table(cls='vs-board-table'):
+                    with thead(), tr():
+                        for node in columns:
+                            th(node.get('string') or view['fields'][node.get('name')]['string'])
+                    with tbody():
+                        for key in panel['record_order']:
+                            record = panel['records'][key]
+                            renderer = WidgetRenderer(panel, record, view, editable=False,
+                                root=root)
+                            with tr(aria_selected=str(key in panel['selected']).lower()):
+                                for index, node in enumerate(columns):
+                                    name = node.get('name')
+                                    hidden = renderer.states(view['fields'][name], node.attrib)[2]
+                                    value = '' if hidden else renderer.display(
+                                        name, node.attrib, text_only=True)
+                                    with td():
+                                        if not index:
+                                            button(value or key, type='button', cls='vs-link-button',
+                                                hx_post=Reload.url(tab=tab['id'],
+                                                    panel=panel_name, record=key),
+                                                hx_target='#screen-' + tab['id'], hx_swap='outerHTML')
+                                        else:
+                                            span(value)
+        return item
 
     def dashboard_items(self, items):
         with div(cls='vs-dashboard-grid') as grid:
@@ -3360,8 +3409,13 @@ class ViewRenderer:
                         tab, record, attributes, renderer,
                         origin=tab.get('relation_origin')
                         if renderer.endpoint == 'x2many' else None))
+            elif child.tag == 'action' and tab.get('kind') == 'board':
+                panel = tab['panels'].get(attributes['name'])
+                if panel:
+                    parent.add(self.board_panel(tab, attributes['name'], panel, layout_style))
             elif child.tag == 'link':
-                if record.get('id'):
+                if record.get('id') or (tab.get('kind') == 'board'
+                        and attributes.get('id', '').isdigit()):
                     control = self.form_link(
                         tab, record, renderer, attributes, layout_style)
                     if control is not None:
@@ -3465,7 +3519,7 @@ class ViewRenderer:
                 active = min(active, max(0, len(pages) - 1))
                 notebook_kind = tab.get('kind')
                 stateful_notebook = notebook_kind in {
-                    'window', 'wizard', 'preferences'}
+                    'window', 'wizard', 'preferences', 'board'}
                 SwitchPage = self.pool.get('cassini.switch.page')
                 SwitchPreferencePage = self.pool.get(
                     'cassini.switch.preference.page')
@@ -3529,7 +3583,7 @@ class ViewRenderer:
                                                         notebook=notebook_id,
                                                         page=page_index)
                                                     if notebook_kind in {
-                                                        'window', 'wizard'}
+                                                        'window', 'wizard', 'board'}
                                                     else None),
                                                 data_preference_notebook_tab=(
                                                     notebook_id
@@ -3594,7 +3648,7 @@ class ViewRenderer:
                                             page=page_index,
                                             render=False).render_lazy(
                                                 hx_trigger='intersect'))
-                    elif pages and notebook_kind == 'preferences':
+                    elif pages and notebook_kind in {'preferences', 'board'}:
                         for page_index, page in enumerate(pages):
                             selected = page_index == active
                             page_id = dom_id(
@@ -3611,9 +3665,10 @@ class ViewRenderer:
                                     hidden=None if selected else True,
                                     data_notebook=notebook_id,
                                     data_notebook_page=str(page_index),
-                                    data_preference_notebook_tab=notebook_id,
-                                    data_preference_notebook_page=str(
-                                        page_index),
+                                    data_preference_notebook_tab=(
+                                        notebook_id if notebook_kind == 'preferences' else None),
+                                    data_preference_notebook_page=(
+                                        str(page_index) if notebook_kind == 'preferences' else None),
                                     style=self.form_grid_style(
                                         page, page.attrib.get(
                                             'col', 4))) as page_container:
@@ -3721,9 +3776,9 @@ class ViewRenderer:
             context = dict(Transaction().context)
             context.update(renderer.state_context)
             context.update({
-                    'active_model': tab['model'],
+                    'active_model': tab['model'] if record['id'] else None,
                     'active_id': record['id'],
-                    'active_ids': [record['id']],
+                    'active_ids': [record['id']] if record['id'] else [],
                     })
             action_context = evaluate(
                 action.get('pyson_context'), context, {}) or {}
@@ -3761,10 +3816,9 @@ class ViewRenderer:
                 cls='vs-link-button',
                 title=attributes.get('help') or title,
                 style=layout_style,
-                hx_post=OpenAction.url(
-                    action=action_id,
-                    model=tab['model'],
-                    record=record['id'], origin=True),
+                hx_post=(OpenAction.url(action=action_id, model=tab['model'],
+                        record=record['id'], origin=True)
+                    if record['id'] else OpenAction.url(action=action_id)),
                 hx_target='#workspace',
                 hx_swap='outerHTML') as control:
             if attributes.get('icon'):
@@ -4452,7 +4506,7 @@ class WorkspaceRenderer:
                     view_renderer.screen(tab)
                 elif tab.get('kind') == 'wizard':
                     view_renderer.wizard(tab)
-                elif tab.get('kind') == 'dashboard':
+                elif tab.get('kind') in {'board', 'dashboard'}:
                     view_renderer.screen(tab)
                 elif tab.get('kind') == 'url':
                     view_renderer.url(tab)

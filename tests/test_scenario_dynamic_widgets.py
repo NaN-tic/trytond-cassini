@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 from playwright.sync_api import Page, expect
 from trytond.pool import Pool
+from trytond.pyson import Eval, PYSONEncoder
 from trytond.transaction import Transaction
 
 from trytond.modules.cassini.tests.tools import WebTestCase
@@ -70,6 +71,50 @@ class TestDynamicWidgets(WebTestCase):
                         'view': view.id,
                         'act_window': window.id,
                         }])
+
+            # Compare the same grouped records on a board and in its window.
+            samples = Widget.create([{'char_value': 'Graph sample', 'integer_value': value}
+                    for value in (3, 5)])
+            graph, = View.create([{
+                        'model': 'cassini.test.widget', 'type': 'graph',
+                        'data': ('<graph type="hbar">'
+                            '<x><field name="char_value"/></x>'
+                            '<y><field name="integer_value"/><field name="#"/></y>'
+                            '</graph>'),
+                        }])
+            tree, = View.create([{
+                        'model': 'cassini.test.widget', 'type': 'tree',
+                        'data': '<tree><field name="integer_value"/></tree>',
+                        }])
+            entries, = ActionWindow.create([{
+                        'name': 'Samples', 'res_model': 'cassini.test.widget',
+                        'domain': '[["char_value", "=", "Graph sample"]]',
+                        }])
+            ids = Eval('_actions', {}).get(str(entries.id), {}).get(
+                'active_ids', [s.id for s in samples])
+            analysis, = ActionWindow.create([{
+                        'name': 'Grouped widgets',
+                        'res_model': 'cassini.test.widget',
+                        'domain': PYSONEncoder().encode([('id', 'in', ids)]),
+                        }])
+            pool.get('ir.action.keyword').create([{
+                        'keyword': 'graph_open', 'model': 'cassini.test.widget,-1',
+                        'action': window.id,
+                        }])
+            board, = View.create([{
+                        'type': 'board',
+                        'data': ('<board><notebook><page id="data" string="Analysis">'
+                            '<action name="%d"/><action name="%d"/></page>'
+                            '<page id="links" string="Links"><link name="%d" empty="hide"/>'
+                            '</page></notebook></board>'
+                            % (entries.id, analysis.id, entries.id)),
+                        }])
+            overview, = ActionWindow.create([{'name': 'Widget overview'}])
+            ActionWindowView.create([{
+                        'sequence': 1, 'view': target.id, 'act_window': action.id,
+                        } for target, action in [
+                            (tree, entries), (graph, analysis), (board, overview)]])
+            Menu.create([{'name': 'Widget overview', 'action': str(overview)}])
 
             table, = BabiTable.create([{
                         'name': 'Cassini Dashboard Source',
@@ -148,6 +193,12 @@ class TestDynamicWidgets(WebTestCase):
                 newPlot(node, data) {
                     node.dataset.plotlyRendered = "true";
                     node.dataset.plotlyType = data[0].type;
+                    node.on = (event, handler) => {
+                        if (event === 'plotly_click') {
+                            node.onclick = () => handler({points: [{pointNumber: 0}]});
+                        }
+                    };
+                    node.dataset.series = JSON.stringify(data.map(trace => trace.x));
                     return Promise.resolve();
                 },
                 purge() {},
@@ -155,8 +206,25 @@ class TestDynamicWidgets(WebTestCase):
         ''')
         self.login(page)
         page.locator('[data-panel-option="menu"]').click()
-        page.get_by_role(
-            'button', name='Cassini Dynamic Widgets', exact=True).click()
+        page.get_by_role('button', name='Widget overview', exact=True).click()
+        plot = page.locator('[data-cassini-chart]')
+        expect(plot).to_have_attribute('data-series', '[[8],[2]]')
+        page.get_by_role('tab', name='Links', exact=True).click()
+        expect(plot).to_be_hidden()
+        expect(page.locator('.vs-link-count')).to_have_text('2')
+        page.get_by_role('tab', name='Analysis', exact=True).click()
+        page.locator('.vs-board-table').get_by_role('button', name='3', exact=True).click()
+        expect(plot).to_have_attribute('data-series', '[[3],[1]]')
+        plot.click()
+        expect(page.locator('[data-code-widget]')).to_be_visible()
+        page.get_by_role('button', name='Close Cassini Dynamic Widgets', exact=True).click()
+        page.get_by_role('button', name='Grouped widgets', exact=True).click()
+        expect(page.locator('[data-view="graph"] [data-cassini-chart]')).to_have_attribute(
+            'data-series', '[[8],[2]]')
+        plot.click()
+        expect(page.locator('[data-code-widget]')).to_be_visible()
+        for title in ('Grouped widgets', 'Widget overview'):
+            page.get_by_role('button', name='Close ' + title, exact=True).click()
 
         code = page.locator('[data-code-widget]')
         expect(code).to_be_visible()
