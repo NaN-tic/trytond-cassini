@@ -217,6 +217,7 @@ class TestRecordActions(WebTestCase):
         self.assertGreater(logs.evaluate('el => el.offsetWidth'),
             viewport['width'] * .9)
         page.set_viewport_size({'width': 390, 'height': 780})
+        expect(page.locator('#workspace')).to_have_attribute('data-compact', 'true')
         expect(logs.locator('.vs-table')).to_have_attribute('data-layout', 'cards')
         self.assertTrue(logs.evaluate('el => el.scrollWidth <= el.clientWidth'))
         close = logs.get_by_role('button', name='Close', exact=True)
@@ -231,6 +232,7 @@ class TestRecordActions(WebTestCase):
             }'''))
             expect(close).to_be_in_viewport(ratio=.99)
         page.set_viewport_size(viewport)
+        expect(page.locator('#workspace')).to_have_attribute('data-compact', 'false')
         expect(tabs).to_have_count(tab_count)
         logs.get_by_role('button', name='Close').click()
         expect(logs).to_have_count(0)
