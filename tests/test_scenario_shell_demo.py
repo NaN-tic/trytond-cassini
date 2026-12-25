@@ -1056,6 +1056,16 @@ class TestShellDemo(WebTestCase):
         expect(page.get_by_role(
                 'menuitem', name='Only beta', exact=True)).to_have_count(0)
 
+        # The active domain fixes this field, even when it is optional.
+        expect(only_active).to_have_attribute('aria-selected', 'true')
+        page.locator('[aria-label="Columns"]').click()
+        expect(page.locator('.vs-column-popup .vs-popup-menu')).to_be_visible()
+        active = page.locator(
+            '.vs-column-option', has_text='Active').get_by_role('checkbox')
+        expect(active).to_have_count(0)
+        page.locator('[aria-label="Columns"]').click()
+        all_groups.click()
+        expect(all_groups).to_have_attribute('aria-selected', 'true')
         page.locator('[aria-label="Columns"]').click()
         column_popup = page.locator(
             '.vs-column-popup .vs-popup-menu')
@@ -1081,9 +1091,6 @@ class TestShellDemo(WebTestCase):
                 'menuitem', name='Copy Selected Records')).to_be_visible()
         expect(column_popup.get_by_role(
                 'menuitem', name='Reset Column Widths')).to_be_visible()
-        active = page.locator(
-            '.vs-column-option',
-            has_text='Active').get_by_role('checkbox')
         active.check()
         self.assertTrue(page.locator(
             'details.vs-column-popup').evaluate(
