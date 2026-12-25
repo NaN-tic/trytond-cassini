@@ -189,8 +189,11 @@ def form_field_changes(previous, current, changed):
                     != current.evaluate(definition['size']))
                 or (attributes.get('spell') and previous.evaluate(attributes['spell'])
                     != current.evaluate(attributes['spell']))
-                or (definition.get('type') in {'selection', 'multiselection', 'reference'}
-                    and (previous.evaluate(definition.get('domain'))
+                or (definition.get('type') in {
+                        'dict', 'selection', 'multiselection', 'reference'}
+                    and (previous.evaluate(definition.get('context'))
+                        != current.evaluate(definition.get('context'))
+                        or previous.evaluate(definition.get('domain'))
                         != current.evaluate(definition.get('domain'))
                         or previous.screen_domain(name) != current.screen_domain(name)))):
             changed_states.add(name)
@@ -6563,7 +6566,8 @@ class DictKeys(CassiniEndpoint):
         if self.picker or query:
             keys = dict_keys(definition, renderer.state_context,
                 renderer.values.get(self.field) or {}, query,
-                limit=None if self.picker else 20)
+                limit=None if self.picker else 20,
+                screen_domain=renderer.screen_domain(self.field))
         if not self.picker:
             with div(id=field_id + '-suggestions', role='listbox',
                     cls='vs-relation-completion',
@@ -8019,7 +8023,7 @@ class UpdateX2ManyField(CassiniEndpoint):
             raw_value = '%s,%s' % (target, int(raw_value))
         parsed = self.engine.parse_value(
             child_field, raw_value, child_definition, tab=tab,
-            values=row['values'])
+            values=row['values'], renderer=child_renderer)
         if child_field._type == 'many2many':
             if not self.close_search or not ModelAccess.check_relation(
                     relation, self.child):
