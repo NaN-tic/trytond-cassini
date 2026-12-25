@@ -25,7 +25,7 @@ from trytond.modules.xgettext import _
 from trytond.pool import Pool
 from trytond.protocols.jsonrpc import JSONEncoder
 from trytond.pyson import PYSONDecoder, PYSONEncoder
-from trytond.tools import timezone
+from trytond.tools import is_instance_method, timezone
 from trytond.tools.domain_inversion import eval_domain
 from trytond.transaction import (
     Transaction, check_access, inactive_records, without_check_access)
@@ -4370,6 +4370,18 @@ class CassiniEngine:
         self.save()
         return tab
 
+    def instance_changes(self, Model, stored, name, parent=None):
+        data = self._record_values(Model, decode_value(stored['values']))
+        if parent:
+            data[parent[0]] = parent[1]
+        record = Model(stored.get('id'), **data)
+        before = encode_value(self._on_change_values(record))
+        getattr(record, name)()
+        changes = self._record_changes(record, before)
+        if parent:
+            changes.pop(parent[0], None)
+        return changes
+
     def run_button(
             self, tab_id, button_name, button_type='class',
             record_key=None):
@@ -4383,7 +4395,8 @@ class CassiniEngine:
             if record_key not in tab.get('selected', []):
                 tab['selected'] = [record_key]
         Model = self.pool.get(tab['model'])
-        if button_name not in Model._buttons:
+        if (button_name not in Model._buttons or
+                is_instance_method(Model, button_name) != (button_type == 'instance')):
             raise ValueError(_('Unknown button %s') % button_name)
         context = decode_value(tab.get('context', {}))
         if button_type == 'instance':
@@ -4392,11 +4405,19 @@ class CassiniEngine:
                 raise ValueError(_('Select a record first'))
             stored = tab['records'][key]
             values = decode_value(stored['values'])
-            record = Model(
-                stored.get('id'), **self._record_values(Model, values))
-            before = encode_value(self._on_change_values(record))
-            getattr(record, button_name)()
-            changes = self._record_changes(record, before)
+            view = decode_value(tab['view'])
+            renderer = WidgetRenderer(tab, stored, view)
+            if (context.get('_datetime') or self.interface.is_locked(tab)
+                    or not any(node.get('name') == button_name and
+                        not any(renderer.states({}, node.attrib)[::2])
+                        for node in renderer.root.iter('button'))):
+                raise ValueError(_('Unknown button %s') % button_name)
+            with Transaction().set_context(self.context(context)):
+                parent = self._relation_draft_parent(tab)
+                changes = self.instance_changes(Model, stored, button_name,
+                    parent if parent[0] else None)
+            for name in changes:
+                values.pop(name + '.', None)
             values.update(changes)
             stored['values'] = encode_value(values)
             stored['dirty'] = sorted(

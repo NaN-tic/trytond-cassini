@@ -33,6 +33,7 @@ from trytond.pool import Pool, PoolMeta
 from trytond.protocols.jsonrpc import JSONDecoder
 from trytond.protocols.wrappers import (
     TRYTON_SESSION_COOKIE, add_auth_cookies, remove_auth_cookies)
+from trytond.tools import is_instance_method
 from trytond.transaction import (
     Transaction, check_access, inactive_records, without_check_access)
 from trytond.url import HOSTNAME
@@ -7572,9 +7573,8 @@ class X2ManyAction(CassiniEndpoint):
                     definition, attributes, relation_values, state, view_type,
                     item_key=self.item)
                 row = next((r for r in rows if r['key'] == self.item), None)
-                if (not row or row['deleted'] or not row['id']
-                        or row.get('dirty')):
-                    raise ValueError(_('Select a saved record first'))
+                if not row or row['deleted']:
+                    raise ValueError(_('Unknown related record'))
                 root = parse_architecture(relation_view)
                 child = WidgetRenderer(
                     dict(tab, model=definition['relation'], relation_origin={
@@ -7582,15 +7582,51 @@ class X2ManyAction(CassiniEndpoint):
                         }), row, relation_view, endpoint='x2many', root=root)
                 if self.button not in Relation._buttons:
                     raise ValueError(_('Unknown button %s') % self.button)
+                instance = is_instance_method(Relation, self.button)
                 for node in root.iter('button'):
                     if (node.get('name') == self.button
-                            and node.get('type', 'class') == 'class'):
+                            and (node.get('type') == 'instance') == instance):
                         locked, _required, hidden = child.states({}, node.attrib)
                         if not locked and not hidden:
                             break
                 else:
                     raise ValueError(_('Unknown button %s') % self.button)
-                result = getattr(Relation, self.button)([Relation(row['id'])])
+                with Transaction().set_context(renderer.relation_context(definition)):
+                    if instance:
+                        if not relation_access['write' if row['id'] else 'create']:
+                            raise ValueError(_('This relation field is read-only'))
+                        parent = ((field.field, self.engine.relation_parent(tab, stored))
+                            if field._type == 'one2many' else None)
+                        changes = self.engine.instance_changes(Relation, row, self.button, parent)
+                        index = [key for key, value in active].index(self.item)
+                        item = relation_values[index]
+                        if not isinstance(item, dict):
+                            item = relation_values[index] = {'id': item}
+                        draft = item.setdefault('values', {}) if row['id'] else item
+                        draft.update(changes)
+                        update_value = True
+                        result = None
+                    else:
+                        if not row['id'] or row.get('dirty'):
+                            raise ValueError(_('Select a saved record first'))
+                        # A class button writes immediately, even when other
+                        # lines still belong to an unfinished parent draft.
+                        versions = stored.get('baseline', {}).get(self.field + '.', [])
+                        version = next((r for r in versions if r['id'] == row['id']), None)
+                        target = Relation(row['id'])
+                        if version and version.get('_timestamp') is not None:
+                            Transaction().timestamp[str(target)] = version['_timestamp']
+                        result = getattr(Relation, self.button)([target])
+                        if version:
+                            fresh = Relation.search_read([('id', '=', row['id'])],
+                                fields_names=['_timestamp'])
+                            if fresh:
+                                version.update(fresh[0])
+                        if root.get('on_write'):
+                            group = dict(model=Relation.__name__, on_write=[root.get('on_write')],
+                                context=encode_value(renderer.relation_context(definition)))
+                            self.engine._refresh_written(group,
+                                self.engine._on_write_ids(group, [row['id']]))
             current = self.item
             if result:
                 state.update(current=current, selected=[current])
