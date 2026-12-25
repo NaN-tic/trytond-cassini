@@ -3995,10 +3995,17 @@ class ViewRenderer:
             if kind == 'pie':
                 break
         payload = json.dumps({'data': traces, 'layout': layout})
-        Select = self.pool.get('cassini.select.record')
-        target = {'tab': board['id'], 'panel': panel} if board else {'tab': tab['id']}
-        actions = [{'url': Select.url(record=keys[0], open='true', **target),
-                'selection': keys} for keys in labels.values()]
+        origin = tab.get('relation_origin') if tab.get('_x2many_form_depth') else None
+        if origin:
+            Action = self.pool.get('cassini.x2many.action')
+            actions = [{'url': Action.url(tab=tab['id'], record=origin['record'],
+                        field=origin['field'], action='graph'), 'selection': keys}
+                for keys in labels.values()]
+        else:
+            Select = self.pool.get('cassini.select.record')
+            target = {'tab': board['id'], 'panel': panel} if board else {'tab': tab['id']}
+            actions = [{'url': Select.url(record=keys[0], open='true', **target),
+                    'selection': keys} for keys in labels.values()]
         return div(cls='vs-chart', data_cassini_chart='true', role='img',
             data_graph_actions=json.dumps(actions) if actions else None,
             aria_label=tab['title'], style='min-height:360px',
