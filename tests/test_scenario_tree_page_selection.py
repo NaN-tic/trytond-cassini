@@ -36,7 +36,7 @@ class TestTreePageSelection(WebTestCase):
                         'model': 'cassini.test.tree.node',
                         'type': 'tree',
                         'data': (
-                            '<tree><field name="name"/>'
+                            '<tree><field name="name"/><field name="sequence"/>'
                             + '<field name="amount"/>' * 9 + '</tree>'),
                         }])
             action, = ActionWindow.create([{
@@ -63,6 +63,11 @@ class TestTreePageSelection(WebTestCase):
                         'domain': '[["sequence", ">=", 960]]',
                         'count': True,
                         'act_window': action.id,
+                        }, {
+                        'sequence': 3,
+                        'name': 'One record',
+                        'domain': '[["sequence", "=", 960]]',
+                        'act_window': action.id,
                         }])
             Menu.create([{
                         'name': 'Cassini Lazy Tree',
@@ -86,7 +91,13 @@ class TestTreePageSelection(WebTestCase):
             expect(selector).to_have_css('width', '18px')
             expect(selector).to_have_css('height', '18px')
         domains = page.get_by_role('navigation', name='Domains')
+        sequence = page.locator('.vs-active-panel col[data-column-field="sequence"]')
+        expect(sequence).to_have_count(1)
+        domains.get_by_role('tab', name='One record').click()
+        expect(rows).to_have_count(1)
+        expect(sequence).to_have_count(0)
         domains.get_by_role('tab', name='Last records').click()
+        expect(sequence).to_have_count(1)
         expect(rows.first).to_contain_text('Lazy record 0960')
         select_all.check()
         expect(record_position).to_contain_text('#45')
