@@ -8073,10 +8073,7 @@ class UpdateX2ManyField(CassiniEndpoint):
                 binary_filename(relation_definition, uploaded.filename)
                 if uploaded else None)
         relation_instance.on_change({self.child})
-        dependent = self.engine._dependent_fields(
-            relation_view, {self.child})
-        if dependent:
-            relation_instance.on_change_with(dependent)
+        self.engine.apply_on_change_with(relation_instance, relation_view, {self.child})
         child_changes = self.engine._record_changes(
             relation_instance, before)
         child_changes[self.child] = getattr(relation_instance, self.child)
