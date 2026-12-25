@@ -2958,6 +2958,8 @@ class CassiniEngine:
         if type_ in {'char', 'text'} and operator == '=':
             operator = 'ilike'
             value = '%%%s%%' % raw_value
+        elif type_ == 'full_text' and operator == '=':
+            operator = 'ilike'
         elif type_ in {'many2one', 'one2one'}:
             name += '.rec_name'
             if operator == '=':
