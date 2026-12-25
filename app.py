@@ -184,9 +184,10 @@ def form_field_changes(previous, current, changed):
                     != current.evaluate(definition['size']))
                 or (attributes.get('spell') and previous.evaluate(attributes['spell'])
                     != current.evaluate(attributes['spell']))
-                or (definition.get('type') in {'selection', 'multiselection'}
-                    and previous.evaluate(definition.get('domain'))
-                    != current.evaluate(definition.get('domain')))):
+                or (definition.get('type') in {'selection', 'multiselection', 'reference'}
+                    and (previous.evaluate(definition.get('domain'))
+                        != current.evaluate(definition.get('domain'))
+                        or previous.screen_domain(name) != current.screen_domain(name)))):
             changed_states.add(name)
         elif ((definition.get('states') or attributes.get('states'))
                 and previous.states(definition, attributes)
@@ -7899,6 +7900,7 @@ class UpdateX2ManyField(CassiniEndpoint):
         relation_tab = dict(tab)
         relation_tab.update({
                 'model': relation,
+                'domain': encode_value(renderer.relation_domain(definition, include_add_remove=False)),
                 'context': encode_value(renderer.relation_context(definition)),
                 'relation_origin': {
                     'parent_eval': renderer.parent_eval(self.field, definition),
