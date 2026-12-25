@@ -2773,6 +2773,57 @@ class CassiniEngine:
         self.save()
         return tab
 
+    @staticmethod
+    def insert_at_top(order, *, embedded=False):
+        # Sao Screen.new_position uses the order of the secondary id key.
+        for name, direction in decode_value(order) or []:
+            if name == 'id' and direction:
+                if direction.startswith('DESC'):
+                    return True
+                if direction.startswith('ASC'):
+                    return False
+        return not embedded
+
+    @staticmethod
+    def sequence_changes(rows, top=False):
+        """Sao Group.set_sequence preserves ordered values, including ties
+        already sorted by the secondary id order. Draft ids sort after old ids.
+        """
+        next_id = max((id_ or 0 for id_, _ in rows), default=0) + 1
+        previous = previous_id = None
+        for index, (id_, value) in enumerate(rows):
+            if value is None or value == previous:
+                update = (value is None and bool(previous))
+                if index and not update:
+                    update = (top if id_ is None else
+                        id_ > previous_id if top else id_ < previous_id)
+            else:
+                update = value <= (previous or 0)
+            if update:
+                value = (previous or 0) + 1
+                yield index, value
+            previous = value
+            previous_id = id_ if id_ is not None else next_id
+            if id_ is None:
+                next_id += 1
+
+    def set_relation_sequence(self, Relation, items, sequence, top):
+        # Read only the ordering column and overlay unsaved values, even
+        # when the relation contains more rows than the displayed chunk.
+        ids = [item.get('id') if isinstance(item, dict) else item for item in items]
+        saved = {row['id']: row[sequence] for row in Relation.read(
+                [id_ for id_ in ids if id_], [sequence])}
+        positions = []
+        for item, id_ in zip(items, ids):
+            draft = item.get('values', item) if isinstance(item, dict) else {}
+            positions.append((id_, draft.get(sequence, saved.get(id_))))
+        for index, value in self.sequence_changes(positions, top):
+            item = items[index]
+            if not isinstance(item, dict):
+                item = items[index] = {'id': item}
+            draft = item.setdefault('values', {}) if item.get('id') else item
+            draft[sequence] = value
+
     def move_tree_record(
             self, tab_id, record_key, target_key, position):
         tab = self._tab(tab_id, kind='window')
@@ -2890,14 +2941,14 @@ class CassiniEngine:
         sequence_groups = [source_siblings]
         if destination_siblings is not source_siblings:
             sequence_groups.append(destination_siblings)
+        top = self.insert_at_top(tab.get('order'))
         for siblings in sequence_groups:
-            for index, key in enumerate(siblings, 1):
-                record = tab['records'][key]
-                values = decode_value(record.get('values', {}))
-                values[sequence] = index * 10
-                record['values'] = encode_value(values)
-                record['dirty'] = sorted(
-                    set(record.get('dirty', [])) | {sequence})
+            rows = [tab['records'][key] for key in siblings]
+            positions = [(row.get('id'), row['values'].get(sequence)) for row in rows]
+            for index, value in self.sequence_changes(positions, top):
+                record = rows[index]
+                record['values'] = dict(record['values'], **{sequence: value})
+                record['dirty'] = sorted(set(record.get('dirty', [])) | {sequence})
         tab['dirty'] = True
         tab['current_record'] = record_key
         tab['selected'] = [record_key]
@@ -3209,7 +3260,24 @@ class CassiniEngine:
             else:
                 if tab['view_type'] == 'form':
                     tab['records'][key]['previous_record'] = tab.get('current_record')
-                tab['record_order'].insert(0, key)
+                root = ElementTree.fromstring(view['arch'])
+                top = self.insert_at_top(tab.get('order'))
+                if root.tag == 'tree' and root.get('sequence'):
+                    order = tab['record_order']
+                    order.insert(0 if top else len(order), key)
+                    sequence = root.get('sequence')
+                    rows = [tab['records'][k] for k in order]
+                    if child_field := view.get('field_childs'):
+                        children = {id_ for row in rows
+                            for id_ in decode_value(row['values'].get(child_field)) or []}
+                        rows = [row for row in rows if row['id'] not in children]
+                    positions = [(row.get('id'), row['values'].get(sequence)) for row in rows]
+                    for index, value in self.sequence_changes(positions, top):
+                        row = rows[index]
+                        row['values'] = dict(row['values'], **{sequence: value})
+                        row['dirty'] = sorted(set(row.get('dirty', [])) | {sequence})
+                else:
+                    tab['record_order'].insert(0, key)
         if tab.get('relation_navigation'):
             tab['count'] = len(tab['record_order'])
         tab['current_record'] = key
@@ -3980,8 +4048,14 @@ class CassiniEngine:
         else:
             if not stored.get('new') or tab['relation_origin'].get('item'):
                 raise ValueError(_('Unknown related record'))
-            items.append(replacement)
-            tab['relation_origin'].pop('fresh_key', None)
+            origin = tab['relation_origin']
+            top = origin.get('top', False)
+            items.insert(0 if top else len(items), replacement)
+            if origin.get('sequence') in Model._fields:
+                with Transaction().set_context(self.context(decode_value(tab['context']))):
+                    self.set_relation_sequence(Model, items, origin['sequence'], top)
+                source.setdefault('x2many', {}).setdefault(name, {}).pop('sorted_ids', None)
+            origin.pop('fresh_key', None)
 
         if stored.get('translations'):
             self.stage_relation_translations(

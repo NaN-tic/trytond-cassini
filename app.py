@@ -7286,6 +7286,13 @@ class OpenRelationNew(CassiniEndpoint):
             origin['pre_validate'] = attributes.get('pre_validate') == '1'
             if not self.item:
                 renderer.check_relation_size(definition, len(relation_values) + 1)
+                if 'tree' in modes:
+                    tree = parse_architecture(renderer.x2many_view(definition, attributes, 'tree'))
+                    if tree.get('sequence'):
+                        origin['sequence'] = tree.get('sequence')
+                        state = source.get('x2many', {}).get(self.field, {})
+                        origin['top'] = self.engine.insert_at_top(
+                            state.get('order', definition.get('order')), embedded=True)
             origin.pop('item')
             if endpoint in {'record', 'wizard'}:
                 origin['create'] = True
@@ -7732,6 +7739,8 @@ class X2ManyAction(CassiniEndpoint):
                 update_value = True
             current = str(record_id)
         elif self.action == 'new':
+            top = self.engine.insert_at_top(
+                state.get('order', definition.get('order')), embedded=True)
             relation_view = renderer.x2many_view(
                 definition, attributes, state.get('view', modes[0]))
             defaults = self.engine.new_relation_values(
@@ -7786,15 +7795,17 @@ class X2ManyAction(CassiniEndpoint):
                     row = self.engine.new_relation_values(tab, stored, renderer,
                         definition, field, relation_view, dict(zip(choices, combination)))
                     rows.append(dict(row, __key__=current))
-                root = parse_architecture(relation_view)
-                if root.get('editable') == 'top':
+                if top:
                     relation_values[offset:offset] = rows
                 else:
                     relation_values.extend(rows)
             else:
                 current = 'new-%s' % uuid.uuid4().hex
                 defaults['__key__'] = current
-                relation_values.append(defaults)
+                if top:
+                    relation_values.insert(0, defaults)
+                else:
+                    relation_values.append(defaults)
             update_value = True
         elif self.action == 'move':
             active_keys = [key for key, _value in active]
@@ -7810,27 +7821,24 @@ class X2ManyAction(CassiniEndpoint):
             if self.position == 'after':
                 target_index += 1
             relation_values.insert(target_index, item)
-            relation_view = renderer.x2many_view(
-                definition, attributes, state.get('view', modes[0]))
             update_value = True
             current = self.item
         else:
             raise ValueError(_('Unknown x2many action'))
 
-        if self.action in {'new', 'move'}:
-            sequence = parse_architecture(relation_view).get('sequence')
+        if update_value and self.action in {'new', 'add', 'move'}:
+            sequence = None
+            if 'tree' in modes and field._type == 'one2many':
+                tree = renderer.x2many_view(definition, attributes, 'tree')
+                sequence = parse_architecture(tree).get('sequence')
             Relation = Pool().get(definition['relation'])
             if self.action == 'move' and sequence not in Relation._fields:
                 raise ValueError(_('This tree can not be reordered'))
             if sequence in Relation._fields:
-                for index, item in enumerate(relation_values, 1):
-                    if isinstance(item, dict) and item.get('id'):
-                        item.setdefault('values', {})[sequence] = index * 10
-                    elif isinstance(item, dict):
-                        item[sequence] = index * 10
-                    else:
-                        relation_values[index - 1] = {
-                            'id': int(item), 'values': {sequence: index * 10}}
+                with Transaction().set_context(renderer.relation_context(definition)):
+                    top = self.engine.insert_at_top(
+                        state.get('order', definition.get('order')), embedded=True)
+                    self.engine.set_relation_sequence(Relation, relation_values, sequence, top)
                 state.pop('sorted_ids', None)
         state['current'] = current
         if tree_view and state.get('tree_state'):
