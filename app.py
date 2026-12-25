@@ -8,6 +8,7 @@ import re
 import uuid
 from datetime import date, datetime, time, timedelta
 from functools import wraps
+from itertools import product
 from time import time_ns
 from types import SimpleNamespace
 from urllib.parse import quote, unquote, urljoin, urlsplit
@@ -41,7 +42,8 @@ from werkzeug.wrappers import Response
 
 from . import push
 from .engine import (
-    CassiniEngine, decode_shared_tab, encode_shared_tab, menu_action_url)
+    RECORD_COUNT_LIMIT, CassiniEngine, decode_shared_tab, encode_shared_tab,
+    menu_action_url)
 from .icons import fullscreen_icon, icon, manage_accounts_icon, theme_icon
 from .i18n import javascript_translations
 from .search import date_format, to_local_datetime
@@ -4980,6 +4982,7 @@ class OpenRelationRecord(CassiniEndpoint):
                 origin['exclude_fields'] = renderer.relation_excluded_fields(
                     definition, field)
                 attrs = field_attributes(view, self.field)
+                origin['pre_validate'] = attrs.get('pre_validate') == '1'
                 origin['readonly'] = (
                     not renderer.editable or renderer.states(definition, attrs)[0]
                     or bool(decode_value(_tab.get('context', {})).get('_datetime')))
@@ -6647,7 +6650,7 @@ class RelationAutocomplete(CassiniEndpoint):
             choices = [
                 choice for choice in choices
                 if choice[0] not in existing]
-            size = renderer.evaluate(attributes.get('size'))
+            size = renderer.evaluate(attributes.get('size', definition.get('size')))
             if (
                     isinstance(size, (int, float))
                     and not isinstance(size, bool)
@@ -6749,6 +6752,7 @@ class RelationSearch(CassiniEndpoint):
                     if relation_id not in existing:
                         relation_values.append(relation_id)
                         existing.add(relation_id)
+                renderer.check_relation_size(definition, len(relation_values))
                 relation_value = relation_values
             if endpoint == 'preferences':
                 state, _changed = self.engine.update_preference(
@@ -7228,6 +7232,9 @@ class OpenRelationNew(CassiniEndpoint):
             }
         if field._type == 'one2many':
             origin = related['relation_origin']
+            origin['pre_validate'] = attributes.get('pre_validate') == '1'
+            if not self.item:
+                renderer.check_relation_size(definition, len(relation_values) + 1)
             origin.pop('item')
             if endpoint in {'record', 'wizard'}:
                 origin['create'] = True
@@ -7352,6 +7359,14 @@ class X2ManyAction(CassiniEndpoint):
         current = state.get('current')
         if current not in keys:
             current = keys[0] if keys else None
+        if (current and not readonly and attributes.get('pre_validate') == '1'
+                and self.action in {'new', 'select', 'switch', 'previous', 'next'}
+                and not (self.action == 'select' and self.item == current)):
+            draft = dict(active).get(current)
+            if isinstance(draft, dict):
+                self.engine.pre_validate_child(tab, stored, field,
+                    draft.get('id'), draft.get('values', draft),
+                    renderer.relation_context(definition))
         stored_selection = state.get('selected')
         selected = (
             [key for key in stored_selection if key in keys]
@@ -7587,9 +7602,61 @@ class X2ManyAction(CassiniEndpoint):
                 definition, attributes, state.get('view', modes[0]))
             defaults = self.engine.new_relation_values(
                 tab, stored, renderer, definition, field, relation_view)
-            current = 'new-%s' % uuid.uuid4().hex
-            defaults['__key__'] = current
-            relation_values.append(defaults)
+            if attributes.get('product'):
+                relation_tab = dict(tab, model=definition['relation'],
+                    context=encode_value(renderer.relation_context(definition)),
+                    relation_origin={'parent_eval': renderer.parent_eval(self.field, definition)})
+                child = WidgetRenderer(relation_tab, {'key': 'new', 'values': defaults},
+                    relation_view)
+                choices = {}
+                for name in attributes['product'].split(','):
+                    name = name.strip()
+                    target = relation_view['fields'].get(name, {})
+                    if (target.get('type') not in child.relation_widgets
+                            or child.states(target, {})[0]
+                            or not child.model_access(target['relation'])['read']):
+                        raise ValueError(_('Unknown relation field'))
+                    choices[name] = child.relation_choices(target, limit=None)
+                if self.mode != 'confirm':
+                    with div(cls='vs-modal-backdrop') as backdrop:
+                        with form(cls='vs-modal', role='dialog', aria_modal='true',
+                                hx_target='#' + dom_id('field', self.tab, self.record, self.field),
+                                hx_swap='outerHTML', hx_post=type(self).url(
+                                    tab=self.tab, record=self.record, field=self.field,
+                                    action='new', mode='confirm')):
+                            h2(definition['string'])
+                            for name, options in choices.items():
+                                with label():
+                                    span(relation_view['fields'][name]['string'])
+                                    with select(name='product-' + name,
+                                            multiple=True, required=True, cls='vs-input'):
+                                        for key, title in options:
+                                            option(title, value=key)
+                            with div(cls='vs-dialog-actions'):
+                                button(_('Cancel'), type='button', cls='vs-button',
+                                    data_close_modal='true')
+                                button(_('OK'), type='submit', cls='vs-button vs-button-primary')
+                    return html_response(backdrop)
+                selections = []
+                count = 1
+                for name, options in choices.items():
+                    ids = list(dict.fromkeys(int(i) for i in
+                        current_request().form.getlist('product-' + name)))
+                    count *= len(ids)
+                    if (not ids or not set(ids).issubset(dict(options))
+                            or count > RECORD_COUNT_LIMIT):
+                        raise ValueError(_('Invalid value for %s') % definition['string'])
+                    selections.append(ids)
+                renderer.check_relation_size(definition, len(relation_values) + count)
+                for combination in product(*selections):
+                    current = 'new-' + uuid.uuid4().hex
+                    row = self.engine.new_relation_values(tab, stored, renderer,
+                        definition, field, relation_view, dict(zip(choices, combination)))
+                    relation_values.append(dict(row, __key__=current))
+            else:
+                current = 'new-%s' % uuid.uuid4().hex
+                defaults['__key__'] = current
+                relation_values.append(defaults)
             update_value = True
         elif self.action == 'move':
             active_keys = [key for key, _value in active]
@@ -7634,6 +7701,8 @@ class X2ManyAction(CassiniEndpoint):
             raise ValueError(_('Unknown x2many action'))
 
         state['current'] = current
+        if update_value and self.action in {'add', 'new', 'undelete'}:
+            renderer.check_relation_size(definition, len(relation_values))
         if self.action not in {'select', 'column', 'toggle', 'sort', 'rows'}:
             state['selected'] = [current] if current else []
         if update_value:
@@ -7697,7 +7766,7 @@ class X2ManyAction(CassiniEndpoint):
         finally:
             if focus_state is not None:
                 focus_state.pop('_focus_record', None)
-        if self.mode == 'confirm' and self.action in {'delete', 'remove'}:
+        if self.mode == 'confirm' and self.action in {'delete', 'remove', 'new'}:
             modal = 'relation-modal' if endpoint == 'preferences' else 'modal'
             fragments.append(Fragment(modal, div(id=modal, cls=(
                             'vs-nested-modal-host' if endpoint == 'preferences'
