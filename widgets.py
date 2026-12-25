@@ -20,7 +20,9 @@ from trytond.protocols.jsonrpc import JSONEncoder
 from trytond.pyson import PYSONDecoder
 from trytond.tools import timezone
 from trytond.tools.domain_inversion import (
-    eval_domain, parse as parse_domain, unique_value)
+    concat, domain_inversion, eval_domain, extract_reference_models, filter_leaf,
+    is_leaf, localize_domain, parse as parse_domain, prepare_reference_domain,
+    unique_value)
 from trytond.transaction import (
     Transaction, check_access, inactive_records, without_check_access)
 
@@ -1124,10 +1126,10 @@ class WidgetRenderer:
         if widget in {'selection', 'multiselection'}:
             choices = self.selection(definition)
             if widget == 'selection' and not dict_entry and not definition.get('relation'):
-                domain = self.evaluate(definition.get('domain'))
+                domain = concat(self.screen_domain(name), self.evaluate(definition.get('domain')))
                 if domain:
                     choices = [(key, title) for key, title in choices
-                        if key == value or eval_domain(domain, {name: key})]
+                        if eval_domain(domain, {name: key})]
             multiple = widget == 'multiselection'
             selected = (
                 {str(item) for item in (value or [])}
@@ -1138,6 +1140,11 @@ class WidgetRenderer:
                     **common) as control:
                 has_selected_choice = any(
                     key in selected for key, _label in choices)
+                if not multiple and not has_selected_choice and value not in (None, ''):
+                    # An existing value may no longer be selectable.
+                    title = (self.relation_title(definition, value) if definition.get('relation')
+                        else dict(self.selection(definition)).get(value, value))
+                    option(str(title), value=stringify(value), disabled=True, selected=True)
                 if (
                         not multiple
                         and (not required or not has_selected_choice)
@@ -2332,6 +2339,8 @@ class WidgetRenderer:
                         '_x2many_form_depth': depth + 1,
                         'relation_picker': dialog,
                         'model': definition['relation'],
+                        'domain': encode_value(self.relation_domain(
+                                definition, include_add_remove=False)) if fixed_rows is None else [],
                         'exclude_fields': self.relation_excluded_fields(
                             definition, self.Model._fields.get(name)),
                         'records': records,
@@ -2429,6 +2438,7 @@ class WidgetRenderer:
         relation_tab = dict(self.tab)
         relation_tab.update({
                 'model': definition['relation'],
+                'domain': encode_value(self.relation_domain(definition, include_add_remove=False)),
                 'context': encode_value(self.relation_context(definition)),
                 'view': relation_view,
                 'exclude_fields': self.relation_excluded_fields(
@@ -2482,6 +2492,24 @@ class WidgetRenderer:
             values[name] = value
         return self.Model(self.record.get('id'), **values)
 
+    def screen_domain(self, name):
+        """Like Sao Group.domain4inversion, ignore constraints on readonly fields."""
+        def clean(domain):
+            if is_leaf(domain):
+                if self.view['fields'].get(domain[0], {}).get('readonly'):
+                    return []
+                return domain
+            return [clean(part) if isinstance(part, (tuple, list)) else part
+                for part in domain]
+
+        domain = decode_value(self.tab.get('domain', []))
+        if not domain or not name:
+            return []
+        inverted = domain_inversion(clean(domain), name, self.record_context)
+        if inverted is False:
+            return [('id', '=', None)]
+        return [] if inverted is True else inverted
+
     def selection(self, definition):
         if definition.get('relation'):
             return self.relation_choices(definition, limit=None)
@@ -2489,7 +2517,16 @@ class WidgetRenderer:
         if isinstance(selection, str):
             record = self.dependency_record(definition.get('selection_change_with') or [])
             method = getattr(record, selection, None)
-            selection = method() if method else []
+            with Transaction().set_context(decode_value(self.tab.get('context', {}))):
+                selection = method() if method else []
+        if definition.get('type') == 'reference':
+            name = definition.get('name')
+            domain = self.screen_domain(name)
+            if domain:
+                prepared = prepare_reference_domain(domain, name)
+                models = extract_reference_models(prepared, name) if prepared else set()
+                if models:
+                    selection = [(model, title) for model, title in selection if model in models]
         if definition.get('sort', True):
             selection = sorted(selection, key=lambda pair: (pair[1] or '').casefold())
         return selection
@@ -2560,8 +2597,19 @@ class WidgetRenderer:
             except Exception:
                 domain = []
                 add_remove = None
-        if definition.get('type') == 'reference' and isinstance(domain, dict):
-            domain = domain.get(relation, [])
+        if definition.get('type') == 'reference':
+            name = definition.get('name')
+            if isinstance(domain, dict):
+                domain = domain.get(relation, [])
+            screen = self.screen_domain(name)
+            if screen:
+                screen = prepare_reference_domain(filter_leaf(screen, name, relation), name)
+                domain = concat(localize_domain(screen, name, strip_target=True), domain)
+        elif definition.get('type') in self.x2many_widgets:
+            name = definition.get('name')
+            screen = self.screen_domain(name)
+            if screen:
+                domain = concat(localize_domain(screen, name), domain)
         if add_remove is not None:
             domain = [domain, add_remove]
         return domain
