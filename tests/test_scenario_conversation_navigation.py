@@ -328,8 +328,15 @@ class TestConversationNavigation(ChatTestCase):
                 button.parentElement.getBoundingClientRect().right
                 - button.getBoundingClientRect().right''')
             self.assertAlmostEqual(gap, 0, delta=2)
-            self.assertTrue(conversations.evaluate('el => el.scrollHeight > el.clientHeight'))
-            conversations.evaluate('el => el.scrollTop = el.scrollHeight')
+            # The viewport resize and the log rows can settle on different
+            # frames. Verify the panel really scrolls before checking its footer.
+            page.wait_for_function("""() => {
+                const panel = document.querySelector(
+                    '.vs-log-dialog [role=tabpanel]:not([hidden])');
+                if (!panel || !panel.clientHeight) return false;
+                panel.scrollTop = panel.scrollHeight;
+                return panel.scrollTop > 0;
+            }""", timeout=5000)
             expect(close).to_be_in_viewport(ratio=.99)
         records.click()
         expect(records).to_have_attribute('aria-selected', 'true')
