@@ -6050,6 +6050,7 @@ class SelectRecord(CassiniEndpoint):
     _url = '/tab/<string:tab>/record/<string:record>/select'
 
     tab = fields.Char('Tab')
+    panel = fields.Char('Panel')
     record = fields.Char('Record')
     selected = fields.Boolean('Selected')
     row = fields.Boolean('Row')
@@ -6070,6 +6071,31 @@ class SelectRecord(CassiniEndpoint):
             if not isinstance(selection, list):
                 raise ValueError(_('Unknown record'))
             selection = [str(key) for key in selection]
+        if self.open:
+            tab = self.engine.interface.get_tab(self.tab)
+            if self.panel:
+                tab = (tab or {}).get('panels', {}).get(self.panel)
+                if not tab or tab.get('view_type') != 'graph':
+                    raise ValueError(_('Unknown record'))
+            if tab and tab.get('view_type') == 'graph':
+                records = tab['records']
+                keys = list(dict.fromkeys(selection or [self.record]))
+                if self.record != keys[0] or any(k not in records for k in keys):
+                    raise ValueError(_('Unknown record'))
+                ids = [records[key]['id'] for key in keys]
+                actions = Pool().get('ir.action.keyword').get_keyword(
+                    'graph_open', (tab['model'], ids[0]))
+                if not actions:
+                    return Response('', status=204)
+                context = decode_value(tab.get('context', {}))
+                context.pop('active_id', None)
+                context.pop('active_ids', None)
+                result = self.engine.open_action(actions[0], {
+                        'model': tab['model'], 'id': ids[0], 'ids': ids}, context)
+                if isinstance(result, Response):
+                    return result
+                return workspace_response(self.engine, {
+                    'HX-Push-Url': active_workspace_url(self.engine)})
         self.engine.select_record(
             self.tab, self.record,
             None if self.row else bool(self.selected),
