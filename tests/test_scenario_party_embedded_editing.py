@@ -548,11 +548,17 @@ class TestPartyEmbeddedEditing(WebTestCase):
                         }])
             pool.get('ir.ui.menu').create([{
                         'name': 'Contact focus', 'action': str(action)}])
+            batch_tree, = View.create([{
+                        'model': 'party.contact_mechanism', 'type': 'tree',
+                        'data': ('<tree editable="1" sequence="sequence">'
+                            '<field name="address"/><field name="language"/>'
+                            '<field name="sequence"/></tree>'),
+                        }])
             batch, = View.create([{
                         'model': 'party.party', 'type': 'form',
                         'data': ('<form><field name="contact_mechanisms" '
-                            'product="address" pre_validate="1" '
-                            f'view_ids="{tree.id}" colspan="4"/></form>'),
+                            'product="address,language" pre_validate="1" '
+                            f'view_ids="{batch_tree.id}" colspan="4"/></form>'),
                         }])
             batch_action, = pool.get('ir.action.act_window').create([{
                         'name': 'Contacts by address', 'res_model': 'party.party',
@@ -570,14 +576,28 @@ class TestPartyEmbeddedEditing(WebTestCase):
         contacts.get_by_role('button', name='New', exact=True).click()
         picker = page.get_by_role('dialog')
         choices = picker.get_by_role('listbox')
+        expect(choices).to_have_accessible_name('Language')
+        choices.select_option(index=[0, 1])
+        picker.get_by_role('searchbox').fill('No such language')
+        picker.get_by_role('button', name='Search').click()
+        expect(choices.locator('option')).to_have_count(2)
+        expect(choices.locator('option:checked')).to_have_count(2)
+        picker.get_by_role('button', name='OK', exact=True).click()
+        expect(choices).to_have_accessible_name('Address')
         expect(choices.locator('option')).to_have_count(2)
         choices.select_option(index=[0, 1])
         picker.get_by_role('button', name='OK', exact=True).click()
         expect(picker).to_have_count(0)
         rows = contacts.locator('.vs-x2many-row')
-        expect(rows).to_have_count(2)
+        expect(rows).to_have_count(4)
         self.assertCountEqual([entry.input_value()
-            for entry in rows.locator('[data-relation-input]').all()], addresses)
+            for entry in rows.locator('[data-field="address"] [data-relation-input]').all()],
+            addresses * 2)
+        self.assertEqual(len({tuple(el.input_value() for el in
+                    row.locator('[data-relation-input]').all()) for row in rows.all()}), 4)
+        self.assertEqual([int(el.input_value()) for el in
+            rows.locator('[data-field="sequence"] [data-numeric-editor]').all()],
+            [10, 20, 30, 40])
         with page.expect_response('**/x2many/select'):
             rows.first.locator('input[aria-label="Select record"]').check()
         expect(contacts.locator('.vs-row-selected')).to_have_count(2)

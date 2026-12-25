@@ -8,7 +8,7 @@ import re
 import uuid
 from datetime import date, datetime, time, timedelta
 from functools import wraps
-from itertools import product
+from itertools import islice, product
 from time import time_ns
 from types import SimpleNamespace
 from urllib.parse import quote, unquote, urljoin, urlsplit
@@ -7313,6 +7313,72 @@ class X2ManyAction(CassiniEndpoint):
     current = fields.Char('Current')
     mode = fields.Char('Mode')
 
+    def product_dialog(self, child, definition, targets, selections, start=0, total=0):
+        """One multi-selection per relation, keeping choices across searches."""
+        names = list(targets)
+        name = self.item if self.item in targets else names[0]
+        index = names.index(name)
+        final = index == len(names) - 1
+        query = current_request().form.get('product-query', '').strip() if self.mode == 'search' else ''
+        offset = max(0, int(self.position or 0)) if self.mode == 'search' else 0
+        target = targets[name]
+        Relation = Pool().get(target['relation'])
+        chosen = selections[name]
+        if not total:
+            domain = child.relation_domain(target)
+            if chosen:
+                domain = [domain, ('id', 'not in', chosen)]
+            context = child.relation_context(target, search=True)
+            with Transaction().set_context(context), check_access():
+                if ':' in query:
+                    search = {'model': Relation.__name__, 'search': query,
+                        'search_context': encode_value(context)}
+                    criteria = self.engine._search_domain(search, Relation.fields_view_get(view_type='tree'))
+                    domain = [domain, criteria]
+                elif query:
+                    domain = [domain, ('rec_name', 'ilike', '%' + query + '%')]
+                matches = Relation.search(domain, offset=offset, limit=51,
+                    order=child.relation_order(target))
+                options = [(r.id, r.rec_name) for r in Relation.browse(chosen) + matches[:50]]
+
+        def url(mode, item=name, position=0):
+            return type(self).url(tab=self.tab, record=self.record, field=self.field,
+                action='new', mode=mode, item=item, position=str(position))
+
+        with div(cls='vs-modal-backdrop') as backdrop:
+            with form(cls='vs-modal', role='dialog', aria_modal='true',
+                    hx_post=url('confirm', position=start) if final or total else
+                    url('choose', names[index + 1]),
+                    hx_target=('#' + dom_id('field', self.tab, self.record, self.field)
+                        if final or total else 'closest .vs-modal-backdrop'),
+                    hx_swap='outerHTML'):
+                h2(definition['string'])
+                for field_name, ids in selections.items():
+                    if total or field_name != name:
+                        for id_ in ids:
+                            input_(type='hidden', name='product-' + field_name, value=id_)
+                if total:
+                    p(f'{start} / {total}')
+                else:
+                    p(f"{target['string']} ({index + 1} / {len(names)})")
+                    input_(type='search', cls='vs-input', name='product-query',
+                        value=query, aria_label=_('Search'), placeholder=_('Search'))
+                    for title, page, disabled in [
+                            (_('Search'), 0, False),
+                            (_('Previous'), offset - 50, not offset),
+                            (_('Next'), offset + 50, len(matches) <= 50)]:
+                        button(title, type='button', cls='vs-button', disabled=disabled or None,
+                            hx_post=url('search', position=page), hx_include='closest form',
+                            hx_target='closest .vs-modal-backdrop', hx_swap='outerHTML')
+                    with select(name='product-' + name, multiple=True,
+                            aria_label=target['string'], size=10, cls='vs-input'):
+                        for id_, title in options:
+                            option(title, value=id_, selected=id_ in chosen or None)
+                with div(cls='vs-dialog-actions'):
+                    button(_('Cancel'), type='button', cls='vs-button', data_close_modal='true')
+                    button(_('OK'), type='submit', cls='vs-button vs-button-primary')
+        return backdrop
+
     @handle_endpoint_errors
     def render(self):
         (
@@ -7421,6 +7487,7 @@ class X2ManyAction(CassiniEndpoint):
 
         changed = {self.field}
         update_value = False
+        continuation = None
         if self.selection is not None and self.action in {
                 'select', 'delete', 'remove', 'undelete'}:
             try:
@@ -7649,55 +7716,59 @@ class X2ManyAction(CassiniEndpoint):
                 tab, stored, renderer, definition, field, relation_view)
             if attributes.get('product'):
                 relation_tab = dict(tab, model=definition['relation'],
+                    domain=encode_value(renderer.relation_domain(definition, include_add_remove=False)),
                     context=encode_value(renderer.relation_context(definition)),
                     relation_origin={'parent_eval': renderer.parent_eval(self.field, definition)})
-                child = WidgetRenderer(relation_tab, {'key': 'new', 'values': defaults},
-                    relation_view)
-                choices = {}
-                for name in attributes['product'].split(','):
+                child = WidgetRenderer(relation_tab, {'key': 'new', 'new': True,
+                        'values': defaults}, relation_view)
+                targets, selections = {}, {}
+                count = 1
+                for name in reversed(attributes['product'].split(',')):
                     name = name.strip()
                     target = relation_view['fields'].get(name, {})
                     if (target.get('type') not in child.relation_widgets
-                            or child.states(target, {})[0]
+                            or child.states(target, field_attributes(relation_view, name))[0]
                             or not child.model_access(target['relation'])['read']):
                         raise ValueError(_('Unknown relation field'))
-                    choices[name] = child.relation_choices(target, limit=None)
-                if self.mode != 'confirm':
-                    with div(cls='vs-modal-backdrop') as backdrop:
-                        with form(cls='vs-modal', role='dialog', aria_modal='true',
-                                hx_target='#' + dom_id('field', self.tab, self.record, self.field),
-                                hx_swap='outerHTML', hx_post=type(self).url(
-                                    tab=self.tab, record=self.record, field=self.field,
-                                    action='new', mode='confirm')):
-                            h2(definition['string'])
-                            for name, options in choices.items():
-                                with label():
-                                    span(relation_view['fields'][name]['string'])
-                                    with select(name='product-' + name,
-                                            multiple=True, required=True, cls='vs-input'):
-                                        for key, title in options:
-                                            option(title, value=key)
-                            with div(cls='vs-dialog-actions'):
-                                button(_('Cancel'), type='button', cls='vs-button',
-                                    data_close_modal='true')
-                                button(_('OK'), type='submit', cls='vs-button vs-button-primary')
-                    return html_response(backdrop)
-                selections = []
-                count = 1
-                for name, options in choices.items():
+                    targets[name] = target
                     ids = list(dict.fromkeys(int(i) for i in
                         current_request().form.getlist('product-' + name)))
-                    count *= len(ids)
-                    if (not ids or not set(ids).issubset(dict(options))
-                            or count > RECORD_COUNT_LIMIT):
-                        raise ValueError(_('Invalid value for %s') % definition['string'])
-                    selections.append(ids)
-                renderer.check_relation_size(definition, len(relation_values) + count)
-                for combination in product(*selections):
+                    if ids:
+                        Target = Pool().get(target['relation'])
+                        with Transaction().set_context(
+                                child.relation_context(target, search=True)), check_access():
+                            valid = Target.search([child.relation_domain(target),
+                                    ('id', 'in', ids)], order=[])
+                        if {r.id for r in valid} != set(ids):
+                            raise ValueError(_('Invalid value for %s') % target['string'])
+                        count *= len(ids)
+                    selections[name] = ids
+                if self.mode != 'confirm':
+                    return html_response(self.product_dialog(child, definition, targets, selections))
+                choices = {name: ids for name, ids in selections.items() if ids}
+                if not choices:
+                    return html_response(div(), headers={'HX-Retarget': '#modal',
+                            'HX-Reswap': 'innerHTML'})
+                offset = int(self.position or 0)
+                if offset < 0 or offset >= count or offset > len(relation_values):
+                    raise ValueError(_('Invalid value for %s') % definition['string'])
+                renderer.check_relation_size(definition, len(relation_values) + count - offset)
+                # Bound each request. Large products continue in the same dialog.
+                stop = min(offset + RECORD_COUNT_LIMIT, count)
+                if stop < count:
+                    continuation = self.product_dialog(child, definition, targets,
+                        selections, start=stop, total=count)
+                rows = []
+                for combination in islice(product(*choices.values()), offset, stop):
                     current = 'new-' + uuid.uuid4().hex
                     row = self.engine.new_relation_values(tab, stored, renderer,
                         definition, field, relation_view, dict(zip(choices, combination)))
-                    relation_values.append(dict(row, __key__=current))
+                    rows.append(dict(row, __key__=current))
+                root = parse_architecture(relation_view)
+                if root.get('editable') == 'top':
+                    relation_values[offset:offset] = rows
+                else:
+                    relation_values.extend(rows)
             else:
                 current = 'new-%s' % uuid.uuid4().hex
                 defaults['__key__'] = current
@@ -7719,32 +7790,26 @@ class X2ManyAction(CassiniEndpoint):
             relation_values.insert(target_index, item)
             relation_view = renderer.x2many_view(
                 definition, attributes, state.get('view', modes[0]))
-            root = ElementTree.fromstring(
-                relation_view.get('arch') or '<tree/>')
-            sequence = root.attrib.get('sequence')
-            Relation = Pool().get(definition['relation'])
-            if not sequence or sequence not in Relation._fields:
-                raise ValueError(
-                    _('This tree can not be reordered'))
-            for index, item in enumerate(relation_values, 1):
-                sequence_value = index * 10
-                if isinstance(item, dict) and item.get('id'):
-                    draft = decode_value(item.get('values', {}))
-                    draft[sequence] = sequence_value
-                    relation_values[index - 1] = {
-                        'id': item['id'], 'values': draft}
-                elif isinstance(item, dict):
-                    item[sequence] = sequence_value
-                else:
-                    relation_values[index - 1] = {
-                        'id': int(item),
-                        'values': {sequence: sequence_value},
-                        }
             update_value = True
             current = self.item
         else:
             raise ValueError(_('Unknown x2many action'))
 
+        if self.action in {'new', 'move'}:
+            sequence = parse_architecture(relation_view).get('sequence')
+            Relation = Pool().get(definition['relation'])
+            if self.action == 'move' and sequence not in Relation._fields:
+                raise ValueError(_('This tree can not be reordered'))
+            if sequence in Relation._fields:
+                for index, item in enumerate(relation_values, 1):
+                    if isinstance(item, dict) and item.get('id'):
+                        item.setdefault('values', {})[sequence] = index * 10
+                    elif isinstance(item, dict):
+                        item[sequence] = index * 10
+                    else:
+                        relation_values[index - 1] = {
+                            'id': int(item), 'values': {sequence: index * 10}}
+                state.pop('sorted_ids', None)
         state['current'] = current
         if tree_view and state.get('tree_state'):
             self.engine.save_tree_state(dict(state, view=tree_view,
@@ -7816,9 +7881,11 @@ class X2ManyAction(CassiniEndpoint):
                 focus_state.pop('_focus_record', None)
         if self.mode == 'confirm' and self.action in {'delete', 'remove', 'new'}:
             modal = 'relation-modal' if endpoint == 'preferences' else 'modal'
-            fragments.append(Fragment(modal, div(id=modal, cls=(
-                            'vs-nested-modal-host' if endpoint == 'preferences'
-                            else 'vs-modal-host'))))
+            host = div(id=modal, cls=(
+                    'vs-nested-modal-host' if endpoint == 'preferences' else 'vs-modal-host'))
+            if continuation:
+                host.add(continuation)
+            fragments.append(Fragment(modal, host))
         # Navigation inside a relation leaves the parent record unchanged.
         if endpoint == 'record' and update_value:
             fragments.extend(toolbar_state_fragments(
