@@ -43,7 +43,7 @@ class TestCalendarDrag(WebTestCase):
         page.get_by_role('button', name='Weekly schedule', exact=True).click()
         card = page.locator('.vs-calendar-event')
         expect(card).to_have_count(1)
-        card.evaluate("node => node.scrollIntoView({block: 'center'})")
+        card.hover(position={'x': 10, 'y': 48})
         box = card.bounding_box()
         x, y = box['x'] + 10, box['y'] + 48
         width = page.locator('[data-calendar-day]').first.bounding_box()['width']
@@ -59,7 +59,9 @@ class TestCalendarDrag(WebTestCase):
             self.assertEqual(saved.datetime_value, start + timedelta(hours=25))
             self.assertEqual(saved.timestamp_value, start + timedelta(hours=27))
         handle = card.get_by_role('button', name='Resize')
-        handle.evaluate("node => node.scrollIntoView({block: 'center'})")
+        # Wait for the replacement screen to be visible and stable after
+        # the automatic save before starting the second pointer gesture.
+        handle.hover(position={'x': 8, 'y': 4})
         box = handle.bounding_box()
         x, y = box['x'] + 8, box['y'] + 4
         page.mouse.move(x, y)
