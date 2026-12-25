@@ -8506,10 +8506,18 @@ class ReloadTab(CassiniEndpoint):
     _url = '/tab/<string:tab>/reload'
 
     tab = fields.Char('Tab')
+    panel = fields.Char('Panel')
+    record = fields.Char('Record')
 
     @handle_endpoint_errors
     def render(self):
         engine = self.engine
+        if self.panel:
+            board = engine.interface.get_tab(self.tab)
+            panel = (board or {}).get('panels', {}).get(self.panel)
+            if not panel or self.record not in panel['records']:
+                raise ValueError(_('Unknown record'))
+            panel.update(current_record=self.record, selected=[self.record])
         if current_request().headers.get('X-Cassini-Refresh') == 'idle':
             tab = engine.interface.active_tab
             deferred = current_request().headers.get(

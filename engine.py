@@ -253,12 +253,15 @@ class CassiniEngine:
     def can_read_tab(self, tab):
         # A saved workspace may predate a change to groups, access or rules.
         kind = tab.get('kind')
-        if kind not in {'window', 'wizard', 'dashboard'}:
+        if kind not in {'window', 'wizard', 'dashboard', 'board'}:
             return True
         try:
             context = self.context(decode_value(tab.get('context', {})),
                 decode_value(tab.get('data', {})))
             with Transaction().set_context(context):
+                if kind == 'board':
+                    return all(self.can_read_tab(panel)
+                        for panel in tab['panels'].values())
                 if kind == 'dashboard':
                     Dashboard = self.readable_model('babi.dashboard')
                     if not (self._can_read_view(Dashboard, ['name', 'view'])
@@ -697,7 +700,23 @@ class CassiniEngine:
         data = data or {}
         action = self.action_value(action)
         action_type = action.get('type')
-        if action_type == 'ir.action.act_window':
+        if (action_type == 'ir.action.act_window' and not action.get('res_model')
+                and any(kind == 'board' for _, kind in action.get('views') or [])):
+            view_id = next(i for i, kind in action['views'] if kind == 'board')
+            context = dict(extra_context or {})
+            context.update(evaluate(action.get('pyson_context'),
+                    self.context(context, data), {}) or {})
+            tab = next((t for t in self.interface.tabs if reuse
+                and t['kind'] == 'board' and t['view_id'] == view_id
+                and t['context'] == encode_value(context)), None)
+            if tab:
+                self.interface.activate(tab['id'])
+            else:
+                tab = self.interface.add_tab({
+                    'kind': 'board', 'title': action['name'], 'view_id': view_id,
+                    'context': encode_value(context), 'model': 'ir.ui.view'})
+            self._load_board(tab)
+        elif action_type == 'ir.action.act_window':
             tab = self._open_window(action, data, extra_context, reuse=reuse)
         elif action_type == 'ir.action.wizard':
             tab = self._open_wizard(action, data, extra_context)
@@ -748,6 +767,47 @@ class CassiniEngine:
             raise ValueError(_('Unsupported action type %s') % action_type)
         self.save()
         return tab
+
+    def _load_board(self, tab):
+        View = self.pool.get('ir.ui.view')
+        Window = self.pool.get('ir.action.act_window')
+        context = decode_value(tab['context'])
+        panels = {}
+        active = {}
+        for name, panel in tab.get('panels', {}).items():
+            current = panel.get('current_record')
+            record = panel['records'].get(current, {})
+            active[name] = {'active_id': record.get('id'),
+                'active_ids': self.selected_ids(panel, fallback=False)}
+        with Transaction().set_context(context), check_access():
+            # Read arch through the model for user-specific dashboard layouts.
+            row, = View.read([tab['view_id']], ['type', 'arch'])
+            if row['type'] != 'board':
+                raise ValueError(_('Invalid shared tab'))
+            root = ElementTree.fromstring(row['arch'])
+            for node in root.iter():
+                if node.tag not in {'action', 'link'}:
+                    continue
+                name = node.get('name')
+                try:
+                    action = Window.get(name)
+                    if not action or not action.get('res_model'):
+                        continue
+                    self.readable_model(action['res_model'])
+                    if node.tag == 'link':
+                        node.set('id', str(action['id']))
+                    elif name not in panels:
+                        panel = panels[name] = self._open_window(
+                            action, {}, context, reuse=False, board_actions=active)
+                        previous = tab.get('panels', {}).get(name, {})
+                        key = previous.get('current_record')
+                        if key in panel['records']:
+                            panel.update(current_record=key, selected=[key])
+                except (KeyError, AccessError):
+                    continue
+        tab.update(view={'arch': ElementTree.tostring(root, encoding='unicode'),
+                'fields': {}}, panels=panels, client_version=CLIENT_VERSION,
+            view_loaded_at=time_ns() // 1_000_000)
 
     def _open_dashboard(self, action, data, extra_context):
         try:
@@ -1037,7 +1097,7 @@ class CassiniEngine:
 
     def _open_window(
             self, action, data, extra_context, reuse=True, relation=False,
-            chat_arches=None):
+            chat_arches=None, board_actions=None):
         self.readable_model(action.get('res_model') or data.get('res_model'))
         base_context = self.context(extra_context, data)
         action_context = evaluate(
@@ -1058,6 +1118,8 @@ class CassiniEngine:
         if not view_types:
             view_types = ['tree', 'form']
             view_ids = [None, None]
+        if board_actions is not None:
+            evaluation_context['_actions'] = board_actions
         domain = evaluate(
             action.get('pyson_domain'), evaluation_context, [])
         res_id = action.get('res_id') or data.get('res_id')
@@ -1141,6 +1203,10 @@ class CassiniEngine:
                     self.interface.activate(tab['id'])
                     return tab
 
+        if board_actions is not None:
+            window.update(id=uuid.uuid4().hex, toolbar_loaded=True)
+            self.load_tab(window)
+            return window
         if chat_arches:
             window['chat_arches'] = chat_arches
         tab = self.interface.add_tab(window)
@@ -2199,6 +2265,9 @@ class CassiniEngine:
         if (tab.get('client_version') == CLIENT_VERSION
                 and tab.get('view_loaded_at', 0) >= state.SERVER_STARTED):
             return False
+        if tab.get('kind') == 'board':
+            self._load_board(tab)
+            return True
         if tab.get('kind') == 'dashboard':
             self._load_dashboard(tab)
             return True
@@ -2285,7 +2354,9 @@ class CassiniEngine:
     def reload_tab(self, tab_id):
         tab = self._tab(tab_id)
         discarding = tab.get('dirty')
-        if tab.get('kind') == 'dashboard':
+        if tab.get('kind') == 'board':
+            self._load_board(tab)
+        elif tab.get('kind') == 'dashboard':
             self._load_dashboard(tab)
         elif tab.get('kind') == 'window':
             key = tab.get('current_record')
