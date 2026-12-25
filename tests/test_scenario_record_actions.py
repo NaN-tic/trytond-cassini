@@ -157,12 +157,17 @@ class TestRecordActions(WebTestCase):
         self.assertGreater(actions.bounding_box()['height'], 384)
         self.assertLessEqual(
             actions.get_by_role('menuitem').first.bounding_box()['height'], 32)
+        # Resizing replaces the desktop toolbar with a new mobile menu.
+        arrow.click()
+        expect(actions).to_be_hidden()
         page.set_viewport_size({'width': 390, 'height': 540})
+        expect(page.locator('#workspace')).to_have_attribute('data-compact', 'true')
+        page.locator('#workspace-tabs .vs-tab-active .vs-tab-actions').click()
+        expect(actions).to_be_visible()
         box = actions.bounding_box()
         self.assertLessEqual(box['y'] + box['height'], 540)
         self.assertTrue(actions.evaluate(
             'menu => menu.scrollHeight > menu.clientHeight'))
-        expect(page.locator('#workspace')).to_have_attribute('data-compact', 'true')
         page.set_viewport_size(viewport)
         expect(page.locator('#workspace')).to_have_attribute('data-compact', 'false')
         if actions.is_visible():
