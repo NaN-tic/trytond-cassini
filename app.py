@@ -175,7 +175,12 @@ def form_field_changes(previous, current, changed):
     changed_names = set(changed)
     for name, attributes in attributes_by_name.items():
         definition = view['fields'][name]
-        if (changed_names.intersection(definition.get('autocomplete', []))
+        if (changed_names - {name} and definition.get('type') == 'one2many'
+                and definition.get('views') and definition.get('relation_field')
+                and '_parent_' + definition.get('relation_field', '') in str(
+                    definition['views'])):
+            changed_states.add(name)
+        elif (changed_names.intersection(definition.get('autocomplete', []))
                 or changed_names.intersection(definition.get('selection_change_with', []))
                 or attributes.get('help_field') in changed_names
                 or definition.get('datetime_field') in changed_names
