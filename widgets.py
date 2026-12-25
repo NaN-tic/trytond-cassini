@@ -235,7 +235,7 @@ class WidgetRenderer:
         'pyson',
         }
     url_widgets = {'url', 'email', 'callto', 'sip'}
-    textarea_widgets = {'code', 'text', 'richtext', 'html'}
+    textarea_widgets = {'code', 'text', 'full_text', 'richtext', 'html'}
     progress_widgets = {'progress', 'progressbar'}
     numeric_widgets = {'integer', 'float', 'numeric'}
     date_widgets = {'date', 'datetime', 'timestamp', 'time'}

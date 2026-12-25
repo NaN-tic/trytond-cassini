@@ -86,11 +86,16 @@ class TestSearchSyntaxMenu(WebTestCase):
             transaction.commit()
 
     def test_partial_labels(self):
-        parser = DomainParser({'state': {
+        parser = DomainParser({'content': {'type': 'full_text', 'string': 'Content'},
+                'state': {
                     'type': 'selection', 'string': 'State',
                     'selection': [('a', 'Draft'), ('b', 'Drafted'),
                         ('c', 'Dragon')],
                     }})
+        query = 'Content: "stock lot"'
+        domain = parser.parse(query)
+        self.assertEqual(domain, [('content', 'ilike', 'stock lot')])
+        self.assertEqual(parser.string(domain), query)
         for text, expected in [
                 ('draft', ['state', '=', 'a']),
                 ('dra', ['state', 'in', ['a', 'b', 'c']]),
