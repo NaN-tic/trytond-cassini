@@ -529,6 +529,7 @@ class TestViewsWidgets(WebTestCase):
         page.get_by_role('button', name='Sign in').click()
         page.locator('#password').fill(self.password)
         page.get_by_role('button', name='Sign in').click()
+        self.wait_for_app(page)
         profile = page.locator('.vs-hint-profile .vs-welcome-hint-label')
         expect(profile).to_have_css('white-space', 'pre')
         self.assertEqual(profile.inner_text(),
