@@ -28,9 +28,9 @@ class TestTreePageSelection(WebTestCase):
                     {
                         'name': 'Lazy record %04d' % index,
                         'sequence': index,
-                        'amount': Decimal('10.25'),
+                        'amount': Decimal('10.25') if index >= 0 else None,
                         }
-                    for index in range(1005)
+                    for index in range(-1, 1005)
                     ])
             view, = View.create([{
                         'model': 'cassini.test.tree.node',
@@ -42,6 +42,7 @@ class TestTreePageSelection(WebTestCase):
             action, = ActionWindow.create([{
                         'name': 'Cassini Lazy Tree',
                         'res_model': 'cassini.test.tree.node',
+                        'domain': '[["amount", "!=", null]]',
                         'context': '{}',
                         'search_value': '[]',
                         'order': '[["sequence", "ASC"]]',
@@ -85,6 +86,7 @@ class TestTreePageSelection(WebTestCase):
         record_position = page.locator('.vs-record-navigation-position')
         rows = page.locator('.vs-active-panel .vs-row')
         select_all = page.get_by_role('checkbox', name='Select all records')
+        all_pages = page.get_by_role('button', name='Select all 1,005 records', exact=True)
         expect(rows).to_have_count(32)
         for selector in (select_all, rows.first.get_by_role(
                     'checkbox', name='Select record')):
@@ -101,6 +103,7 @@ class TestTreePageSelection(WebTestCase):
         expect(rows.first).to_contain_text('Lazy record 0960')
         select_all.check()
         expect(record_position).to_contain_text('#45')
+        expect(all_pages).to_have_count(0)
         expect(rows).to_have_count(32)
         rows.first.get_by_text('Lazy record 0960').click(modifiers=['Control'])
         expect(record_position).to_contain_text('#44')
@@ -112,6 +115,7 @@ class TestTreePageSelection(WebTestCase):
         expect(rows.first).to_contain_text('Lazy record 0000')
         select_all.check()
         expect(record_position).to_contain_text('#1000')
+        expect(all_pages).to_be_visible()
         expect(rows).to_have_count(32)
         page.reload(wait_until='domcontentloaded')
         expect(select_all).to_be_checked()
@@ -170,8 +174,42 @@ class TestTreePageSelection(WebTestCase):
         expect(select_all).not_to_be_checked()
         select_all.check()
         expect(record_position).to_contain_text('#5')
+        all_pages.click()
+        expect(record_position).to_contain_text('#1005')
+        expect(all_pages).to_have_count(0)
+        expect(select_all).to_be_checked()
+        expect(rows).to_have_count(5)
+        rows.first.get_by_role('checkbox', name='Select record').uncheck()
+        expect(record_position).to_contain_text('#1004')
+        expect(select_all).not_to_be_checked()
+        page.evaluate('window.copied = null')
+        page.keyboard.press('Control+c')
+        page.wait_for_function('() => Boolean(window.copied)', timeout=15000)
+        page.evaluate('window.finishCopy()')
+        copied = page.evaluate('window.copied').splitlines()
+        self.assertEqual(len(copied), 1004)
+        self.assertIn('Lazy record 0000', copied[0])
+        self.assertIn('Lazy record 1004', copied[-1])
+        self.assertNotIn('Lazy record 1000', '\n'.join(copied))
         page.get_by_role('button', name='Previous page', exact=True).click()
         expect(rows).to_have_count(32)
+        expect(record_position).to_contain_text('#1004')
+        expect(select_all).to_be_checked()
+        select_all.uncheck()
+        expect(record_position).not_to_contain_text('#')
+        select_all.check()
+        all_pages.click()
+        expect(record_position).to_contain_text('#1005')
+        page.locator('.vs-window-title').click()
+        page.get_by_role('menuitem', name='Delete', exact=True).click()
+        confirmation = page.get_by_role('alertdialog', name='Confirm action')
+        expect(confirmation).to_contain_text('Delete the 1005 selected records?')
+        confirmation.get_by_role('button', name='Cancel', exact=True).click()
+        domains.get_by_role('tab', name='Last records').click()
+        expect(record_position).to_have_text('_/45')
+        expect(select_all).not_to_be_checked()
+        domains.get_by_role('tab', name='All records').click()
+        expect(rows.first).to_contain_text('Lazy record 0000')
         select_all.check()
         expect(record_position).to_contain_text('#1000')
         page.locator('.vs-window-title').click()

@@ -2805,6 +2805,10 @@ msgid "Select a saved record first"
 msgstr "Seleccione primero un registro guardado"
 
 msgctxt "xgettext:x:"
+msgid "Select all %(count)s records"
+msgstr "Seleccionar los %(count)s registros"
+
+msgctxt "xgettext:x:"
 msgid "Select all records"
 msgstr "Seleccionar todos los registros"
 
