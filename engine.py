@@ -1289,7 +1289,8 @@ class CassiniEngine:
                 elif definition.get('type') == 'dict':
                     if definition.get('schema_model') and any(
                             invalid_dict_key(key, value) for key in dict_keys(
-                                definition, renderer.state_context, value)):
+                                definition, renderer.state_context, value,
+                                screen_domain=renderer.screen_domain(name))):
                         invalid.append(name)
                 elif not definition.get('relation'):
                     domain = renderer.evaluate(definition.get('domain'), [])
@@ -3373,7 +3374,8 @@ class CassiniEngine:
                     immediate.append(name)
         return immediate + later
 
-    def parse_value(self, field, value, definition=None, *, tab=None, values=None, view=None):
+    def parse_value(self, field, value, definition=None, *, tab=None, values=None,
+            view=None, renderer=None):
         definition = definition or {}
         if field is None and tab and tab.get('kind') == 'wizard':
             return self._parse_field_value(definition['type'], value, definition, tab)
@@ -3429,10 +3431,17 @@ class CassiniEngine:
                 or (action == 'add' and str(definition.get('create')) == '0')
                 or (action == 'remove' and str(definition.get('delete')) == '0')):
             raise ValueError(_('Unknown field %s') % field.name)
-        context = dict(values or {})
-        context.update(Transaction().context)
-        context['context'] = dict(Transaction().context)
-        keys = {key['name']: key for key in dict_keys(definition, context, names)}
+        if renderer:
+            context = renderer.state_context
+            screen_domain = renderer.screen_domain(field.name)
+        else:
+            defaults = dict(Transaction().context)
+            defaults.update(decode_value((tab or {}).get('context', {})))
+            context = dict(defaults, **(values or {}))
+            context['context'] = defaults
+            screen_domain = []
+        keys = {key['name']: key for key in dict_keys(
+                definition, context, names, screen_domain=screen_domain)}
         for name in names:
             if name not in keys or (action != 'add' and name not in current):
                 raise ValueError(_('Unknown field %s') % name)
@@ -3550,7 +3559,8 @@ class CassiniEngine:
         definition.update(attributes or {})
         values = decode_value(stored['values'])
         value = raw_value if server_value else self.parse_value(
-            field, raw_value, definition, tab=tab, values=values)
+            field, raw_value, definition, tab=tab, values=values,
+            renderer=WidgetRenderer(tab, stored, view) if field._type == 'dict' else None)
         record_values = self._record_values(Model, values)
         parent_field, parent_record = self._relation_draft_parent(tab)
         if parent_field and parent_record:
@@ -3644,7 +3654,10 @@ class CassiniEngine:
             value = values.get(name)
             if field._type == 'dict' and field.schema_model and value:
                 definition = Model.fields_get([name])[name]
-                for key in dict_keys(definition, values, value):
+                defaults = dict(Transaction().context)
+                context = dict(defaults, **values)
+                context['context'] = defaults
+                for key in dict_keys(definition, context, value):
                     if invalid_dict_key(key, value):
                         raise ValueError(_('Invalid value for %s') % key['string'])
             if field._type in {'many2many', 'one2many'}:
