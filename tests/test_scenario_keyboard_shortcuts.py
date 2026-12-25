@@ -156,6 +156,8 @@ class TestKeyboardShortcuts(WebTestCase):
             'Global search or start a new assistant conversation',
             exact=True)).to_have_count(0)
         dialog.get_by_role('button', name='Close').click()
+        # Shortcuts stay disabled during the backdrop's closing animation.
+        expect(page.locator('.vs-modal-backdrop')).to_have_count(0)
 
         rows = page.locator('.vs-row')
         alpha = page.get_by_text('Keyboard Shortcut Alpha', exact=True)
@@ -165,7 +167,7 @@ class TestKeyboardShortcuts(WebTestCase):
         expect(page.locator('.vs-screen')).to_have_attribute(
             'data-view', 'form')
         form_input = page.locator('[data-field="name"] input')
-        form_input.press('Control+F1')
+        press_shortcut('F1', 'F1', target=form_input, ctrl=True)
         expect(page.locator('html.vs-accesskeys')).to_have_count(1)
         field = page.locator('.vs-field[data-accesskey]').first
         expect(field).to_be_visible()
@@ -235,6 +237,7 @@ class TestKeyboardShortcuts(WebTestCase):
             'alertdialog', name='Confirm action')
         expect(confirmation).to_be_visible()
         confirmation.get_by_role('button', name='Cancel').click()
+        expect(page.locator('.vs-modal-backdrop')).to_have_count(0)
 
         duplicate_name = 'Saved Before Keyboard Shortcut Duplicate'
         form_input.fill(duplicate_name)
