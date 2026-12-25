@@ -57,7 +57,9 @@ from .views import (
     parse_architecture, search_placeholder)
 from .website import (
     WORKSPACE_COOKIE, bind_workspace, cassini_session_id, remember_workspace)
-from .widgets import HierarchyWidget, WidgetRenderer, binary_filename, dict_keys, dom_id, list_layout_picker
+from .widgets import (
+    HierarchyWidget, WidgetRenderer, binary_filename, dict_keys, dom_id,
+    list_layout_picker, tree_column_keys)
 
 APP_TYPE = 'cassini'
 STATIC = '/cassini-static'
@@ -102,9 +104,18 @@ def login_redirect_target(target):
     return expected if parsed.path == expected else Shell.url()
 
 
-def field_attributes(view, name, *, root=None, temporal_part=None):
+def field_attributes(view, name, *, root=None, temporal_part=None, editor=None):
     if root is None:
         root = parse_architecture(view)
+
+    if editor and root.tag == 'tree':
+        request = current_request()
+        target = request.headers.get('HX-Target') if request else None
+        for node, _key, occurrence in tree_column_keys(root):
+            if (node.get('name') == name
+                    and target == editor.field_id(name, node.attrib, occurrence)
+                    and (not temporal_part or node.get('widget') == temporal_part)):
+                return dict(node.attrib)
 
     def find(node, columns):
         try:
@@ -203,23 +214,52 @@ def form_field_changes(previous, current, changed):
                 and previous.states(definition, attributes)
                 != current.states(definition, attributes)):
             changed_states.add(name)
+    if root.tag == 'tree':
+        for node in root.findall('field'):
+            name = node.get('name')
+            if name not in attributes_by_name:
+                continue
+            definition = view['fields'][name]
+            if (node.get('states') and previous.states(definition, node.attrib)
+                    != current.states(definition, node.attrib)):
+                changed_states.add(name)
+            if node.get('icon') in changed_names:
+                changed_states.add(name)
+            for affix in node:
+                source = affix.get('name', name)
+                field = view['fields'].get(source, {})
+                if (source in changed_names or affix.get('icon') in changed_names
+                        or previous.states(field, affix.attrib)[2]
+                        != current.states(field, affix.attrib)[2]):
+                    changed_states.add(name)
     visible = [name for name in changed if name in attributes_by_name]
     visible.extend(name for name in attributes_by_name
         if name in changed_states and name not in visible)
     return visible, changed_states
 
 
-def form_field_fragments(renderer, names):
-    layout = field_layout_attributes(renderer.view, renderer.root, names)
+def form_field_fragments(renderer, names, *, preserve=None):
     fragments = []
+    if renderer.root.tag == 'tree':
+        if not names:
+            return fragments
+        target = current_request().headers.get('HX-Target') if preserve else None
+        columns = ViewRenderer(None).tree_columns(
+            renderer.tab, renderer.root, renderer.view)[1]
+        expanded = renderer.pool.get('cassini.expanded.tree').is_expanded(renderer.view)
+        for node, _key, occurrence in tree_column_keys(renderer.root):
+            name = node.get('name')
+            if name not in names or node not in columns:
+                continue
+            if (name == preserve
+                    and target == renderer.field_id(name, node.attrib, occurrence)):
+                continue
+            cell = renderer.tree_content(node, occurrence, editable=True, expanded=expanded)
+            fragments.append(Fragment(cell['id'], cell))
+        return fragments
+    layout = field_layout_attributes(renderer.view, renderer.root, names)
     for name in names:
-        if (renderer.root.tag == 'tree' and renderer.view['fields'].get(
-                name, {}).get('type') in {'datetime', 'timestamp'}):
-            # One field may supply both the date and time columns.
-            for node in renderer.root.findall('field'):
-                if node.get('name') == name:
-                    cell = renderer.render(name, node.attrib, compact=True)
-                    fragments.append(Fragment(cell['id'], cell))
+        if name == preserve:
             continue
         for attributes in layout.get(name) or [field_attributes(
                 renderer.view, name, root=renderer.root)]:
@@ -5799,8 +5839,8 @@ class LoadTreeRecords(CassiniEndpoint):
             widget = WidgetRenderer(tab, records[key], view, editable=False,
                 root=root, format_context=context, language=language,
                 render_cache=cache)
-            writer.writerow(widget.display(node.get('name'), node.attrib,
-                    text_only=True)
+            writer.writerow('' if widget.tree_hidden(node) else widget.display(
+                    node.get('name'), node.attrib, text_only=True)
                 for node in columns if node.tag == 'field')
         return Response(output.getvalue().rstrip('\n'), content_type='text/plain')
 
@@ -8129,6 +8169,9 @@ class UpdateX2ManyField(CassiniEndpoint):
         relation_tab = dict(tab)
         relation_tab.update({
                 'model': relation,
+                'domain_tabs': [],
+                'column_visibility': state.get('column_visibility', {}),
+                'exclude_fields': renderer.relation_excluded_fields(definition, parent_field),
                 'domain': encode_value(renderer.relation_domain(definition, include_add_remove=False)),
                 'context': encode_value(renderer.relation_context(definition)),
                 'relation_origin': {
@@ -8147,7 +8190,8 @@ class UpdateX2ManyField(CassiniEndpoint):
         request = current_request()
         part = request.form.get('temporal_part') if request else None
         child_attributes = field_attributes(
-            relation_view, self.child, root=relation_root, temporal_part=part)
+            relation_view, self.child, root=relation_root, temporal_part=part,
+            editor=child_renderer)
         if child_renderer.states(
                 relation_definition, child_attributes)[0]:
             raise ValueError(_('This relation field is read-only'))
@@ -8307,9 +8351,8 @@ class UpdateX2ManyField(CassiniEndpoint):
                 editable=True, endpoint='x2many', root=relation_root)
             visible_changed, changed_states = form_field_changes(
                 child_renderer, updated_renderer, child_changes)
-            if preserve_self and self.child not in changed_states and self.child in visible_changed:
-                visible_changed.remove(self.child)
-            fragments = form_field_fragments(updated_renderer, visible_changed)
+            fragments = form_field_fragments(updated_renderer, visible_changed,
+                preserve=self.child if preserve_self and self.child not in changed_states else None)
         else:
             fragments = form_field_fragments(renderer, [self.field])
         if endpoint == 'record':
@@ -8369,7 +8412,8 @@ class UpdateField(CassiniEndpoint):
             tab, previous_record, view, root=root)
         definition = view.get('fields', {}).get(self.field, {})
         part = request.form.get('temporal_part')
-        attributes = field_attributes(view, self.field, root=root, temporal_part=part)
+        attributes = field_attributes(view, self.field, root=root, temporal_part=part,
+            editor=previous_renderer)
         filename_field = (
             attributes.get('filename')
             or definition.get('filename')
@@ -8420,16 +8464,12 @@ class UpdateField(CassiniEndpoint):
             attributes.get('widget')
             or definition.get('type', 'char'))
         preserve_self = not part and widget in WidgetRenderer.preserved_widgets
-        if preserve_self:
-            if (
-                    self.field in visible_changed
-                    and self.field not in changed_states):
-                visible_changed.remove(self.field)
-        else:
+        if not preserve_self:
             if self.field in visible_changed:
                 visible_changed.remove(self.field)
             visible_changed.insert(0, self.field)
-        fragments = form_field_fragments(renderer, visible_changed)
+        fragments = form_field_fragments(renderer, visible_changed,
+            preserve=self.field if preserve_self and self.field not in changed_states else None)
         if tab.get('view_type') == 'tree':
             fragments.extend(tree_total_fragments(
                     ViewRenderer(self.engine.interface), tab, view, root,
