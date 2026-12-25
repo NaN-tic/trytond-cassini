@@ -3094,6 +3094,19 @@
             }
         }
         await Plotly.newPlot(node, chart.data, layout, config);
+        if (node.dataset.graphActions && node.on) {
+            const actions = JSON.parse(node.dataset.graphActions);
+            node.on("plotly_click", event => {
+                const point = event.points[0];
+                const action = actions[point.pointNumber ?? point.i];
+                if (action) {
+                    window.htmx.ajax("POST", action.url, {
+                        target: "#workspace", swap: "outerHTML",
+                        values: {selection: JSON.stringify(action.selection)},
+                    });
+                }
+            });
+        }
         if (!node.isConnected) {
             Plotly.purge(node);
         } else if (node.closest(".vs-chat-content")) {
