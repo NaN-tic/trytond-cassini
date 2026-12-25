@@ -3889,7 +3889,10 @@ class ViewRenderer:
             and tab.get('access', {}).get('create', True)
             and not decode_value(
                 tab.get('context', {})).get('_datetime'))
-        editable = creatable and not self.interface.is_locked(tab)
+        editable = (root.get('editable') != '0'
+            and self.interface.window_access(tab).get('write')
+            and not decode_value(tab.get('context', {})).get('_datetime'))
+        context = decode_value(tab.get('search_context', {}))
         current_record = tab.get('records', {}).get(tab.get('current_record'), {})
         if mode == 'day':
             days = [current]
@@ -3914,9 +3917,9 @@ class ViewRenderer:
             if not start:
                 continue
             if isinstance(start, datetime):
-                start = start.date()
+                start = to_local_datetime(start, context).date()
             if isinstance(end, datetime):
-                end = end.date()
+                end = to_local_datetime(end, context).date()
             first = max(start, days[0])
             last = min(end or start, days[-1])
             if first > last:
@@ -3927,10 +3930,10 @@ class ViewRenderer:
                 events[day].append((key, renderer))
         with div(
                 cls='vs-calendar vs-calendar-' + mode,
-                style=(
-                    'max-width: %spx' % root.attrib['width']
-                    if str(root.attrib.get('width', '')).isdigit()
-                    else None)) as calendar:
+                style=';'.join(
+                    'max-%s:%spx;overflow:auto' % (axis, root.get(axis))
+                    for axis in ('width', 'height')
+                    if root.get(axis, '').isdigit()) or None) as calendar:
             with header(cls='vs-calendar-header'):
                 language = self.pool.get('ir.lang').get()
                 if mode == 'day':
@@ -4075,7 +4078,7 @@ class ViewRenderer:
                                         values.get(start_name),
                                         datetime):
                                     p(
-                                        values[start_name].strftime(
+                                        to_local_datetime(values[start_name], context).strftime(
                                             '%H:%M'),
                                         cls='vs-calendar-start')
                                 for node in field_nodes:
