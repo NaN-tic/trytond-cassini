@@ -599,9 +599,11 @@ class TestPartyEmbeddedEditing(WebTestCase):
             addresses * 2)
         self.assertEqual(len({tuple(el.input_value() for el in
                     row.locator('[data-relation-input]').all()) for row in rows.all()}), 4)
-        self.assertEqual([int(el.input_value()) for el in
+        # In a bottom-insertion tree new records already have creation
+        # order. Like Sao, leave their null sequences alone.
+        self.assertEqual([el.input_value() for el in
             rows.locator('[data-field="sequence"] [data-numeric-editor]').all()],
-            [10, 20, 30, 40])
+            ['', '', '', ''])
         with page.expect_response('**/x2many/select'):
             rows.first.locator('input[aria-label="Select record"]').check()
         expect(contacts.locator('.vs-row-selected')).to_have_count(2)

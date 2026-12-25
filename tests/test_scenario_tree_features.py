@@ -291,6 +291,11 @@ class TestTreeFeatures(WebTestCase):
         expect(rows.nth(0).locator(
                 'input[value="Tree Sibling"]')).to_be_visible()
 
+        with Transaction().start(self.database, 1):
+            Node = Pool().get('cassini.test.tree.node')
+            siblings = Node.search([('parent', '=', None)], order=[('sequence', 'ASC')])
+            self.assertEqual([(r.name, r.sequence) for r in siblings],
+                [('Tree Sibling', 20), ('Tree Parent', 21)])
         expect(child_row).to_be_visible()
         child_row.get_by_role('button', name='Expand node').click()
         last = page.locator('input[value="Grandchild 104"]')
@@ -397,12 +402,17 @@ class TestTreeFeatures(WebTestCase):
             tree, = pool.get('ir.ui.view').create([{
                         'model': Node.__name__, 'type': 'tree',
                         'field_childs': 'children',
-                        'data': '<tree tree_state="1"><field name="name"/></tree>',
+                        'data': ('<tree tree_state="1" sequence="sequence">'
+                            '<field name="name"/><field name="sequence"/></tree>'),
+                        }])
+            child_form, = pool.get('ir.ui.view').create([{
+                        'model': Node.__name__, 'type': 'form',
+                        'data': '<form><field name="name"/></form>',
                         }])
             form, = pool.get('ir.ui.view').create([{
                         'model': Node.__name__, 'type': 'form',
-                        'data': ('<form><field name="children" mode="tree" '
-                            f'view_ids="{tree.id}" colspan="4"/></form>'),
+                        'data': ('<form><field name="children" mode="tree,form" '
+                            f'view_ids="{tree.id},{child_form.id}" colspan="4"/></form>'),
                         }])
             action, = pool.get('ir.action.act_window').create([{
                         'name': 'Embedded nodes', 'res_model': Node.__name__,
@@ -429,3 +439,18 @@ class TestTreeFeatures(WebTestCase):
         menu.click()
         expect(rows).to_have_count(106)
         expect(row.get_by_role('checkbox')).to_be_checked()
+
+        page.locator('[data-x2many="children"]').get_by_role(
+            'button', name='New', exact=True).click()
+        dialog = page.locator('.vs-relation-record-dialog')
+        name = dialog.locator('[data-field="name"] input').first
+        name.fill('Next child')
+        name.blur()
+        dialog.get_by_role('button', name='Close', exact=True).click()
+        expect(dialog).to_have_count(0)
+        expect(rows.filter(has_text='Next child')).to_be_visible()
+        with page.expect_response('**/records/save'):
+            page.get_by_role('button', name='Save', exact=True).click()
+        with Transaction().start(self.database, 1):
+            child, = Node.search([('name', '=', 'Next child')])
+            self.assertEqual(child.sequence, 11)
