@@ -7339,8 +7339,6 @@ class X2ManyAction(CassiniEndpoint):
         chosen = selections[name]
         if not total:
             domain = child.relation_domain(target)
-            if chosen:
-                domain = [domain, ('id', 'not in', chosen)]
             context = child.relation_context(target, search=True)
             with Transaction().set_context(context), check_access():
                 if ':' in query:
@@ -7352,7 +7350,12 @@ class X2ManyAction(CassiniEndpoint):
                     domain = [domain, ('rec_name', 'ilike', '%' + query + '%')]
                 matches = Relation.search(domain, offset=offset, limit=51,
                     order=child.relation_order(target))
-                options = [(r.id, r.rec_name) for r in Relation.browse(chosen) + matches[:50]]
+                # Keep paging over the whole search. Excluding selections in
+                # SQL shifts subsequent offsets and skips unselected rows.
+                selected = set(chosen)
+                options = [(r.id, r.rec_name) for r in Relation.browse(chosen)]
+                options.extend((r.id, r.rec_name) for r in matches[:50]
+                    if r.id not in selected)
 
         def url(mode, item=name, position=0):
             return type(self).url(tab=self.tab, record=self.record, field=self.field,
