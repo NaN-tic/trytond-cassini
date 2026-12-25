@@ -2816,9 +2816,7 @@ class ViewRenderer:
                                                     is_expanded,
                                                     extra_class=(
                                                         'vs-tree-hierarchy'))
-                                    elif not embedded or (
-                                            relation_origin and fixed_rows is None
-                                            and node.get('type', 'class') == 'class'):
+                                    elif not embedded or (relation_origin and fixed_rows is None):
                                         attributes = dict(node.attrib)
                                         readonly, _required, invisible = (
                                             renderer.states({}, attributes))
@@ -3849,7 +3847,7 @@ class ViewRenderer:
                 tab=tab['id'], record=origin['record'], field=origin['field'],
                 action='button', item=record['key'], button=name)
             disabled = (not origin['editable'] or record.get('deleted')
-                or record.get('dirty') or not record.get('id')
+                or (kind != 'instance' and (record.get('dirty') or not record.get('id')))
                 or decode_value(tab.get('context', {})).get('_datetime'))
         else:
             url = self.pool.get('cassini.run.button').url(
