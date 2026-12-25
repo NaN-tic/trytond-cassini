@@ -6277,10 +6277,12 @@ class SelectAllRecords(CassiniEndpoint):
 
     tab = fields.Char('Tab')
     selected = fields.Boolean('Selected')
+    all_pages = fields.Boolean('All Pages')
 
     @handle_endpoint_errors
     def render(self):
-        tab = self.engine.select_all(self.tab, bool(self.selected))
+        tab = self.engine.select_all(self.tab, bool(self.selected),
+            all_pages=bool(self.all_pages))
         if current_request().headers.get(
                 'HX-Target') == 'toolbar-heading-state-' + tab['id']:
             return FragmentResponse.response(

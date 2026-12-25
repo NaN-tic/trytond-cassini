@@ -2804,6 +2804,10 @@ msgid "Select a saved record first"
 msgstr "Selecciona primer un registre desat"
 
 msgctxt "xgettext:x:"
+msgid "Select all %(count)s records"
+msgstr "Selecciona tots els %(count)s registres"
+
+msgctxt "xgettext:x:"
 msgid "Select all records"
 msgstr "Selecciona tots els registres"
 

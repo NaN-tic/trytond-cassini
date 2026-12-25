@@ -2190,6 +2190,16 @@ button.vs-menu-group:focus-visible {
     white-space: nowrap;
 }
 
+.vs-record-navigation-position:has(.vs-select-matching) {
+    flex-direction: column;
+}
+
+.vs-select-matching {
+    display: block;
+    white-space: normal;
+    margin-inline: auto;
+}
+
 .vs-count-link {
     padding: 0;
     border: 0;

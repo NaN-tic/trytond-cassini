@@ -2088,6 +2088,12 @@ class CassiniEngine:
                 tab, Model, view,
                 refresh_count=refresh_count and not append)
 
+            scope = tab.get('selection_scope')
+            if scope and scope['domain'] != encode_value(domain):
+                tab.update(selected=[], current_record=None)
+            if scope and (tab['view_type'] != 'tree' or not tab.get('selected')):
+                tab.pop('selection_scope')
+                scope = None
             loading_children = append and ids is not None
             search_offset = int(tab.get('offset') or 0)
             record_limit = int(tab.get('limit') or 1000)
@@ -2259,9 +2265,17 @@ class CassiniEngine:
                     order.insert(0, key)
         tab['records'] = records
         tab['record_order'] = order
-        tab['selected'] = [
-            key for key in tab.get('selected', [])
-            if key in records or key in pending_selection]
+        if scope and not append:
+            # Only the current page needs to be looked up again. The IDs
+            # selected on the other pages remain the original snapshot.
+            tab['selection_scope'] = dict(scope, page=order + sorted(pending_selection))
+            if tab.get('current_record') not in records:
+                selected = set(tab['selected'])
+                tab['current_record'] = next((k for k in order if k in selected), None)
+        else:
+            tab['selected'] = [
+                key for key in tab.get('selected', [])
+                if key in records or key in pending_selection]
         if tab.get('current_record') not in records:
             tab['current_record'] = (
                 order[0]
@@ -3138,14 +3152,20 @@ class CassiniEngine:
                 current if current in tab['records'] else
                 selection[0] if selection else None)
             if keep_unloaded:
-                # The browser can only toggle rows it has received.
-                selection.extend(key for key in tab.get('selected', [])
-                    if key not in tab['records'])
+                # Keep the original order when toggling a row on a later page.
+                visible = set(selection)
+                kept = [key for key in tab.get('selected', [])
+                    if key not in tab['records'] or key in visible]
+                previous = set(kept)
+                selection = kept + [key for key in selection if key not in previous]
+            else:
+                tab.pop('selection_scope', None)
             tab['selected'] = selection
         else:
             tab['current_record'] = record_key
             selected_keys = tab.setdefault('selected', [])
             if selected is None:
+                tab.pop('selection_scope', None)
                 tab['selected'] = [record_key]
             elif selected is True and record_key not in selected_keys:
                 selected_keys.append(record_key)
@@ -3155,12 +3175,14 @@ class CassiniEngine:
             self.save()
         return tab['records'][record_key]
 
-    def select_all(self, tab_id, selected):
+    def select_all(self, tab_id, selected, *, all_pages=False):
         tab = self._tab(tab_id, kind='window')
+        tab.pop('selection_scope', None)
         keys = list(tab.get('record_order', [])) if selected else []
         offset = tab.get('tree_next_offset', 0)
         remaining = tab.get('tree_end_offset', 0) - offset
-        if selected and tab.get('view_type') == 'tree' and remaining > 0:
+        if (selected and tab.get('view_type') == 'tree'
+                and (remaining > 0 or all_pages or tab.get('count_limited'))):
             Model = self.pool.get(tab['model'])
             context = self.context(decode_value(tab.get('context', {})))
             if not tab.get('active_only', True):
@@ -3170,15 +3192,24 @@ class CassiniEngine:
                 context.update(screen_size=(int(width), 0), view_tree_width=True)
             with Transaction().set_context(context):
                 domain = self._update_window_counts(
-                    tab, Model, decode_value(tab['view']), refresh_count=False)
+                    tab, Model, decode_value(tab['view']), exact=True,
+                    refresh_count=not all_pages and bool(tab.get('count_limited')))
                 # Snapshot only the IDs. Never apply a later action to rows
                 # that arrived after the user made the selection.
-                tail = Model.search(domain, offset=offset, limit=remaining,
-                    order=decode_value(tab.get('order')))
-                keys.extend(str(int(record)) for record in tail)
-                keys = list(dict.fromkeys(keys))
+                order = decode_value(tab.get('order'))
+                if all_pages:
+                    keys = [str(int(r)) for r in Model.search(domain, order=order)]
+                    start = int(tab.get('offset') or 0)
+                    end = start + int(tab.get('limit') or RECORD_COUNT_LIMIT)
+                    tab.update(count=len(keys), count_limited=False, count_exact=True,
+                        selection_scope={'domain': encode_value(domain),
+                            'page': keys[start:end]})
+                elif remaining > 0:
+                    tail = Model.search(domain, offset=offset, limit=remaining, order=order)
+                    keys.extend(str(int(record)) for record in tail)
+                    keys = list(dict.fromkeys(keys))
         tab['selected'] = keys
-        tab['current_record'] = keys[0] if keys else None
+        tab['current_record'] = next((k for k in keys if k in tab['records']), None)
         self.save()
         return tab
 
