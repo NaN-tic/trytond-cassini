@@ -2011,6 +2011,10 @@ class TestViewsWidgets(WebTestCase):
             exact=True).click()
         expect(page.locator('.vs-list-form .vs-card')).to_have_count(3)
         expect(page.locator('#active-panel .vs-search-input')).to_be_focused()
+        gamma_name = page.locator('.vs-list-form input[value="Widget Gamma"]')
+        with page.expect_response('**/field/char_value'):
+            gamma_name.fill('Second List Draft')
+            gamma_name.blur()
         beta_card = page.locator(
             '.vs-card', has=page.locator(
                 'input[value="Widget Beta"]'))
@@ -2022,11 +2026,17 @@ class TestViewsWidgets(WebTestCase):
         page.reload(wait_until='domcontentloaded')
         expect(page.locator(
             'input[value="List Form Draft"]')).to_be_visible()
+        expect(page.locator('input[value="Second List Draft"]')).to_be_visible()
         with page.expect_response(
                 lambda response:
                 response.url.endswith('/records/save')):
             page.get_by_role(
                 'button', name='Save', exact=True).click()
+        with Transaction().start(self.database, 1):
+            saved = Widget.search([('char_value', 'in',
+                        ['List Form Draft', 'Second List Draft'])])
+            self.assertCountEqual([row.char_value for row in saved],
+                ['List Form Draft', 'Second List Draft'])
         page.locator('.vs-window-title').click()
         page.get_by_role(
             'menuitem', name='Revisions', exact=True).click()
