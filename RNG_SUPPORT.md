@@ -44,8 +44,11 @@ Hierarchical trees start collapsed, load descendants already returned by
 Tryton progressively and persist expanded paths in the workspace. With
 `tree_state="1"`, closing or switching the tree stores expanded and selected paths in `ir.ui.view_tree_state`. Optional
 columns use the Sao hamburger icon. When `expand` is set, flexible column
-widths depend on the widget, symbol and expansion factor. Sequence controls update both the visible
-order and the sequence field. Totals are rendered in a footer. Row and cell
+widths depend on the widget, symbol and expansion factor. Moving or inserting
+rows preserves ordered sequence values, including ties resolved by ID. The
+ID sort direction determines where new rows belong. With no explicit ID
+order, new rows start at the top in a window and at the bottom in a
+One2Many. Totals are rendered in a footer. Row and cell
 `visual` expressions map to Sao's muted/success/warning/danger states.
 
 ## Calendar
@@ -55,8 +58,12 @@ and `height` are parsed. Day, week and month navigation persist their current
 date. Events may span dates, show configured fields and use validated dynamic
 foreground/background colours. The user can switch the day/week/month mode.
 Date-time events use the local time zone and preserve local time when moved.
-Blank days create a server-side draft. Moving or resizing an event saves it
-immediately. Timed day and week views snap pointer movements to 15 minutes.
+Window searches filter events overlapping the displayed dates before
+counting and paging. The final date is inclusive for dates. Timed events
+ending at midnight do not occupy the following day. Clicking a blank day or
+time slot starts a draft. Timed day and week views snap to 15 minutes.
+Moving or resizing an event in a window saves it immediately. Changes to
+events embedded in a One2Many stay in the parent's draft.
 
 ## Widget families
 
@@ -106,6 +113,10 @@ getters, setters, searchers and translation lookup remain with Tryton.
   current value. References choose an order per target model.
 - Relation search applies the field context, historical timestamp,
   search context and search order. Embedded lists enforce size limits.
+  One2Many supports `tree`, `form`, `list-form`, `calendar` and `graph`.
+  Switching modes keeps pending edits. Cassini opens the record dialog in
+  form mode and uses a separate tree for picking a record. Instance buttons
+  can modify drafts, including individual rows in a list-form.
   A One2Many field with `product="product,warehouse"` asks for warehouses
   first and then products when the user clicks New. Both must be relation
   fields on the line. Select multiple entries in each search and confirm
@@ -119,6 +130,22 @@ getters, setters, searchers and translation lookup remain with Tryton.
 - Number, date, time and duration controls use field precision, time format
   and duration converters. Binary and dictionary controls use the filename
   and schema model supplied by the server.
+
+## Search and updates
+
+Date searches accept `today`, `yesterday` and `tomorrow` and their Catalan
+and Spanish equivalents. Cassini also accepts signed day, week, month and
+year offsets such as `-7d..today`, `..+1w` and `today-1m..`. A date-only
+upper bound on a datetime includes the entire local day, even when the
+clock changes. A reference search such as `Origin: "Group, Test group"`
+uses the translated model label and the record name.
+
+Cassini supplies Tryton with the timestamps read before editing records and
+their One2Many lines. A conflicting save preserves the local draft. Views
+with `on_write` refresh the affected records in open windows without
+overwriting pending changes. Wizards retain their active record and action
+context until the next action supplies its own. Chained report downloads
+and URLs are collected for the browser.
 
 ## Scope
 
