@@ -1,0 +1,92 @@
+from datetime import datetime, time, timedelta
+
+from playwright.sync_api import Page, expect
+from trytond.pool import Pool
+from trytond.transaction import Transaction
+
+from trytond.modules.cassini.tests.tools import WebTestCase
+from trytond.modules.voyager.tests.tools import browser
+
+
+class TestRelationModes(WebTestCase):
+    modules = ['cassini']
+
+    @browser()
+    def test_schedule(self, page: Page):
+        with Transaction().start(self.database, 1) as transaction:
+            pool = Pool()
+            Widget = pool.get('cassini.test.widget')
+            View = pool.get('ir.ui.view')
+            today = pool.get('ir.date').today()
+            start = datetime.combine(today, time(10))
+            record, = Widget.create([{'char_value': 'Schedule',
+                        'one2many_value': [('create', [
+                                    {'name': 'Morning', 'start': start},
+                                    {'name': 'Evening', 'start': start + timedelta(hours=8)},
+                                    ])]}])
+            modes = {
+                'list-form': ('<form><field name="name"/><field name="start"/>'
+                    '<button name="review" string="Review"/>'
+                    '<button name="rename_line" string="Rename" type="instance"/></form>'),
+                'calendar': '<calendar dtstart="start" mode="day"><field name="name"/></calendar>',
+                'graph': '<graph><x><field name="name"/></x><y><field name="#"/></y></graph>',
+                'form': ('<form><field name="name"/><field name="start"/>'
+                    '<button name="rename_line" string="Rename in dialog" type="instance"/></form>'),
+                'tree': '<tree><field name="name"/></tree>',
+                }
+            views = View.create([{'model': 'cassini.test.widget.child',
+                        'type': mode, 'data': arch} for mode, arch in modes.items()])
+            ids = ','.join(str(view.id) for view in views)
+            view, = View.create([{'model': Widget.__name__, 'type': 'form',
+                        'data': ('<form><field name="one2many_value" colspan="4" '
+                            f'mode="{",".join(modes)}" view_ids="{ids}"/></form>')}])
+            action, = pool.get('ir.action.act_window').create([{
+                        'name': 'Schedule modes', 'res_model': Widget.__name__,
+                        'domain': f'[["id","=",{record.id}]]',
+                        'act_window_views': [('create', [{'view': view.id, 'sequence': 1}])],
+                        }])
+            pool.get('ir.ui.menu').create([{'name': 'Schedule modes', 'action': str(action)}])
+            transaction.commit()
+        self.login(page)
+        page.locator('[data-panel-option="menu"]').click()
+        page.get_by_role('button', name='Schedule modes', exact=True).click()
+        lines = page.locator('[data-x2many="one2many_value"]')
+        switch = lines.get_by_role('button', name='Switch', exact=True)
+        expect(lines.locator('.vs-list-form .vs-card')).to_have_count(2)
+        review = lines.get_by_role('button', name='Review', exact=True)
+        review.first.click()
+        expect(review).to_have_count(1)
+        name = lines.locator('input[value="Morning"]')
+        with page.expect_response('**/field/name'):
+            name.fill('Breakfast')
+            name.blur()
+        lines.get_by_role('button', name='Rename').first.click()
+        expect(lines.locator('input[value="Breakfast!"]')).to_be_visible()
+        switch.click()
+        card = lines.locator('.vs-calendar-event', has_text='Breakfast!')
+        expect(card).to_be_visible()
+        card.get_by_role('button', name='Move event next').click()
+        expect(card).to_have_count(0)
+        lines.locator('.vs-calendar-header').get_by_role('button', name='Next').click()
+        expect(card).to_be_visible()
+        card.locator('.vs-link-button').click()
+        dialog = page.locator('.vs-relation-record-dialog')
+        expect(dialog.locator('[data-field="name"] input')).to_have_value('Breakfast!')
+        dialog.get_by_role('button', name='Rename in dialog', exact=True).click()
+        expect(dialog.locator('[data-field="name"] input')).to_have_value('Breakfast!!')
+        dialog.get_by_role('button', name='Close', exact=True).click()
+        expect(dialog).to_have_count(0)
+        expect(card).to_be_visible()
+        with Transaction().start(self.database, 1):
+            self.assertIn('Morning', [line.name for line in Widget(record.id).one2many_value])
+        switch.click()
+        expect(lines.locator('.vs-chart')).to_be_visible()
+        switch.click()
+        expect(lines.locator('.vs-x2many-form')).to_be_visible()
+        switch.click()
+        expect(lines.locator('.vs-x2many-row')).to_have_count(2)
+        with page.expect_response('**/save'):
+            page.get_by_role('button', name='Save', exact=True).click()
+        with Transaction().start(self.database, 1):
+            values = {line.name: line.start for line in Widget(record.id).one2many_value}
+            self.assertEqual(values['Breakfast!!'], start + timedelta(days=1))

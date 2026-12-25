@@ -1551,7 +1551,7 @@ class WidgetRenderer:
             if widget == 'many2many' else [
                 mode.strip() for mode in attributes.get(
                     'mode', 'tree,form').split(',')
-                if mode.strip() in {'tree', 'form'}])
+                if mode.strip() in {'tree', 'form', 'list-form', 'calendar', 'graph'}])
         if not modes:
             modes = ['tree']
         state = record.setdefault(
@@ -1773,8 +1773,8 @@ class WidgetRenderer:
             definition, attributes, view_type)
         if view_type == 'tree' and item_key is None:
             self.restore_relation_tree(definition, relation_view, state)
-        # Keep every key for navigation and selection. Only a tree needs
-        # the values of all siblings, and a field request targets one row.
+        # Keep every key for navigation. A single form and a field
+        # request only need the values of the targeted row.
         visible = entries
         if item_key is not None:
             visible = [entry for entry in entries if entry['key'] == item_key]
@@ -2029,7 +2029,7 @@ class WidgetRenderer:
             relation_view.get('arch') or '<tree/>')
         inline_create = (
             not depth and widget == 'one2many'
-            and (view_type == 'form' or (
+            and (view_type in {'form', 'list-form'} or (
                 view_type == 'tree'
                 and relation_root.attrib.get('editable') in {'1', 'top', 'bottom'}
                 and str(relation_root.attrib.get('creatable', '1')).lower()
@@ -2332,7 +2332,7 @@ class WidgetRenderer:
                         % (attributes['height'], attributes['height'])
                         if str(attributes.get('height', '')).isdigit()
                         else None)) as content:
-                if view_type == 'tree':
+                if view_type in {'tree', 'calendar', 'graph'}:
                     from .views import ViewRenderer
 
                     records = {}
@@ -2391,8 +2391,27 @@ class WidgetRenderer:
                         relation_tab['access']['write'] and not readonly)
                     relation_tab['access']['create'] = (
                         relation_tab['access']['create'] and not readonly)
-                    content.add(ViewRenderer(None).tree(
-                            relation_tab, relation_view, fixed_rows=fixed_rows))
+                    screen = ViewRenderer(None)
+                    if view_type == 'tree':
+                        content.add(screen.tree(relation_tab, relation_view, fixed_rows=fixed_rows))
+                    else:
+                        relation_tab.update(
+                            title=definition['string'],
+                            search_context=relation_tab['context'],
+                            record_order=[row['key'] for row in active_rows],
+                            calendar_mode=state.get('calendar_mode', relation_root.get('mode', 'month')),
+                            calendar_date=state.get('calendar_date'))
+                        relation_tab['access']['create'] = can_create and not size_limit
+                        if view_type == 'calendar':
+                            screen.calendar(relation_tab, relation_view, relation_root)
+                        else:
+                            screen.graph(relation_tab, relation_view, relation_root)
+                elif view_type == 'list-form':
+                    with div(cls='vs-list-form'):
+                        for row in rows:
+                            with div(cls='vs-card', data_record_key=row['key']):
+                                self.x2many_form(name, definition, relation_view, row,
+                                    readonly, relation_access)
                 else:
                     self.x2many_form(
                         name, definition, relation_view,

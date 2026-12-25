@@ -460,7 +460,8 @@ class CassiniEngine:
             'type': 'ir.action.act_window',
             'res_model': model_name,
             'res_id': record_id,
-            'views': [],
+            'views': ([(origin['form_view_id'], 'form')]
+                if origin and origin.get('form_view_id') else []),
             'domains': [],
             'pyson_domain': '[]',
             'pyson_context': '{}',
