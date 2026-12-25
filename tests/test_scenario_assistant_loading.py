@@ -1575,7 +1575,10 @@ class TestAssistantLoading(ChatTestCase):
         with page.expect_response('**/x2many/switch'):
             switch.click()
         expect(rows).to_have_count(175)
-        panel.get_by_role('checkbox', name='Select all records').check()
+        # Rows are highlighted locally before the server stores the selection.
+        with page.expect_response('**/x2many/select') as response:
+            panel.get_by_role('checkbox', name='Select all records').check()
+        self.assertTrue(response.value.ok)
         expect(panel.locator('.vs-row-selected')).to_have_count(175)
         expect(page.get_by_role('tab', name='Generations')).to_have_attribute(
             'aria-selected', 'true')
