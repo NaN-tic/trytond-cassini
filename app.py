@@ -169,21 +169,27 @@ def form_field_changes(previous, current, changed):
         if name in view.get('fields', {}):
             attributes_by_name.setdefault(name, node.attrib)
     changed_states = set()
+    changed = list(changed)
+    changed_names = set(changed)
     for name, attributes in attributes_by_name.items():
         definition = view['fields'][name]
-        states = (
-            definition.get('states')
-            if definition.get('states') is not None
-            else attributes.get('states'))
-        if isinstance(states, str):
-            try:
-                states = json.loads(states)
-            except ValueError:
-                pass
-        if states:
-            if (previous.states(definition, attributes)
-                    != current.states(definition, attributes)):
-                changed_states.add(name)
+        if (changed_names.intersection(definition.get('autocomplete', []))
+                or changed_names.intersection(definition.get('selection_change_with', []))
+                or attributes.get('help_field') in changed_names
+                or definition.get('datetime_field') in changed_names
+                or (definition.get('size') is not None
+                    and previous.evaluate(definition['size'])
+                    != current.evaluate(definition['size']))
+                or (attributes.get('spell') and previous.evaluate(attributes['spell'])
+                    != current.evaluate(attributes['spell']))
+                or (definition.get('type') in {'selection', 'multiselection'}
+                    and previous.evaluate(definition.get('domain'))
+                    != current.evaluate(definition.get('domain')))):
+            changed_states.add(name)
+        elif ((definition.get('states') or attributes.get('states'))
+                and previous.states(definition, attributes)
+                != current.states(definition, attributes)):
+            changed_states.add(name)
     visible = [name for name in changed if name in attributes_by_name]
     visible.extend(name for name in attributes_by_name
         if name in changed_states and name not in visible)
@@ -7946,10 +7952,10 @@ class UpdateX2ManyField(CassiniEndpoint):
             updated_renderer = WidgetRenderer(
                 relation_tab, updated_row, relation_view,
                 editable=True, endpoint='x2many', root=relation_root)
-            changed = (name for name in child_changes
-                if not preserve_self or name != self.child)
-            visible_changed, _states = form_field_changes(
-                child_renderer, updated_renderer, changed)
+            visible_changed, changed_states = form_field_changes(
+                child_renderer, updated_renderer, child_changes)
+            if preserve_self and self.child not in changed_states and self.child in visible_changed:
+                visible_changed.remove(self.child)
             fragments = form_field_fragments(updated_renderer, visible_changed)
         else:
             fragments = form_field_fragments(renderer, [self.field])

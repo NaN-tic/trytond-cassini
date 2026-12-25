@@ -17,6 +17,7 @@ from trytond.model import ModelSQL, ModelView, Unique, fields
 from trytond.modules.xgettext import _
 from trytond.modules.voyager.voyager import Component
 from trytond.pool import Pool
+from trytond.pyson import PYSON, PYSONEncoder
 from trytond.transaction import Transaction, without_check_access
 from werkzeug.wrappers import Response
 
@@ -62,6 +63,9 @@ def encode_value(value):
         return {'__type__': 'time', 'value': value.isoformat()}
     if isinstance(value, timedelta):
         return {'__type__': 'timedelta', 'value': value.total_seconds()}
+    # Char.size may be a PYSON object, unlike the already encoded x2many size.
+    if isinstance(value, PYSON):
+        return PYSONEncoder().encode(value)
     if isinstance(value, Decimal):
         return {'__type__': 'decimal', 'value': str(value)}
     if isinstance(value, bytes):

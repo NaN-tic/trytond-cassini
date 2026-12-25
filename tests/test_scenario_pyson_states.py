@@ -3,6 +3,7 @@ from trytond.pool import Pool
 from trytond.transaction import Transaction
 
 from trytond.modules.cassini.tests.tools import WebTestCase
+from trytond.modules.cassini.widgets import WidgetRenderer
 from trytond.modules.voyager.tests.tools import browser
 
 
@@ -57,6 +58,21 @@ class TestPysonStates(WebTestCase):
                         'action': str(action),
                         }])
             transaction.commit()
+
+    def test_editable_state(self):
+        with Transaction().start(self.database, 1):
+            renderer = WidgetRenderer(
+                {'model': 'cassini.test.pyson_state'}, {}, {})
+            definition = {'states': '{"editable": false}'}
+            self.assertTrue(renderer.states(definition, {})[0])
+            definition['states'] = '{"editable": true}'
+            self.assertFalse(renderer.states(definition, {})[0])
+            self.assertTrue(renderer.states(definition, {'readonly': '1'})[0])
+            definition['states'] = '{"readonly": true, "editable": true}'
+            self.assertTrue(renderer.states(definition, {})[0])
+            self.assertTrue(renderer.states(definition, {'readonly': '0'})[0])
+            self.assertTrue(renderer.states({}, {'states': '{"editable": false}'})[0])
+            self.assertTrue(renderer.states({'readonly': True}, {'readonly': '0'})[0])
 
     @browser()
     def test(self, page: Page):
