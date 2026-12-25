@@ -90,12 +90,14 @@ class TestAssistantDraft(ChatTestCase):
         expect(undo).to_be_visible()
         desktop = page.viewport_size
         page.set_viewport_size({'width': 390, 'height': 780})
+        expect(page.locator('#workspace')).to_have_attribute('data-compact', 'true')
         expect(page.locator('#assistant-undo button')).to_be_in_viewport()
         page.locator('[data-panel-option="help"]').click()
         expect(undo).to_be_in_viewport()
         undo.click()
         expect(undo).to_be_hidden()
         page.set_viewport_size(desktop)
+        expect(page.locator('#workspace')).to_have_attribute('data-compact', 'false')
         expect(name).to_have_value('Unsaved group')
         expect(page.get_by_role('button', name='Save', exact=True)).to_be_enabled()
 
@@ -322,6 +324,7 @@ class TestAssistantDraft(ChatTestCase):
             context.close()
 
         page.set_viewport_size({'width': 390, 'height': 780})
+        expect(page.locator('#workspace')).to_have_attribute('data-compact', 'true')
         page.locator('[data-panel-option="help"]').click()
         output = chat.locator('#chat-output')
         expect(output).to_be_visible()

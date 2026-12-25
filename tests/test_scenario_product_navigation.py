@@ -134,7 +134,10 @@ class TestProductNavigation(WebTestCase):
         popup.locator('[data-field="description"] .vs-translate').click()
         expect(entry).to_have_value(translated)
         dialog.locator(f'[data-edit-translation="{key}"]').check()
+        expect(entry).to_be_focused()
+        entry.clear()
         entry.fill('Discard this translation')
+        expect(entry).to_have_value('Discard this translation')
         dialog.get_by_role('button', name='OK').click()
         expect(dialog).to_have_count(0)
         popup.get_by_role('button', name='Close', exact=True).click()
@@ -165,7 +168,7 @@ class TestProductNavigation(WebTestCase):
                 'screen_width': str(page.evaluate('screen.width'))},
             headers={'HX-Request': 'true'})
         self.assertEqual(response.status, 204)
-        rows.filter(has_text='Footwear').dblclick()
+        rows.get_by_text('Footwear', exact=True).dblclick()
         expect(rows).to_have_count(3)
         table = page.locator('.vs-screen .vs-table-wrap > table').first
         expect(table).to_have_attribute('data-column-model', 'product.template')
@@ -193,7 +196,7 @@ class TestProductNavigation(WebTestCase):
         if not categories.is_visible():
             page.locator('[data-panel-option="menu"]').click()
         categories.click()
-        rows.filter(has_text='Footwear').dblclick()
+        rows.get_by_text('Footwear', exact=True).dblclick()
         product = rows.filter(has_text='Basic item')
         expect(product).to_contain_text('(multiple values)')
         values = product.locator('.vs-company-values').first
