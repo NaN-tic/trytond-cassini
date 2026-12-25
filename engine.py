@@ -3094,7 +3094,16 @@ class CassiniEngine:
             return None, None
         return tab.get('relation_parent_field'), self.relation_parent(parent, stored)
 
-    def new_relation_values(self, tab, stored, renderer, definition, field, relation_view):
+    def pre_validate_child(self, tab, stored, field, record_id, values, context):
+        Relation = field.get_target()
+        with Transaction().set_context(context):
+            data = self._record_values(Relation, values)
+            if field._type == 'one2many':
+                data[field.field] = self.relation_parent(tab, stored)
+            Relation(record_id, **data).pre_validate()
+
+    def new_relation_values(self, tab, stored, renderer, definition, field,
+            relation_view, selected=None):
         Relation = self.pool.get(definition['relation'])
         field_names = [
             name for name in relation_view.get('fields', {})
@@ -3103,6 +3112,8 @@ class CassiniEngine:
         with Transaction().set_context(context):
             defaults = Relation.default_get(field_names)
             defaults.update(renderer.relation_defaults(definition))
+            if selected:
+                defaults.update(selected)
             relation_field = (
                 definition.get('relation_field')
                 or getattr(field, 'field', None))
@@ -3738,6 +3749,10 @@ class CassiniEngine:
         parent, source, name, items = self._relation_draft_source(tab)
         Model = self.pool.get(tab['model'])
         values = decode_value(stored['values'])
+        if tab['relation_origin'].get('pre_validate'):
+            field = self.pool.get(parent['model'])._fields[name]
+            self.pre_validate_child(parent, source, field, stored.get('id'),
+                values, decode_value(tab.get('context', {})))
         changes = self._relation_draft_values(Model, values,
             values if stored.get('new') else stored['dirty'])
         changes.pop(tab.get('relation_parent_field'), None)

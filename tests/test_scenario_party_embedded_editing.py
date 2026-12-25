@@ -523,7 +523,12 @@ class TestPartyEmbeddedEditing(WebTestCase):
     def test_new_contact_focus(self, page: Page):
         with Transaction().start(self.database, 1) as transaction:
             pool = Pool()
-            party, = pool.get('party.party').create([{'name': 'Focus party'}])
+            party, = pool.get('party.party').create([{
+                        'name': 'Focus party',
+                        'addresses': [('create', [
+                                    {'party_name': 'North'}, {'party_name': 'South'}])],
+                        }])
+            addresses = [a.rec_name for a in party.addresses]
             View = pool.get('ir.ui.view')
             tree, = View.create([{
                         'model': 'party.contact_mechanism', 'type': 'tree',
@@ -542,11 +547,43 @@ class TestPartyEmbeddedEditing(WebTestCase):
                         }])
             pool.get('ir.ui.menu').create([{
                         'name': 'Contact focus', 'action': str(action)}])
+            batch, = View.create([{
+                        'model': 'party.party', 'type': 'form',
+                        'data': ('<form><field name="contact_mechanisms" '
+                            'product="address" pre_validate="1" '
+                            f'view_ids="{tree.id}" colspan="4"/></form>'),
+                        }])
+            batch_action, = pool.get('ir.action.act_window').create([{
+                        'name': 'Contacts by address', 'res_model': 'party.party',
+                        'domain': PYSONEncoder().encode([('id', '=', party.id)]),
+                        'act_window_views': [('create', [
+                                    {'view': batch.id, 'sequence': 1}])],
+                        }])
+            pool.get('ir.ui.menu').create([{
+                        'name': 'Contacts by address', 'action': str(batch_action)}])
             transaction.commit()
         self.login(page)
         page.locator('[data-panel-option="menu"]').click()
-        page.get_by_role('button', name='Contact focus', exact=True).click()
+        page.get_by_role('button', name='Contacts by address', exact=True).click()
         contacts = page.locator('[data-x2many="contact_mechanisms"]')
+        contacts.get_by_role('button', name='New', exact=True).click()
+        picker = page.get_by_role('dialog')
+        choices = picker.get_by_role('listbox')
+        expect(choices.locator('option')).to_have_count(2)
+        choices.select_option(index=[0, 1])
+        picker.get_by_role('button', name='OK', exact=True).click()
+        expect(picker).to_have_count(0)
+        rows = contacts.locator('.vs-x2many-row')
+        expect(rows).to_have_count(2)
+        self.assertCountEqual([entry.input_value()
+            for entry in rows.locator('[data-relation-input]').all()], addresses)
+        with page.expect_response('**/x2many/select'):
+            rows.first.locator('input[aria-label="Select record"]').check()
+        expect(contacts.locator('.vs-row-selected')).to_have_count(2)
+        page.get_by_role('button', name='Contact focus', exact=True).click()
+        # Both views have the same New button. Wait for the empty list.
+        expect(page.locator('.vs-tab-active')).to_contain_text('Contact focus')
+        expect(rows).to_have_count(0)
         contacts.get_by_role('button', name='New', exact=True).click()
         entry = contacts.locator('.vs-x2many-row-current [data-relation-input]')
         expect(entry).to_be_focused()
