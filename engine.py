@@ -2089,7 +2089,9 @@ class CassiniEngine:
                 refresh_count=refresh_count and not append)
 
             scope = tab.get('selection_scope')
-            if scope and scope['domain'] != encode_value(domain):
+            # Workspace storage already encodes typed search values. Compare
+            # the restored domains, including equivalent tuple and list clauses.
+            if scope and decode_value(scope['domain']) != decode_value(domain):
                 tab.update(selected=[], current_record=None)
             if scope and (tab['view_type'] != 'tree' or not tab.get('selected')):
                 tab.pop('selection_scope')
@@ -3202,7 +3204,7 @@ class CassiniEngine:
                     start = int(tab.get('offset') or 0)
                     end = start + int(tab.get('limit') or RECORD_COUNT_LIMIT)
                     tab.update(count=len(keys), count_limited=False, count_exact=True,
-                        selection_scope={'domain': encode_value(domain),
+                        selection_scope={'domain': domain,
                             'page': keys[start:end]})
                 elif remaining > 0:
                     tail = Model.search(domain, offset=offset, limit=remaining, order=order)

@@ -199,8 +199,18 @@ class TestTreePageSelection(WebTestCase):
         expect(select_all).to_be_checked()
         select_all.uncheck()
         expect(record_position).not_to_contain_text('#')
+        search = page.locator('.vs-active-panel .vs-search-input')
+        search.fill('Amount: 10.25')
+        with page.expect_response('**/search'):
+            search.press('Enter')
         select_all.check()
         all_pages.click()
+        expect(record_position).to_contain_text('#1005')
+        page.locator('.vs-main').evaluate(
+            'element => { element.scrollTop = element.scrollHeight; }')
+        expect(rows).to_have_count(132)
+        expect(page.locator('.vs-active-panel .vs-row-selected')).to_have_count(132)
+        expect(rows.last.get_by_role('checkbox', name='Select record')).to_be_checked()
         expect(record_position).to_contain_text('#1005')
         page.locator('.vs-window-title').click()
         page.get_by_role('menuitem', name='Delete', exact=True).click()
