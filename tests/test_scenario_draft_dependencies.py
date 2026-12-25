@@ -1,3 +1,6 @@
+from decimal import Decimal
+from unittest.mock import patch
+
 from trytond.pool import Pool
 from trytond.pyson import Eval, PYSONEncoder
 from trytond.transaction import Transaction
@@ -30,12 +33,21 @@ class TestDraftDependencies(WebTestCase):
             self.assertEqual(record.parent.name, 'Child')
             self.assertEqual(record.parent.parent.name, 'Draft')
 
-            # A change in the draft schedules direct dependencies only.
+            # Both deferred methods must see the updated sequence but
+            # the original amount, just like separate calls in Sao.
             fields = {
                 'sequence': {'on_change_with': ['name']},
                 'amount': {'on_change_with': ['name', 'sequence']},
-                'image_url': {'on_change_with': ['name', 'amount']},
+                'image_url': {'on_change_with': ['name', 'sequence', 'amount']},
                 'parent': {'on_change_with': ['amount']},
                 }
-            self.assertEqual(CassiniEngine._dependent_fields(
-                    {'fields': fields}, ['name']), ['sequence', 'image_url', 'amount'])
+            record = Node(name='Line', sequence=1, amount=Decimal(5))
+            with (patch.object(Node, 'on_change_with_sequence',
+                        lambda line: 2, create=True),
+                    patch.object(Node, 'on_change_with_amount',
+                        lambda line: line.amount * line.sequence, create=True),
+                    patch.object(Node, 'on_change_with_image_url',
+                        lambda line: f'{line.sequence}/{line.amount}', create=True)):
+                CassiniEngine.apply_on_change_with(record, {'fields': fields}, ['name'])
+            self.assertEqual(record.amount, Decimal(10))
+            self.assertEqual(record.image_url, '2/5')
