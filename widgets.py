@@ -23,7 +23,7 @@ from trytond.transaction import Transaction, check_access, inactive_records
 
 from .icons import icon, list_layout_icon, toolbox_icon
 from .search import date_format, domain_defaults, format_timedelta, to_local_datetime
-from .state import decode_value
+from .state import decode_value, encode_value
 
 
 TRYTON_SERIES = tuple(map(int, __series__.split('.')))
@@ -1147,7 +1147,7 @@ class WidgetRenderer:
                 if isinstance(related, dict) else '')
             relation = model if reference else definition.get('relation')
             if not title and relation_value:
-                title = self.relation_title({'relation': relation}, relation_value)
+                title = self.relation_title(dict(definition, relation=relation), relation_value)
             suggestions_id = field_id + '-suggestions'
             RelationAutocomplete = self.pool.get(
                 'cassini.relation.autocomplete')
@@ -1562,6 +1562,7 @@ class WidgetRenderer:
             context.update(decode_value(self.tab.get('context', {})))
             if not self.tab.get('active_only', True):
                 context['active_test'] = False
+        context.update(self.relation_context(definition))
         screen_width = self.tab.get('screen_width')
         if screen_width:
             context.update({
@@ -1729,7 +1730,10 @@ class WidgetRenderer:
         # Expanded trees share one read per column across parent rows.
         # Include locally removed records and keep drafts out of the cache.
         cache = self.render_cache.get('expanded_rows')
-        if cache is not None and view_type == 'tree':
+        context = self.relation_context(definition)
+        if (cache is not None and view_type == 'tree'
+                and not definition.get('datetime_field')
+                and definition.get('context') in (None, '{}')):
             name = attributes['name']
             records = cache.setdefault((name, tuple(read_fields)), {})
             ids = list((set(ids) | self.render_cache['expanded_ids'].pop(name, set()))
@@ -1737,7 +1741,7 @@ class WidgetRenderer:
         else:
             records = {}
         if ids:
-            with Transaction().set_context(binary_context):
+            with Transaction().set_context(context, **binary_context):
                 loaded = Relation.read(ids, read_fields)
                 if binary_context:
                     restore_empty_binaries(Relation, loaded, read_fields)
@@ -2267,14 +2271,14 @@ class WidgetRenderer:
                             definition, self.Model._fields.get(name)),
                         'records': records,
                         'record_order': row_keys,
-                        'order': state.get('order'),
+                        'order': state.get('order', definition.get('order')),
                         'current_record': current,
                         'selected': selected,
                         'expanded': state.setdefault('expanded', []),
                         'column_visibility': state.setdefault(
                             'column_visibility', {}),
                         'access': dict(relation_access),
-                        'context': self.tab.get('context', {}),
+                        'context': encode_value(self.relation_context(definition)),
                         'screen_width': self.tab.get('screen_width'),
                         'focus_record': state.get('_focus_record'),
                         'relation_origin': {
@@ -2360,6 +2364,7 @@ class WidgetRenderer:
         relation_tab = dict(self.tab)
         relation_tab.update({
                 'model': definition['relation'],
+                'context': encode_value(self.relation_context(definition)),
                 'view': relation_view,
                 'exclude_fields': self.relation_excluded_fields(
                     definition, self.Model._fields.get(name)),
@@ -2424,6 +2429,30 @@ class WidgetRenderer:
             selection = sorted(selection, key=lambda pair: (pair[1] or '').casefold())
         return selection
 
+    def check_relation_size(self, definition, count):
+        size = self.evaluate(definition.get('size'))
+        if type(size) is int and 0 <= size < count:
+            raise ValueError(_('Invalid value for %s') % definition['string'])
+
+    def relation_context(self, definition, *, search=False):
+        # Defaults belong to the parent model. Apply the relation's own
+        # defaults below without leaking e.g. invoice.type into line.type.
+        context = {k: v for k, v in decode_value(self.tab.get('context', {})).items()
+            if not k.startswith('default_')}
+        context.update(self.evaluate(definition.get('context'), {}) or {})
+        timestamp = definition.get('datetime_field')
+        if timestamp:
+            context['_datetime'] = self.values.get(timestamp)
+        if search:
+            context.update(self.evaluate(definition.get('search_context'), {}) or {})
+        return context
+
+    def relation_order(self, definition):
+        order = self.evaluate(definition.get('search_order'))
+        if isinstance(order, dict):
+            order = order.get(definition.get('relation'))
+        return order
+
     def relation_excluded_fields(self, definition, field):
         """Hide the inverse link and other many2ones fixed by the parent."""
         inverse = definition.get('relation_field') or getattr(field, 'field', None)
@@ -2458,21 +2487,7 @@ class WidgetRenderer:
             'add_remove', attributes.get('add_remove')) if include_add_remove else None
         if isinstance(domain, str) or isinstance(add_remove, str):
             try:
-                context = {}
-                for name, value in self.values.items():
-                    field = self.Model._fields.get(name)
-                    if (field and field._type in {'many2one', 'one2one'}
-                            and isinstance(value, (list, tuple))):
-                        value = value[0] if value else None
-                    context[name] = value
-                context['id'] = self.record.get('id')
-                origin = self.tab.get('relation_origin') or {}
-                context.update(origin.get('parent_eval', {}))
-                transaction_context = dict(Transaction().context)
-                context['context'] = transaction_context
-                context.update(transaction_context)
-                decoder = PYSONDecoder(
-                    self.state_context if self.endpoint == 'context' else context)
+                decoder = PYSONDecoder(self.state_context)
                 if isinstance(domain, str):
                     domain = decoder.decode(domain)
                 if isinstance(add_remove, str):
@@ -2507,15 +2522,16 @@ class WidgetRenderer:
             return []
         Relation = self.pool.get(relation)
         domain = self.relation_domain(definition)
+        order = self.relation_order(definition)
         try:
-            if text:
-                return [
-                    (value['id'], value['name'])
-                    for value in Relation.autocomplete(
-                        text, domain, limit)
-                    if value.get('id')]
-            records = Relation.search(domain, limit=limit)
-            return [(record.id, record.rec_name) for record in records]
+            with Transaction().set_context(self.relation_context(definition, search=True)):
+                if text:
+                    return [
+                        (value['id'], value['name'])
+                        for value in Relation.autocomplete(text, domain, limit, order=order)
+                        if value.get('id')]
+                records = Relation.search(domain, limit=limit, order=order)
+                return [(record.id, record.rec_name) for record in records]
         except Exception:
             return []
 
@@ -2525,10 +2541,12 @@ class WidgetRenderer:
         try:
             relation = definition['relation']
             cache = self.render_cache.setdefault('relation_titles', {})
-            key = relation, int(record_id)
+            context = self.relation_context(definition)
+            key = relation, int(record_id), json.dumps(encode_value(context))
             if key not in cache:
-                cache[key] = self.related_names(
-                    self.pool.get(relation), [key[1]]).get(key[1], '')
+                with Transaction().set_context(context):
+                    cache[key] = self.related_names(
+                        self.pool.get(relation), [key[1]]).get(key[1], '')
             return cache[key]
         except Exception:
             return ''
@@ -2703,7 +2721,7 @@ class WidgetRenderer:
                 if record_id == '-1':
                     value = dict(self.selection(definition)).get(model, model)
                 else:
-                    value = self.relation_title({'relation': model}, record_id)
+                    value = self.relation_title(dict(definition, relation=model), record_id)
                     relation, relation_value = model, record_id
             except Exception:
                 pass
