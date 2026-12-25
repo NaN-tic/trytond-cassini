@@ -5857,6 +5857,7 @@ class NewCalendarRecord(CassiniEndpoint):
 
     tab = fields.Char('Tab')
     day = fields.Char('Day')
+    minute = fields.Integer('Minute')
 
     @handle_endpoint_errors
     def render(self):
@@ -5875,7 +5876,10 @@ class NewCalendarRecord(CassiniEndpoint):
         record = self.engine.new_record(self.tab)
         raw_value = date.fromisoformat(self.day)
         if definition.get('type') in {'datetime', 'timestamp'}:
-            raw_value = datetime.combine(raw_value, time())
+            minute = self.minute or 0
+            if not 0 <= minute < 1440:
+                raise ValueError(_('Invalid date or time'))
+            raw_value = datetime.combine(raw_value, time(*divmod(minute, 60)))
         if start:
             self.engine.update_field(
                 self.tab, record['key'], start, raw_value)

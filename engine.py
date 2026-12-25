@@ -1,4 +1,5 @@
 import base64
+import calendar
 import codecs
 import csv
 from copy import copy, deepcopy
@@ -120,6 +121,33 @@ def evaluate(value, context, default=None):
         return PYSONDecoder(context).decode(value)
     except Exception:
         return default
+
+
+def calendar_days(current, mode):
+    if mode == 'day':
+        return [current]
+    if mode == 'week':
+        first = current - timedelta(days=current.weekday())
+        return [first + timedelta(days=i) for i in range(7)]
+    return list(calendar.Calendar().itermonthdates(current.year, current.month))
+
+
+def calendar_navigate(tab, root, direction):
+    today = Pool().get('ir.date').today()
+    current = date.fromisoformat(tab['calendar_date']) if tab.get('calendar_date') else today
+    mode = tab.get('calendar_mode', root.get('mode', 'month'))
+    if direction == 'today':
+        current = today
+    elif direction in ('previous', 'next'):
+        step = 1 if direction == 'next' else -1
+        if mode in {'day', 'week'}:
+            current += timedelta(days=step * (7 if mode == 'week' else 1))
+        else:
+            current = (current.replace(day=1) + timedelta(days=32 if step > 0 else -1)
+                ).replace(day=1)
+    else:
+        raise ValueError(_('Unknown calendar direction'))
+    tab['calendar_date'] = current.isoformat()
 
 
 def combine_domains(*domains):
@@ -1616,9 +1644,12 @@ class CassiniEngine:
         record = tab.get('records', {}).get(record_key, {})
         if tab['view_type'] == 'tree':
             self.save_tree_state(tab)
+        change_period = (tab['view_type'] == 'calendar') != (view_type == 'calendar')
+        if change_period:
+            tab['offset'] = 0
         tab['view_type'] = view_type
         tab['view_id'] = tab['view_ids'][index]
-        refresh_count = tab.get('count') is None
+        refresh_count = change_period or tab.get('count') is None
         if view_type == 'form' and record.get('id'):
             self._load_form_record(
                 tab, record_key, refresh_count=refresh_count)
@@ -1808,6 +1839,23 @@ class CassiniEngine:
                 tab.get('search_domain', [])):
             base_domain = combine_domains(
                 base_domain, self._search_domain(tab, view))
+        if tab.get('view_type') == 'calendar':
+            # Apply the visible interval before counting and paginating. A
+            # date end is inclusive, but a midnight datetime is exclusive.
+            root = ElementTree.fromstring(view['arch'])
+            current = (date.fromisoformat(tab['calendar_date']) if tab.get('calendar_date')
+                else self.pool.get('ir.date').today())
+            days = calendar_days(current, tab.get('calendar_mode', root.get('mode', 'month')))
+            first, stop = days[0], days[-1] + timedelta(days=1)
+            start, end = root.get('dtstart'), root.get('dtend')
+            timed = view['fields'][start]['type'] != 'date'
+            if timed:
+                first, stop = [to_server_datetime(datetime.combine(day, time()),
+                        Transaction().context) for day in (first, stop)]
+            overlap = ['OR', (start, '>=', first)]
+            if end and end != start:
+                overlap.append((end, '>' if timed else '>=', first))
+            base_domain = combine_domains(base_domain, [(start, '<', stop), overlap])
         # active_test=False allows both states. Like Sao, restrict the
         # records and every domain counter to archived records in this mode.
         if not tab.get('active_only', True) and 'active' in Model._fields:
@@ -2957,59 +3005,28 @@ class CassiniEngine:
 
     def navigate_calendar(self, tab_id, direction):
         tab = self._tab(tab_id, kind='window')
-        today = self.pool.get('ir.date').today()
-        current = (date.fromisoformat(tab['calendar_date'])
-            if tab.get('calendar_date') else today)
-        view = decode_value(tab.get('view', {}))
-        root = ElementTree.fromstring(
-            view.get('arch') or '<calendar/>')
-        mode = tab.get(
-            'calendar_mode', root.attrib.get('mode', 'month'))
-        if direction == 'today':
-            current = today
-        elif direction == 'previous':
-            if mode == 'day':
-                current -= timedelta(days=1)
-            elif mode == 'week':
-                current -= timedelta(days=7)
-            else:
-                current = (
-                    current.replace(
-                        year=current.year - 1, month=12, day=1)
-                    if current.month == 1
-                    else current.replace(month=current.month - 1, day=1))
-        elif direction == 'next':
-            if mode == 'day':
-                current += timedelta(days=1)
-            elif mode == 'week':
-                current += timedelta(days=7)
-            else:
-                current = (
-                    current.replace(
-                        year=current.year + 1, month=1, day=1)
-                    if current.month == 12
-                    else current.replace(month=current.month + 1, day=1))
-        else:
+        root = ElementTree.fromstring(decode_value(tab['view'])['arch'])
+        if root.tag != 'calendar':
             raise ValueError(_('Unknown calendar direction'))
-        tab['calendar_date'] = current.isoformat()
+        calendar_navigate(tab, root, direction)
+        tab['offset'] = 0
+        self.load_tab(tab)
         self.save()
         return tab
 
     def set_calendar_mode(self, tab_id, mode):
         tab = self._tab(tab_id, kind='window')
-        if mode not in {'day', 'week', 'month'}:
+        if tab['view_type'] != 'calendar' or mode not in {'day', 'week', 'month'}:
             raise ValueError(_('Unknown calendar mode'))
         tab['calendar_mode'] = mode
+        tab['offset'] = 0
+        self.load_tab(tab)
         self.save()
         return tab
 
-    def move_calendar_record(self, tab_id, record_key, direction, days=0, minutes=0):
-        tab = self._tab(tab_id, kind='window')
-        record = tab['records'].get(record_key)
-        view = decode_value(tab['view'])
+    def calendar_changes(self, tab, record, view, direction, days, minutes):
         root = ElementTree.fromstring(view['arch'])
         if (not record or root.tag != 'calendar' or root.get('editable') == '0'
-                or not self.interface.window_access(tab).get('write')
                 or decode_value(tab.get('context', {})).get('_datetime')):
             raise ValueError(_('This relation field is read-only'))
         start, end = root.get('dtstart'), root.get('dtend')
@@ -3026,7 +3043,7 @@ class CassiniEngine:
             raise ValueError(_('Invalid date or time'))
         delta = timedelta(days=days, minutes=minutes)
         if not delta:
-            return
+            return {}
         names = [end] if resize else [start]
         if not resize and end and end != start and values.get(end):
             # Avoid transient negative durations in on_change methods.
@@ -3053,6 +3070,17 @@ class CassiniEngine:
             raise ValueError(_('Invalid date or time')) from error
         if end in changes and changes[end] < changes.get(start, values[start]):
             raise ValueError(_('Invalid date or time'))
+        return changes
+
+    def move_calendar_record(self, tab_id, record_key, direction, days=0, minutes=0):
+        tab = self._tab(tab_id, kind='window')
+        if not self.interface.window_access(tab).get('write'):
+            raise ValueError(_('This relation field is read-only'))
+        changes = self.calendar_changes(tab, tab['records'].get(record_key),
+            decode_value(tab['view']), direction, days, minutes)
+        if not changes:
+            return
+        context = self.context(decode_value(tab.get('context', {})))
         with Transaction().set_context(context), check_access():
             for name, value in changes.items():
                 self.update_field(tab_id, record_key, name, value, persist=False,
@@ -3939,13 +3967,17 @@ class CassiniEngine:
             tab['record_order'].extend(
                 str(i) for i in loaded_ids if str(i) not in known)
             self._load_form_record(tab, str(record_id), refresh_count=True)
+        elif tab['view_type'] == 'calendar' and not tab.get('res_id'):
+            # A move across a period boundary can free a slot on this page.
+            self.load_tab(tab)
         else:
             self.load_tab(tab, ids=loaded_ids)
-        tab['current_record'] = str(record_id)
-        tab['selected'] = [str(record_id)]
+        if str(record_id) in tab['records']:
+            tab['current_record'] = str(record_id)
+            tab['selected'] = [str(record_id)]
         tab.pop('unlocked', None)
         self.save()
-        return tab['records'][str(record_id)]
+        return tab['records'].get(str(record_id), stored)
 
     def save_records(self, tab_id):
         tab = self._tab(tab_id, kind='window')
