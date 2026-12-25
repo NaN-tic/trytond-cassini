@@ -1,7 +1,7 @@
 import base64
 import codecs
 import csv
-from copy import deepcopy
+from copy import copy, deepcopy
 import io
 import json
 import math
@@ -1258,9 +1258,7 @@ class CassiniEngine:
                 changed.add(field_name)
             if changed:
                 record.on_change(changed)
-                dependent = self._dependent_fields(view, changed)
-                if dependent:
-                    record.on_change_with(dependent)
+                self.apply_on_change_with(record, view, changed)
             for name, value in record._default_values.items():
                 if name in names:
                     if values.get(name) != value:
@@ -1385,9 +1383,7 @@ class CassiniEngine:
                 changed = set(values)
                 if changed:
                     record.on_change(changed)
-                dependent = self._dependent_fields(fields_view, changed)
-                if dependent:
-                    record.on_change_with(dependent)
+                self.apply_on_change_with(record, fields_view, changed)
                 values.update(self._on_change_values(record))
             tab.update({
                     'wizard_state': view['state'],
@@ -1520,9 +1516,7 @@ class CassiniEngine:
         before = encode_value(self._on_change_values(record))
         setattr(record, field_name, value)
         record.on_change({field_name})
-        dependent = self._dependent_fields(view, {field_name})
-        if dependent:
-            record.on_change_with(dependent)
+        self.apply_on_change_with(record, view, {field_name})
         changed = {name: value
             for name, value in self._on_change_values(record).items()
             if name not in before or encode_value(value) != before[name]}
@@ -1785,9 +1779,7 @@ class CassiniEngine:
         before = encode_value(self._on_change_values(record))
         setattr(record, field_name, value)
         record.on_change({field_name})
-        dependent = self._dependent_fields(view, {field_name})
-        if dependent:
-            record.on_change_with(dependent)
+        self.apply_on_change_with(record, view, {field_name})
         changed = self._record_changes(record, before)
         values.update(changed)
         state['values'] = encode_value(values)
@@ -3180,9 +3172,7 @@ class CassiniEngine:
             changed = set(values)
             if changed:
                 record.on_change(changed)
-            dependent = self._dependent_fields(view, changed)
-            if dependent:
-                record.on_change_with(dependent)
+            self.apply_on_change_with(record, view, changed)
             values.update(record._default_values)
             if parent_field:
                 values[parent_field] = None
@@ -3303,10 +3293,7 @@ class CassiniEngine:
             relation_record = Relation(**record_values)
             if changed_defaults:
                 relation_record.on_change(changed_defaults)
-            dependent = self._dependent_fields(
-                relation_view, changed_defaults)
-            if dependent:
-                relation_record.on_change_with(dependent)
+            self.apply_on_change_with(relation_record, relation_view, changed_defaults)
             defaults.update(relation_record._default_values)
             if relation_field:
                 defaults.pop(relation_field, None)
@@ -3359,20 +3346,28 @@ class CassiniEngine:
         return changes
 
     @staticmethod
-    def _dependent_fields(view, changed):
-        # Sao schedules two groups in model order. Only dependencies on
-        # fields already scheduled in the first group defer a calculation.
+    def apply_on_change_with(record, view, changed):
+        # Like Sao, defer only direct dependents of fields already in
+        # the first group. Start the second group from the updated draft.
         changed = set(changed)
-        immediate = []
-        later = []
+        immediate, later = {}, {}
         for name, definition in view.get('fields', {}).items():
             dependencies = set(definition.get('on_change_with') or [])
             if dependencies & changed:
-                if dependencies.intersection(immediate):
-                    later.append(name)
-                else:
-                    immediate.append(name)
-        return immediate + later
+                group = later if dependencies.intersection(immediate) else immediate
+                group[name] = dependencies
+        for group in (immediate, later):
+            if not group:
+                continue
+            if len(group) > 1 and any('id' in deps for deps in group.values()):
+                record.on_change_with(list(group))
+            else:
+                # The individual RPCs all receive the same input. Publishing
+                # intermediate results here would change later calculations.
+                results = {name: getattr(copy(record), 'on_change_with_' + name)()
+                    for name in group}
+                for name, value in results.items():
+                    setattr(record, name, value)
 
     def parse_value(self, field, value, definition=None, *, tab=None, values=None,
             view=None, renderer=None):
@@ -3569,9 +3564,7 @@ class CassiniEngine:
         before = encode_value(self._on_change_values(record))
         setattr(record, field_name, value)
         record.on_change({field_name})
-        dependent = self._dependent_fields(view, {field_name})
-        if dependent:
-            record.on_change_with(dependent)
+        self.apply_on_change_with(record, view, {field_name})
         changed_values = self._record_changes(record, before)
         if parent_field:
             changed_values.pop(parent_field, None)
@@ -4021,9 +4014,7 @@ class CassiniEngine:
         before = encode_value(self._on_change_values(record))
         setattr(record, name, self._record_values(Model, {name: items})[name])
         record.on_change({name})
-        dependent = self._dependent_fields(parent['view'], {name})
-        if dependent:
-            record.on_change_with(dependent)
+        self.apply_on_change_with(record, parent['view'], {name})
         changes = self._record_changes(record, before)
         changes[name] = items
         baseline = decode_value(source.get('baseline') or values)
