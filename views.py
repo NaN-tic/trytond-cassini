@@ -614,6 +614,13 @@ class ViewRenderer:
                 hx_target='#workspace', hx_swap='outerHTML')
         return tag
 
+    @staticmethod
+    def page_selection_count(tab):
+        selected = tab.get('selected', [])
+        if scope := tab.get('selection_scope'):
+            return len(set(scope['page']).intersection(selected))
+        return len(selected)
+
     def toolbar(self, tab, state_only=False, view=None, root=None):
         NewRecord = self.pool.get('cassini.new.record')
         CloseTab = self.pool.get('cassini.close.tab')
@@ -647,6 +654,7 @@ class ViewRenderer:
         relation_position = (
             record_position if tab.get('relation_navigation') else 0)
         selected_count = len(tab.get('selected', []))
+        page_selected = self.page_selection_count(tab)
         has_selection = bool(selected_count or (tab['view_type'] == 'form' and record))
         page_size = len(record_order)
         if tab.get('view_type') == 'tree':
@@ -827,6 +835,7 @@ class ViewRenderer:
                 data_model=tab['model'],
                 data_record_id=record.get('id') if record else None,
                 data_selected_count=selected_count,
+                data_page_selected=page_selected,
                 data_selection_size=page_size)
             with window_heading:
                 with details(
@@ -1102,6 +1111,16 @@ class ViewRenderer:
                                     'vs-record-navigation-position'):
                             self.record_counter(
                                 tab, record_status, exact_count)
+                            if (tab['view_type'] == 'tree' and not view.get('field_childs')
+                                    and not tab.get('relation_modal') and exact_count
+                                    and 0 < page_size == page_selected < total_count
+                                    and selected_count < total_count):
+                                SelectAll = self.pool.get('cassini.select.all.records')
+                                button(_('Select all %(count)s records') % {'count': exact_count},
+                                    type='button', cls='vs-count-link vs-select-matching',
+                                    hx_post=SelectAll.url(tab=tab['id'],
+                                        selected=True, all_pages=True),
+                                    hx_target='#screen-' + tab['id'], hx_swap='outerHTML')
                         with button(
                                 type='button', cls='vs-icon-button',
                                 title=_('Next record'),
@@ -1901,7 +1920,7 @@ class ViewRenderer:
             tab.get('kind') != 'window'
             or int(tab.get('tree_next_offset') or 0) >= int(
                 tab.get('tree_end_offset') or 0))
-        selection_loaded = page_loaded or selected.issubset(order)
+        selection_loaded = selected.issubset(order)
         row = tr(
             id=total_row_id,
             cls='vs-tree-total-row',
@@ -2100,6 +2119,9 @@ class ViewRenderer:
                 data_row_scope=(
                     f"{tree_target}:{view.get('view_id')}" if expanded_rows else None),
                 data_rows_expanded=str(expanded_rows).lower() if expandable else None,
+                data_clipboard_url=(self.pool.get('cassini.load.tree.records').url(
+                        tab=tab['id'], clipboard=True)
+                    if not embedded and tab.get('kind') == 'window' and not picker else None),
                 data_column_layout=layout['key'] if fixed_rows is None else None,
                 data_column_order=json.dumps(layout['order']) if fixed_rows is None else None,
                 data_move_url=(self.pool.get('cassini.shell.control').url(
@@ -2304,7 +2326,7 @@ class ViewRenderer:
                                                 tab=tab['id'])
                                     input_(type='checkbox',
                                         checked=bool(size)
-                                        and len(selected_keys) == size or None,
+                                        and self.page_selection_count(tab) == size or None,
                                         disabled=not size or None,
                                         data_partial_selection=(
                                             'true' if embedded

@@ -4716,7 +4716,8 @@
         const all = table?.querySelector("thead input[name='selected']");
         if (!all) return;
         const count = Number(heading.dataset.selectedCount);
-        all.checked = count > 0 && count === Number(heading.dataset.selectionSize);
+        const pageCount = Number(heading.dataset.pageSelected);
+        all.checked = pageCount > 0 && pageCount === Number(heading.dataset.selectionSize);
         all.indeterminate = count > 0 && !all.checked;
         const copy = table.querySelector("[data-copy-selected-records]");
         if (copy) copy.disabled = !count;
@@ -5373,11 +5374,10 @@
                 column => Boolean(column.dataset.columnField));
         const rows = Array.from(table.tBodies[0].rows).filter(
             row => row.querySelector(":scope > .vs-select-column input:checked"));
-        const loader = table.querySelector(".vs-tree-loader");
         const heading = table.closest(".vs-screen")?.querySelector(
             ".vs-window-heading[data-selected-count]");
         const count = Number(heading?.dataset.selectedCount);
-        const remote = loader && count > rows.length;
+        const remote = table.dataset.clipboardUrl && count > rows.length;
         const total = remote ? count : rows.length;
         const namesOnly = table.dataset.layout === "name";
         copyingTreeRecords = true;
@@ -5393,8 +5393,7 @@
         try {
             let data;
             if (remote) {
-                const url = new URL(loader.getAttribute("hx-get"), location.href);
-                url.searchParams.set("clipboard", "true");
+                const url = new URL(table.dataset.clipboardUrl, location.href);
                 if (namesOnly) url.searchParams.set("layout", "name");
                 const response = await actionFetch(url);
                 if (!response.ok || !response.headers.get("content-type")
