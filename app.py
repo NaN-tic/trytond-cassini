@@ -7385,6 +7385,17 @@ class X2ManyAction(CassiniEndpoint):
             for index, value in enumerate(deleted)]
         all_items = active + removed
         keys = [key for key, value in all_items]
+        tree_view = None
+        if (self.action in {'select', 'toggle'} and state.get('view') == 'tree'
+                and not picker and relation_access['read']):
+            tree_view = renderer.x2many_view(definition, attributes, 'tree')
+            renderer.restore_relation_tree(definition, tree_view, state)
+            tree_records = {}
+            if tree_view.get('field_childs'):
+                tree_view, rows = renderer.x2many_rows(
+                    definition, attributes, relation_values, state, 'tree')
+                tree_records = {row['key']: row for row in rows}
+                keys = list(tree_records)
         if state.get('sorted_ids'):
             positions = {str(id_): index
                 for index, id_ in enumerate(state['sorted_ids'])}
@@ -7734,6 +7745,9 @@ class X2ManyAction(CassiniEndpoint):
             raise ValueError(_('Unknown x2many action'))
 
         state['current'] = current
+        if tree_view and state.get('tree_state'):
+            self.engine.save_tree_state(dict(state, view=tree_view,
+                    model=definition['relation'], records=tree_records))
         if update_value and self.action in {'add', 'new', 'undelete'}:
             renderer.check_relation_size(definition, len(relation_values))
         if self.action not in {'select', 'column', 'toggle', 'sort', 'rows'}:

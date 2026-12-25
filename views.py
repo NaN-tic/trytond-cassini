@@ -2459,7 +2459,7 @@ class ViewRenderer:
                         renderer = WidgetRenderer(
                             tab, record, view,
                             editable=(
-                                editable and not record.get('deleted')),
+                                editable and not record.get('deleted') and not record.get('descendant')),
                             endpoint=(
                                 'x2many'
                                 if relation_origin else 'record'),
@@ -2571,7 +2571,7 @@ class ViewRenderer:
                                         span('', cls='vs-row-resizer', role='separator',
                                             tabindex='0', aria_orientation='horizontal',
                                             aria_label=_('Resize row'))
-                                    if reorderable:
+                                    if reorderable and not record.get('descendant'):
                                         with span(
                                                 cls='vs-tree-drag-handle',
                                                 draggable='true',
