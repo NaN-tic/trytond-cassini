@@ -586,6 +586,19 @@ class WidgetRenderer:
                     required = value
                 else:
                     invisible = value
+        # A unique value imposed by an AND screen domain is fixed.
+        # An alternative in an OR may become available after another edit.
+        name = definition.get('name')
+        if (not readonly and name and self.tab.get('domain')
+                and self.tab['domain'][0] != 'OR'
+                and definition.get('type') not in {
+                    'dict', 'many2many', 'multiselection', 'one2many'}):
+            unique, target, value = unique_value(self.screen_domain(name))
+            if unique and target == name + '.id' and definition.get('type') == 'reference':
+                model, id_ = value
+                target, value = name, f'{model},{id_}' if id_ is not None else None
+            if unique and target == name and self.record_context.get(name) == value:
+                readonly = True
         if (definition.get('type') in self.x2many_widgets
                 and definition.get('datetime_field')):
             readonly |= bool(self.relation_context(definition).get('_datetime'))
@@ -2624,7 +2637,7 @@ class WidgetRenderer:
             if screen:
                 screen = prepare_reference_domain(filter_leaf(screen, name, relation), name)
                 domain = concat(localize_domain(screen, name, strip_target=True), domain)
-        elif definition.get('type') in self.x2many_widgets:
+        elif definition.get('type') in self.relation_widgets | self.x2many_widgets:
             name = definition.get('name')
             screen = self.screen_domain(name)
             if screen:

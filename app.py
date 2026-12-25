@@ -190,7 +190,8 @@ def form_field_changes(previous, current, changed):
                 or (attributes.get('spell') and previous.evaluate(attributes['spell'])
                     != current.evaluate(attributes['spell']))
                 or (definition.get('type') in {
-                        'dict', 'selection', 'multiselection', 'reference'}
+                        'dict', 'selection', 'multiselection', 'reference',
+                        'many2one', 'one2one'}
                     and (previous.evaluate(definition.get('context'))
                         != current.evaluate(definition.get('context'))
                         or previous.evaluate(definition.get('domain'))

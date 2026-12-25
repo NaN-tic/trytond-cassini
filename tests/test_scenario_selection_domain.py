@@ -53,3 +53,19 @@ class TestSelectionDomain(WebTestCase):
             self.assertEqual(renderer.selection(definition), [('res.group', 'Group')])
             self.assertEqual(renderer.relation_domain(dict(definition, relation='res.group')),
                 [['id', '=', 4]])
+
+            # The screen restricts candidate groups even without a domain
+            # on the field. An OR only applies while its other branch fails.
+            fields = Pool().get(model).fields_get(['many2one_value', 'boolean_value'])
+            relation = fields['many2one_value']
+            constraint = ('many2one_value', '=', 4)
+            for domain, flag, expected, locked in [
+                    ([constraint], False, [['id', '=', 4]], True),
+                    (['OR', constraint, ('boolean_value', '=', True)],
+                        False, [['id', '=', 4]], False),
+                    (['OR', constraint, ('boolean_value', '=', True)], True, [], False)]:
+                renderer = WidgetRenderer({'model': model, 'domain': domain},
+                    {'values': {'many2one_value': 4, 'boolean_value': flag}},
+                    {'fields': fields})
+                self.assertEqual(renderer.relation_domain(relation), expected)
+                self.assertEqual(renderer.states(relation, {})[0], locked)
