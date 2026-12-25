@@ -526,9 +526,10 @@ class TestPartyEmbeddedEditing(WebTestCase):
             party, = pool.get('party.party').create([{
                         'name': 'Focus party',
                         'addresses': [('create', [
-                                    {'party_name': 'North'}, {'party_name': 'South'}])],
+                                    {'party_name': f'Site {i}', 'sequence': i}
+                                    for i in range(1, 52)])],
                         }])
-            addresses = [a.rec_name for a in party.addresses]
+            addresses = [party.addresses[i].rec_name for i in (0, -1)]
             View = pool.get('ir.ui.view')
             tree, = View.create([{
                         'model': 'party.contact_mechanism', 'type': 'tree',
@@ -583,7 +584,11 @@ class TestPartyEmbeddedEditing(WebTestCase):
         expect(choices.locator('option:checked')).to_have_count(2)
         picker.get_by_role('button', name='OK', exact=True).click()
         expect(choices).to_have_accessible_name('Address')
+        expect(choices.locator('option')).to_have_count(50)
+        choices.select_option(index=0)
+        picker.get_by_role('button', name='Next', exact=True).click()
         expect(choices.locator('option')).to_have_count(2)
+        expect(choices.locator('option:checked')).to_have_count(1)
         choices.select_option(index=[0, 1])
         picker.get_by_role('button', name='OK', exact=True).click()
         expect(picker).to_have_count(0)
