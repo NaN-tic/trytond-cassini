@@ -5,6 +5,7 @@ import mimetypes
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from functools import cached_property
+from urllib.parse import parse_qsl, urlencode, urlsplit
 from xml.etree import ElementTree
 
 from dominate.tags import (
@@ -27,6 +28,17 @@ from .state import decode_value, encode_value
 
 
 TRYTON_SERIES = tuple(map(int, __series__.split('.')))
+
+
+def image_url(url, attributes, size):
+    parameter = attributes.get('url_size')
+    if not parameter:
+        return url
+    parts = urlsplit(url)
+    query = [(key, value) for key, value in parse_qsl(
+        parts.query, keep_blank_values=True) if key != parameter]
+    query.append((parameter, size))
+    return parts._replace(query=urlencode(query)).geturl()
 
 
 def dict_keys(definition, context, names, query=None, limit=None):
@@ -1654,7 +1666,7 @@ class WidgetRenderer:
             symbol = node.attrib.get('symbol') or definition.get('symbol')
             if symbol in Model._fields and symbol not in names:
                 names.append(symbol)
-            candidates = [node.attrib.get('name'), node.attrib.get('icon')]
+            candidates = [name, node.get('icon'), node.get('help_field')]
             for affix in node:
                 if affix.tag not in {'prefix', 'suffix'}:
                     continue
@@ -1814,7 +1826,7 @@ class WidgetRenderer:
         if icon_name:
             if icon_type == 'url':
                 return img(
-                    src=icon_name, alt=title,
+                    src=image_url(icon_name, attributes, 20), alt=title,
                     cls=image_class)
             if icon_type == 'color':
                 from .views import css_color

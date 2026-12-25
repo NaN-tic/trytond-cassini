@@ -33,7 +33,7 @@ from .search import (
     to_local_datetime, valid_selection)
 from .state import decode_value
 from .widgets import (
-    HierarchyWidget, WidgetRenderer, dom_id, list_layout_picker, stringify,
+    HierarchyWidget, WidgetRenderer, dom_id, image_url, list_layout_picker, stringify,
     temporal_input, tree_column_keys)
 
 
@@ -2041,6 +2041,24 @@ class ViewRenderer:
                 data_column_resize_url=(ResizeTreeColumns.url()
                     if fixed_rows is None else None)) as tree_table:
                 fixed_widths = bool(columns)
+                weights = {}
+                if expand := any(int(node.get('expand', 0)) > 0 for node in columns):
+                    # Normalise Sao's column weights so that CSS overrides
+                    # (e.g. the log dialog) can still use percentage widths.
+                    for node in columns:
+                        if node.get('width', '').isdigit():
+                            continue
+                        definition = view['fields'].get(node.get('name'), {})
+                        widget = node.get('widget') or definition.get('type')
+                        weight = {
+                            'integer': 8, 'selection': 9, 'reference': 20,
+                            'one2many': 5, 'many2many': 5, 'boolean': 3,
+                            'binary': 20,
+                            }.get(widget, 10)
+                        if node.get('symbol'):
+                            weight += 2
+                        weights[node] = weight * (1 + max(0, int(node.get('expand', 0))))
+                    total_weight = sum(weights.values())
                 with colgroup():
                     if fixed_rows is None:
                         col(cls='vs-drag-column')
@@ -2062,12 +2080,15 @@ class ViewRenderer:
                                 transaction.database.name, transaction.user,
                                 tab['model'], view.get('view_id'), name,
                                 root.findall('button').index(node)])
+                        flexible = None
+                        if node in weights:
+                            flexible = f'--vs-column-width:{100 * weights[node] / total_weight}%'
                         if not width:
                             fixed_widths = False
                             width = default
                         col(
-                            style=(f'width:{width}px'
-                                if str(width).isdigit() else None),
+                            style=';'.join(filter(None, (flexible,
+                                f'width:{width}px' if str(width).isdigit() else None))) or None,
                             data_column_field=name if node.tag == 'field' else None,
                             data_column_button=button_key,
                             data_column_default_width=(
@@ -2076,8 +2097,7 @@ class ViewRenderer:
                 # Widths are stored per model and screen breakpoint. A list
                 # opened from another view may have more room than the one
                 # that saved them. Let expandable columns use that space.
-                if fixed_widths and not any(
-                        node.get('expand', '0') != '0' for node in columns):
+                if fixed_widths and not expand:
                     tree_table['style'] = 'width:0px'
                 with thead():
                     with tr():
@@ -2346,7 +2366,9 @@ class ViewRenderer:
                             continue
                         definition = view['fields'].get(node.get('name'), {})
                         widget = node.get('widget') or definition.get('type', 'char')
-                        if node.get('symbol') or definition.get('symbol'):
+                        if (node.get('symbol') or definition.get('symbol')
+                                or node.get('help_field') or definition.get('help')
+                                or node.get('height')):
                             continue
                         if WidgetRenderer.company_field(
                                 self.pool.get(tab['model']), node.get('name')):
@@ -2575,7 +2597,12 @@ class ViewRenderer:
                                 # Avoid building three Dominate objects for
                                 # every plain cell. Only the fixed wrappers
                                 # are raw. The widget still escapes its value.
-                                if (fixed_rows is None and not editable and not expanded_rows
+                                field = view['fields'].get(node.get('name'), {})
+                                help_text = (renderer.values.get(node.get('help_field'))
+                                    or field.get('help'))
+                                height = node.get('height', '')
+                                if (not help_text and not height
+                                        and fixed_rows is None and not editable and not expanded_rows
                                         and not view.get('field_childs')
                                         and node.tag == 'field' and not len(node)
                                         and not cell_visual and not node.get('icon')
@@ -2585,7 +2612,9 @@ class ViewRenderer:
                                     renderer.display(node.get('name'), node.attrib)
                                     raw('</div></td>')
                                     continue
-                                with td(cls=(
+                                with td(title=help_text,
+                                        style='height:%spx' % height if height.isdigit() else None,
+                                        cls=(
                                         'vs-visual-' + cell_visual
                                         if cell_visual else None)):
                                     if node.tag == 'field':
@@ -3342,7 +3371,7 @@ class ViewRenderer:
                     + attributes.get('border', 'square'))
                 if attributes.get('type') == 'url' and value:
                     parent.add(img(
-                            src=value,
+                            src=image_url(value, attributes, attributes.get('size', 48)),
                             width=attributes.get('size', 48),
                             height=attributes.get('size', 48),
                             alt=attributes.get('string', ''),

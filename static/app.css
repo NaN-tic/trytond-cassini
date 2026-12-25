@@ -3600,6 +3600,11 @@ textarea.vs-input {
     font-size: .9rem;
 }
 
+/* Keep expansion below the mobile column widths in the cascade. */
+.vs-table > colgroup > col {
+    width: var(--vs-column-width, auto);
+}
+
 .vs-table th,
 .vs-table td {
     height: var(--vs-tree-row-height);
