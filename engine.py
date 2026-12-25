@@ -221,6 +221,7 @@ class CassiniEngine:
     def __init__(self, workspace):
         self.pool = Pool()
         self.open_urls = []
+        self.pending_downloads = []
         self.opened_conversation = None
         Workspace = self.pool.get('cassini.workspace')
         # HTMX requests from different parts of the same workspace may arrive
@@ -376,15 +377,14 @@ class CassiniEngine:
             User = self.pool.get('res.user')
             context.update(User.get_preferences(context_only=True))
         context.update(Transaction().context)
-        data = data or {}
-        context.update({
+        context.update(extra or {})
+        if data is not None:
+            context.update({
                 'active_model': data.get('model'),
                 'active_id': data.get('id'),
                 'active_ids': data.get('ids', []),
-                '_user': Transaction().user,
                 })
-        if extra:
-            context.update(extra)
+        context['_user'] = Transaction().user
         if Transaction().check_access:
             context['_check_access'] = True
         return context
@@ -723,6 +723,17 @@ class CassiniEngine:
         self.refresh_resource_relation(tab)
         self.save()
         return tab
+
+    def follow_action(self, action, data, context):
+        """Forward a button/wizard action without reusing its caller's identity."""
+        context = dict(context)
+        for key in ('active_model', 'active_id', 'active_ids', 'action_id'):
+            context.pop(key, None)
+        action = self.action_value(action)
+        if action['type'] == 'ir.action.report':
+            self.pending_downloads.append(self.queue_report(action, data, context))
+        else:
+            self.open_action(action, data, context)
 
     def open_action(self, action, data=None, extra_context=None, *, reuse=True):
         data = data or {}
@@ -1346,9 +1357,8 @@ class CassiniEngine:
         context['action_id'] = action.get('id')
         active_tab = self.interface.active_tab
         return_tab = active_tab['id'] if active_tab else None
-        if (active_tab
-                and active_tab.get('kind') == 'wizard'
-                and not active_tab.get('window')):
+        if (active_tab and active_tab.get('kind') == 'wizard'
+                and active_tab.get('ended')):
             return_tab = active_tab.get('return_tab')
         with Transaction().set_context(context):
             session_id, start_state, end_state = Wizard.create()
@@ -1369,7 +1379,11 @@ class CassiniEngine:
                 'wizard_session': session_id,
                 'wizard_state': start_state,
                 'wizard_end_state': end_state,
-                'context': encode_value(extra_context or {}),
+                # PYSON and relation searches run after Wizard.execute has
+                # returned. Retain the wizard keys without storing the session.
+                'context': encode_value(dict(extra_context or {},
+                        active_model=context['active_model'], active_id=context['active_id'],
+                        active_ids=context['active_ids'], action_id=context['action_id'])),
                 'data': encode_value(data),
                 'window': bool(action.get('window')),
                 'return_tab': return_tab,
@@ -1378,7 +1392,7 @@ class CassiniEngine:
         if tab.get('ended'):
             self._reload_wizard_source(tab)
             self.interface.close(tab['id'])
-            return self.interface.get_tab(return_tab)
+            return self.interface.active_tab
         return tab
 
     @staticmethod
@@ -1406,6 +1420,7 @@ class CassiniEngine:
             context = self.context(
                 decode_value(tab.get('context', {})),
                 decode_value(tab.get('data', {})))
+            context['action_id'] = tab['action'].get('id')
             with Transaction().set_context(context):
                 record = Model(**self._record_values(Model, values))
                 changed = set(values)
@@ -1423,19 +1438,15 @@ class CassiniEngine:
                     })
         else:
             tab['ended'] = True
-        downloads = []
+        first_download = len(self.pending_downloads)
         for action, data in result.get('actions', []):
             if isinstance(action, str):
                 return_tab = self.interface.get_tab(tab.get('return_tab'))
                 if return_tab and return_tab.get('kind') == 'window':
                     self.client_action(return_tab, action)
                 continue
-            action = self.action_value(action)
-            if action.get('type') == 'ir.action.report':
-                downloads.append(self.queue_report(action, data))
-            else:
-                self.open_action(action, data)
-        return downloads
+            self.follow_action(action, data or {}, decode_value(tab.get('context', {})))
+        return self.pending_downloads[first_download:]
 
     def _reload_wizard_source(self, wizard_tab):
         source = self.interface.get_tab(wizard_tab.get('return_tab'))
@@ -1524,6 +1535,12 @@ class CassiniEngine:
 
     def update_wizard_field(self, tab_id, field_name, raw_value):
         tab = self._tab(tab_id, kind='wizard')
+        context = self.context(decode_value(tab.get('context', {})), decode_value(tab['data']))
+        context['action_id'] = tab['action'].get('id')
+        with Transaction().set_context(context):
+            return self._update_wizard_field(tab, field_name, raw_value)
+
+    def _update_wizard_field(self, tab, field_name, raw_value):
         view = decode_value(tab.get('view', {}))
         Model = self.pool.get(view['model'])
         definition = view.get('fields', {}).get(field_name)
@@ -1599,7 +1616,8 @@ class CassiniEngine:
             if tab and tab.get('relation_modal') else None)
         if tab and tab.get('kind') == 'wizard' and not tab.get('ended'):
             Wizard = self.pool.get(tab['wizard_name'], type='wizard')
-            Wizard.delete(tab['wizard_session'])
+            with Transaction().set_context(self.context(decode_value(tab['context']))):
+                Wizard.delete(tab['wizard_session'])
         if tab and tab.get('view_type') == 'tree':
             self.save_tree_state(tab)
         self.interface.close(tab_id)
@@ -3321,10 +3339,12 @@ class CassiniEngine:
             return None, None
         origin = tab.get('relation_origin') or {}
         parent = self.interface.get_tab(origin.get('tab'))
-        if not parent or parent.get('kind') != 'window':
+        if not parent or parent.get('kind') not in {'window', 'wizard'}:
             return None, None
         if origin.get('record', '').startswith('nested~'):
             parent, stored, _, _ = self._relation_draft_source(tab)
+        elif parent['kind'] == 'wizard':
+            stored = parent
         else:
             stored = parent.get('records', {}).get(origin.get('record'))
         if not stored:
@@ -3405,7 +3425,8 @@ class CassiniEngine:
             return parent['resource_relation']['reference']
         Parent = self.pool.get(parent['model'])
         values = decode_value(stored.get('values', {}))
-        return Parent(stored.get('id'), **self._record_values(Parent, values))
+        record_id = None if parent.get('kind') == 'wizard' else stored.get('id')
+        return Parent(record_id, **self._record_values(Parent, values))
 
     def _record_values(self, Model, values):
         result = {}
@@ -4291,6 +4312,7 @@ class CassiniEngine:
         Model = self.pool.get(tab['model'])
         if button_name not in Model._buttons:
             raise ValueError(_('Unknown button %s') % button_name)
+        context = decode_value(tab.get('context', {}))
         if button_type == 'instance':
             key = tab.get('current_record')
             if not key or key not in tab['records']:
@@ -4318,24 +4340,16 @@ class CassiniEngine:
         records = [Model(record_id) for record_id in record_ids]
         if not records:
             raise ValueError(_('Select a saved record first'))
-        result = getattr(Model, button_name)(records)
-        if result:
-            if isinstance(result, str):
-                self.client_action(tab, result)
-            elif isinstance(result, dict):
-                self.open_action(result, {
-                        'model': tab['model'],
-                        'ids': [record.id for record in records],
-                        'id': records[0].id,
-                        })
-                if open_conversation and self.opened_conversation:
-                    return None
-            elif isinstance(result, int):
-                self.open_action(result, {
-                        'model': tab['model'],
-                        'ids': [record.id for record in records],
-                        'id': records[0].id,
-                        })
+        with Transaction().set_context(self.context(context)):
+            result = getattr(Model, button_name)(records)
+        if isinstance(result, str):
+            self.client_action(tab, result)
+        elif result:
+            active = tab['records'].get(tab.get('current_record'), {}).get('id')
+            self.follow_action(result, {'model': tab['model'], 'ids': record_ids,
+                    'id': active if active in record_ids else record_ids[0]}, context)
+            if open_conversation and self.opened_conversation:
+                return None
         if tab.get('view_type') == 'tree':
             self.load_tab(tab)
         elif tab.get('view_type') == 'form' and len(record_ids) == 1:
@@ -4398,10 +4412,11 @@ class CassiniEngine:
             fallback=tab['view_type'] == 'form')
         if not ids:
             raise ValueError(_('Select a record first'))
+        active = tab['records'].get(tab.get('current_record'), {}).get('id')
         data = {
                 'model': tab['model'],
                 'ids': ids,
-                'id': ids[0],
+                'id': active if active in ids else ids[0],
                 }
         if action_category == 'relate':
             names = []
@@ -4414,10 +4429,10 @@ class CassiniEngine:
                 action['name'] = '%s (%s)' % (
                     action.get('name') or '', ', '.join(names))
         if action.get('type') == 'ir.action.report':
-            key = self.queue_report(action, data)
+            key = self.queue_report(action, data, decode_value(tab.get('context', {})))
             self.save()
             return {'report_key': key}
-        return self.open_action(action, data)
+        return self.open_action(action, data, decode_value(tab.get('context', {})))
 
     def execute_report(self, action, data, extra_context=None):
         Report = self.pool.get(action['report_name'], type='report')

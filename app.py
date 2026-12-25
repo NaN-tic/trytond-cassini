@@ -541,6 +541,13 @@ def screen_and_close_modal_response(engine, tab):
 def workspace_response(
         engine, headers=None, extra_fragments=None, all_out_of_band=False):
     headers = dict(headers or {})
+    if engine.pending_downloads:
+        triggers = json.loads(headers.get('HX-Trigger', '{}'))
+        Download = Pool().get('cassini.report.download')
+        triggers['voyager-download'] = {'urls': [
+                Download.url(key=key) for key in engine.pending_downloads]}
+        headers['HX-Trigger'] = json.dumps(triggers)
+        engine.pending_downloads.clear()
     if engine.open_urls:
         triggers = json.loads(headers.get('HX-Trigger', '{}'))
         triggers['cassini-open-url'] = {
@@ -7590,10 +7597,10 @@ class X2ManyAction(CassiniEndpoint):
                 if isinstance(result, str):
                     self.engine.client_action(tab, result)
                 else:
-                    self.engine.open_action(result, {
+                    self.engine.follow_action(result, {
                         'model': definition['relation'],
                         'ids': [row['id']], 'id': row['id'],
-                        })
+                        }, renderer.relation_context(definition))
                 self.engine.save()
                 return workspace_response(self.engine, {
                     'HX-Retarget': '#workspace',
@@ -9448,6 +9455,7 @@ class UpdateWizardField(CassiniEndpoint):
             'id': tab['id'],
             'model': view['model'],
             'kind': 'wizard',
+            'context': tab.get('context', {}),
             'pages': tab.get('pages', {}),
             }
         pseudo_record = {
@@ -9496,23 +9504,8 @@ class WizardStep(CassiniEndpoint):
             elif name in current_values:
                 values[name] = current_values[name]
         engine = self.engine
-        _actions, downloads = engine.wizard_step(
-            self.tab, self.state, values)
-        headers = {
-            'HX-Push-Url': active_workspace_url(engine),
-            }
-        if downloads:
-            ReportDownload = Pool().get(
-                'cassini.report.download')
-            headers['HX-Trigger'] = json.dumps({
-                        'voyager-download': {
-                            'urls': [
-                                ReportDownload.url(key=key)
-                                for key in downloads
-                                ],
-                            },
-                        })
-        return workspace_response(engine, headers)
+        engine.wizard_step(self.tab, self.state, values)
+        return workspace_response(engine, {'HX-Push-Url': active_workspace_url(engine)})
 
 
 class ReportDownload(CassiniEndpoint):
