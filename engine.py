@@ -441,7 +441,7 @@ class CassiniEngine:
                 'model': model_name,
                 'id': record_id,
                 'ids': [record_id],
-                }, None, reuse=False, relation=True)
+                }, decode_value((origin or {}).get('context', {})), reuse=False, relation=True)
         if not title:
             values = tab['records'][str(record_id)]['values']
             tab['title'] = values.get('rec_name') or model_name
@@ -3099,8 +3099,7 @@ class CassiniEngine:
         field_names = [
             name for name in relation_view.get('fields', {})
             if name in Relation._fields]
-        context = self.context(
-            decode_value(tab.get('context', {})))
+        context = self.context(renderer.relation_context(definition))
         with Transaction().set_context(context):
             defaults = Relation.default_get(field_names)
             defaults.update(renderer.relation_defaults(definition))
