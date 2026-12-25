@@ -4579,13 +4579,25 @@
         }
     }
 
+    listen(document, "click", event => {
+        const day = event.target.closest("[data-new-slot]");
+        if (!day || event.target.closest("button,article,h3")) return;
+        const origin = day.querySelector(".vs-calendar-hour").getBoundingClientRect().top;
+        const minute = Math.floor((event.clientY - origin) / 15) * 15;
+        if (minute < 0 || minute >= 1440) return;
+        window.htmx.ajax("POST", day.dataset.newSlot, {
+            source: day, target: day.closest(".vs-calendar").dataset.newTarget,
+            swap: "outerHTML", values: {minute},
+        });
+    });
+
     // The grid uses wall-clock days. The server applies the user's timezone
     // and validates the resulting instant before writing the record.
     function changeCalendarEvent(card, resize, days, minutes) {
         const url = resize ? card.dataset.resizeUrl : card.dataset.dropUrl;
         if (!url || (!days && !minutes)) return;
         window.htmx.ajax("POST", url, {
-            source: card, target: card.closest(".vs-screen"),
+            source: card, target: card.closest(".vs-calendar").dataset.eventTarget,
             swap: "outerHTML", values: {days, minutes},
         });
     }

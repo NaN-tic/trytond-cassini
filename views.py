@@ -1,5 +1,4 @@
 import base64
-import calendar as month_calendar
 import colorsys
 import json
 from hashlib import blake2s
@@ -25,7 +24,7 @@ from trytond.pyson import PYSONEncoder
 from trytond.transaction import Transaction, without_check_access
 
 from .engine import (
-    RECORD_COUNT_LIMIT, CassiniEngine, combine_domains, evaluate,
+    RECORD_COUNT_LIMIT, CassiniEngine, calendar_days, combine_domains, evaluate,
     menu_action_url, search_field_definitions)
 from .icons import (
     calendar_mode_icon, filter_icon, icon, lock_icon, share_icon, toolbox_icon)
@@ -4028,6 +4027,39 @@ class ViewRenderer:
         MoveCalendarRecord = self.pool.get(
             'cassini.move.calendar.record')
         SelectRecord = self.pool.get('cassini.select.record')
+        origin = tab.get('relation_origin') if tab.get('_x2many_form_depth') else None
+        target = origin['target'] if origin else '#screen-' + tab['id']
+        if origin:
+            Action = self.pool.get('cassini.x2many.action')
+            New = self.pool.get('cassini.open.relation.new')
+            Open = self.pool.get('cassini.open.relation.record')
+            args = dict(tab=tab['id'], record=origin['record'], field=origin['field'])
+
+        def navigate(direction):
+            if origin:
+                return Action.url(**args, action='period', mode=direction)
+            if direction in {'day', 'week', 'month'}:
+                return SetCalendarMode.url(tab=tab['id'], mode=direction)
+            return Navigate.url(tab=tab['id'], direction=direction)
+
+        def create_event(day):
+            if origin:
+                return New.url(**args, day=day.isoformat())
+            return NewCalendarRecord.url(tab=tab['id'], day=day.isoformat())
+
+        def move_event(key, direction):
+            if origin:
+                return Action.url(**args, action='event', item=key, mode=direction)
+            return MoveCalendarRecord.url(tab=tab['id'], record=key, direction=direction)
+
+        def open_event(key):
+            if not origin:
+                return SelectRecord.url(tab=tab['id'], record=key, open='true')
+            if not tab['records'][key]['id']:
+                return New.url(**args, item=key)
+            return Open.url(tab=tab['id'], record=key, model=tab['model'],
+                source_record=origin['record'], field=origin['field'])
+
         creatable = (
             str(root.attrib.get('editable', '1')).lower()
             not in {'0', 'false', 'no'}
@@ -4035,22 +4067,11 @@ class ViewRenderer:
             and not decode_value(
                 tab.get('context', {})).get('_datetime'))
         editable = (root.get('editable') != '0'
-            and self.interface.window_access(tab).get('write')
+            and (tab['access'] if origin else self.interface.window_access(tab)).get('write')
             and not decode_value(tab.get('context', {})).get('_datetime'))
         context = decode_value(tab.get('search_context', {}))
         current_record = tab.get('records', {}).get(tab.get('current_record'), {})
-        if mode == 'day':
-            days = [current]
-        elif mode == 'week':
-            first = date.fromordinal(
-                current.toordinal() - current.weekday())
-            days = [
-                date.fromordinal(first.toordinal() + offset)
-                for offset in range(7)]
-        else:
-            weeks = month_calendar.Calendar().monthdatescalendar(
-                current.year, current.month)
-            days = [day for week in weeks for day in week]
+        days = calendar_days(current, mode)
         # Index only the visible span. A multi-day event shares its decoded
         # fields and renderer across all the days on which it appears.
         timed = (mode != 'month' and view['fields'][start_name]['type']
@@ -4076,6 +4097,7 @@ class ViewRenderer:
                     events[day].append((start, key, renderer, end, day == last))
         with div(
                 cls='vs-calendar vs-calendar-' + mode,
+                data_event_target=target, data_new_target='#workspace' if origin else target,
                 style=';'.join(
                     'max-%s:%spx;overflow:auto' % (axis, root.get(axis))
                     for axis in ('width', 'height')
@@ -4093,17 +4115,15 @@ class ViewRenderer:
                     button(
                         icon('arrow-left'), _('Previous'),
                         type='button', cls='vs-button',
-                        hx_post=Navigate.url(
-                            tab=tab['id'], direction='previous'),
-                        hx_target='#screen-' + tab['id'],
+                        hx_post=navigate('previous'),
+                        hx_target=target,
                         hx_swap='outerHTML')
                     h2(title)
                     button(
                         _('Next'), icon('arrow-right'),
                         type='button', cls='vs-button',
-                        hx_post=Navigate.url(
-                            tab=tab['id'], direction='next'),
-                        hx_target='#screen-' + tab['id'],
+                        hx_post=navigate('next'),
+                        hx_target=target,
                         hx_swap='outerHTML')
                 with nav(
                         cls='vs-calendar-modes',
@@ -4120,15 +4140,13 @@ class ViewRenderer:
                                 if candidate == mode else ''),
                             aria_pressed=str(
                                 candidate == mode).lower(),
-                            hx_post=SetCalendarMode.url(
-                                tab=tab['id'], mode=candidate),
-                            hx_target='#screen-' + tab['id'],
+                            hx_post=navigate(candidate),
+                            hx_target=target,
                             hx_swap='outerHTML')
                 button(
                     icon('date'), _('Today'), type='button', cls='vs-button',
-                    hx_post=Navigate.url(
-                        tab=tab['id'], direction='today'),
-                    hx_target='#screen-' + tab['id'],
+                    hx_post=navigate('today'),
+                    hx_target=target,
                     hx_swap='outerHTML')
             with div(cls='vs-calendar-grid'):
                 if mode == 'month':
@@ -4148,6 +4166,8 @@ class ViewRenderer:
                                 and day.month != current.month else ''),
                             data_calendar_day=day.isoformat(),
                             data_timed='true' if timed else None,
+                            data_new_slot=create_event(day) if timed and creatable
+                                and not current_record.get('new') else None,
                             aria_current='date' if day == today else None,
                             aria_label=day.isoformat()):
                         h3(str(day.day))
@@ -4158,10 +4178,8 @@ class ViewRenderer:
                                 title=_('New event'),
                                 aria_label=_('New event on %(date)s') % {
                                     'date': day.isoformat()},
-                                hx_post=NewCalendarRecord.url(
-                                    tab=tab['id'],
-                                    day=day.isoformat()),
-                                hx_target='#screen-' + tab['id'],
+                                hx_post=create_event(day),
+                                hx_target='#workspace' if origin else target,
                                 hx_swap='outerHTML')
                         if timed:
                             for hour in range(24):
@@ -4197,10 +4215,8 @@ class ViewRenderer:
                                     ])) or None
                             with article(
                                     cls='vs-calendar-event',
-                                    data_drop_url=MoveCalendarRecord.url(tab=tab['id'],
-                                        record=key, direction='drop') if can_move else None,
-                                    data_resize_url=MoveCalendarRecord.url(tab=tab['id'],
-                                        record=key, direction='resize') if can_resize else None,
+                                    data_drop_url=move_event(key, 'drop') if can_move else None,
+                                    data_resize_url=move_event(key, 'resize') if can_resize else None,
                                     style=style):
                                 if can_resize:
                                     button('↔' if not timed else '↕', type='button',
@@ -4222,17 +4238,8 @@ class ViewRenderer:
                                                         'vs-tree-toggle'),
                                                     title=label,
                                                     aria_label=label,
-                                                    hx_post=(
-                                                        MoveCalendarRecord
-                                                        .url(
-                                                            tab=tab['id'],
-                                                            record=key,
-                                                            direction=(
-                                                                direction)
-                                                            )),
-                                                    hx_target=(
-                                                        '#screen-'
-                                                        + tab['id']),
+                                                    hx_post=move_event(key, direction),
+                                                    hx_target=target,
                                                     hx_swap='outerHTML'):
                                                 icon(image)
                                 title = (renderer.display(
@@ -4243,12 +4250,8 @@ class ViewRenderer:
                                     title or values.get('rec_name') or key,
                                     type='button',
                                     cls='vs-link-button',
-                                    hx_post=SelectRecord.url(
-                                        tab=tab['id'],
-                                        record=key,
-                                        open='true'),
-                                    hx_target=(
-                                        '#screen-' + tab['id']),
+                                    hx_post=open_event(key),
+                                    hx_target='#workspace' if origin else target,
                                     hx_swap='outerHTML')
                                 if isinstance(
                                         values.get(start_name),

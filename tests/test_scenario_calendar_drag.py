@@ -18,11 +18,21 @@ class TestCalendarDrag(WebTestCase):
             Widget = pool.get('cassini.test.widget')
             today = pool.get('ir.date').today()
             start = datetime.combine(today - timedelta(days=today.weekday()), time(10))
+            Widget.create([{'char_value': 'Outside',
+                        'datetime_value': start - timedelta(days=i + 8)}
+                    for i in range(125)])
+            Widget.create([{'char_value': 'Ends at midnight',
+                        'datetime_value': start - timedelta(days=1),
+                        'timestamp_value': start.replace(hour=0)},
+                    {'char_value': 'Next week', 'datetime_value': start + timedelta(days=7)}])
             event, = Widget.create([{
                         'char_value': 'Appointment',
                         'datetime_value': start,
                         'timestamp_value': start + timedelta(hours=2),
                         }])
+            Widget.create([{'char_value': 'Overnight',
+                        'datetime_value': start - timedelta(days=1),
+                        'timestamp_value': start.replace(hour=1)}])
             view, = pool.get('ir.ui.view').create([{
                         'model': Widget.__name__,
                         'type': 'calendar',
@@ -31,7 +41,7 @@ class TestCalendarDrag(WebTestCase):
                             '<field name="char_value"/></calendar>'),
                         }])
             action, = pool.get('ir.action.act_window').create([{
-                        'name': 'Weekly schedule', 'res_model': Widget.__name__,
+                        'name': 'Weekly schedule', 'res_model': Widget.__name__, 'limit': 1,
                         'act_window_views': [('create', [
                                     {'view': view.id, 'sequence': 1}])],
                         }])
@@ -73,3 +83,17 @@ class TestCalendarDrag(WebTestCase):
             saved = Widget(event.id)
             self.assertEqual(saved.datetime_value, start + timedelta(hours=25))
             self.assertEqual(saved.timestamp_value, start + timedelta(hours=27, minutes=30))
+
+        header = page.locator('.vs-calendar-header')
+        next_page = page.get_by_role('button', name='Next page', exact=True)
+        next_page.click()
+        expect(card).to_contain_text('Overnight')
+        expect(next_page).to_be_disabled()
+        header.get_by_role('button', name='Next', exact=True).click()
+        expect(card).to_contain_text('Next week')
+        header.get_by_role('button', name='Previous', exact=True).click()
+        expect(card).to_contain_text('Appointment')
+        day = page.locator('[data-calendar-day]').nth(2)
+        with page.expect_response('**/new'):
+            day.locator('.vs-calendar-hour').nth(12).click()
+        expect(day.locator('.vs-calendar-start')).to_have_text('12:00')
