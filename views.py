@@ -21,6 +21,7 @@ from dominate.util import container, escape, raw
 from trytond.modules.xgettext import _
 from trytond.pool import Pool
 from trytond.pyson import PYSONEncoder
+from trytond.tools.domain_inversion import concat, domain_inversion, unique_value
 from trytond.transaction import Transaction, without_check_access
 
 from .engine import (
@@ -1839,10 +1840,24 @@ class ViewRenderer:
             return not bool(evaluate(
                     node.attrib.get('tree_invisible'), tree_context, False))
 
-        excluded = tab.get('exclude_fields', ())
+        excluded = set(tab.get('exclude_fields', ()))
+        if view and not view.get('field_childs'):
+            # Only the action and its active tab constrain the columns.
+            tabs = decode_value(tab.get('domain_tabs', []))
+            index = tab.get('active_domain', 0)
+            domain = concat(decode_value(tab.get('domain', [])),
+                tabs[index]['domain'] if 0 <= index < len(tabs) else [])
+            if domain:
+                for name in {n.get('name') for n in nodes if n.tag == 'field'}:
+                    definition = view.get('fields', {}).get(name, {})
+                    single = definition.get('type') not in {
+                        'dict', 'many2many', 'multiselection', 'one2many'}
+                    if unique_value(domain_inversion(domain, name),
+                            single_value=single)[0]:
+                        excluded.add(name)
         if tab.get('log_info'):
             # The dialog title already identifies the single resource.
-            excluded = (*excluded, 'resource', 'record', 'record_name')
+            excluded.update(('resource', 'record', 'record_name'))
         multiple_buttons = [
             node for node in root
             if node.tag == 'button'
