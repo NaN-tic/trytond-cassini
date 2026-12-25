@@ -44,7 +44,7 @@ from .widgets import (
     WidgetRenderer, binary_filename, dict_keys, invalid_dict_key,
     restore_empty_binaries, tree_column_keys)
 
-SUPPORTED_VIEWS = {'tree', 'form', 'list-form', 'calendar'}
+SUPPORTED_VIEWS = {'tree', 'form', 'list-form', 'calendar', 'graph'}
 COMMON_SEARCH_FIELDS = SEARCH_COMMON_SEARCH_FIELDS
 TREE_RECORD_CHUNK_SIZE = 100
 TREE_INITIAL_CELLS = 320

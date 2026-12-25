@@ -1,12 +1,13 @@
 import base64
 import calendar as month_calendar
+import colorsys
 import json
 from hashlib import blake2s
 import mimetypes
 import re
 import unicodedata
 from contextlib import nullcontext
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from urllib.parse import quote
 from xml.etree import ElementTree
@@ -29,7 +30,7 @@ from .engine import (
 from .icons import (
     calendar_mode_icon, filter_icon, icon, lock_icon, share_icon, toolbox_icon)
 from .search import (
-    date_format, search_domain_parser, search_selection, time_format,
+    date_format, format_timedelta, search_domain_parser, search_selection, time_format,
     to_local_datetime, valid_selection)
 from .state import decode_value
 from .widgets import (
@@ -222,6 +223,8 @@ class ViewRenderer:
             content = self.form(tab, view, root=root)
         elif tab.get('view_type') == 'list-form':
             content = self.list_form(tab, view, root=root)
+        elif tab.get('view_type') == 'graph':
+            content = self.graph(tab, view, root)
         elif tab.get('view_type') == 'calendar':
             content = self.calendar(tab, view, root=root)
         else:
@@ -633,7 +636,7 @@ class ViewRenderer:
             next_view = view_types[(view_index + 1) % len(view_types)]
         else:
             next_view = view_types[0] if view_types else ''
-        searchable_views = {'tree', 'calendar', 'list-form'}
+        searchable_views = {'tree', 'calendar', 'list-form', 'graph'}
         show_search = tab.get('view_type') in searchable_views
         search_view = next((
                 view_type for view_type in view_types
@@ -3861,6 +3864,94 @@ class ViewRenderer:
             if not tab.get('record_order'):
                 p(_('No records'), cls='vs-empty')
         return tag
+
+    def graph(self, tab, view, root, *, board=None, panel=None):
+        x = root.find('x/field')
+        series = root.findall('y/field')
+        if x is None or not series or not tab.get('record_order'):
+            return p(_('No record selected'), cls='vs-empty')
+        labels = {}
+        totals = [{} for node in series]
+        for key in tab['record_order']:
+            renderer = WidgetRenderer(tab, tab['records'][key], view,
+                editable=False, root=root)
+            label = renderer.display(x.get('name'), x.attrib, text_only=True)
+            labels.setdefault(label, []).append(key)
+            for node, amounts in zip(series, totals):
+                if node.get('domain') and not renderer.evaluate(node.get('domain')):
+                    continue
+                name = node.get('name')
+                value = 1 if name == '#' else renderer.values.get(name)
+                if isinstance(value, timedelta):
+                    value = value.total_seconds()
+                if isinstance(value, (int, float, Decimal)) or value is None:
+                    amounts[label] = amounts.get(label, 0) + (value or 0)
+        kind = root.get('type', 'vbar')
+        layout = {'showlegend': root.get('legend') != '0'}
+        if background := css_color(root.get('background')):
+            layout.update(plot_bgcolor=background, paper_bgcolor=background)
+        # Use Sao's colour scheme for series, or for slices in a pie.
+        base = root.get('color', '#267f82')
+        base = {
+            'red': '#cf1d1d', 'green': '#3fb41b', 'blue': '#224565',
+            'grey': '#444444', 'black': '#000000', 'darkcyan': '#305755',
+            }.get(base, base)
+        palette = []
+        if re.fullmatch(r'#[0-9a-fA-F]{6}', base):
+            count = len(labels) if kind == 'pie' else len(series)
+            hue, saturation, brightness = colorsys.rgb_to_hsv(
+                *(channel / 255 for channel in bytes.fromhex(base[1:])))
+            step = min(brightness, 1 - brightness) / count
+            for index in range(count):
+                rgb = colorsys.hsv_to_rgb((hue + index * 0.618033988749895) % 1,
+                    saturation, brightness + index * step)
+                palette.append('#%02x%02x%02x' % tuple(round(c * 255) for c in rgb))
+        traces = []
+        for node, amounts in zip(series, totals):
+            name = node.get('name')
+            definition = view['fields'].get(name, {})
+            title = node.get('string') or definition.get('string') or name
+            values = [float(amounts[label]) if label in amounts else None
+                for label in labels]
+            trace = {'name': title, 'legendgroup': node.get('key', name)}
+            color = css_color(node.get('color')) or (
+                palette[len(traces)] if palette else css_color(base))
+            if 'timedelta' in node.attrib or definition.get('type') == 'timedelta':
+                converter = node.get('timedelta') or definition.get('converter')
+                context = decode_value(tab.get('search_context', {}))
+                trace.update(text=[format_timedelta(value, {'converter': converter}, context)
+                        for value in values], hoverinfo='name+text')
+            if color and kind != 'pie':
+                trace['marker'] = {'color': color}
+            if kind == 'pie':
+                trace.update(type='pie', labels=list(labels), values=values)
+                if palette:
+                    trace['marker'] = {'colors': palette}
+            elif kind == 'hbar':
+                trace.update(type='bar', x=values, y=list(labels), orientation='h')
+            else:
+                trace.update(type='bar', x=list(labels), y=values)
+                if kind == 'line':
+                    shape = {'constant-left': 'hv', 'constant-right': 'vh',
+                        'constant-center': 'hvh'}.get(node.get('interpolation'), 'linear')
+                    trace.update(type='scatter', mode='lines+markers',
+                        line={'shape': shape})
+                    if node.get('empty') == '0':
+                        trace.update(y=[v or None for v in values], connectgaps=True)
+                    if node.get('fill') == '1':
+                        trace['fill'] = 'tozeroy'
+            traces.append(trace)
+            if kind == 'pie':
+                break
+        payload = json.dumps({'data': traces, 'layout': layout})
+        Select = self.pool.get('cassini.select.record')
+        target = {'tab': board['id'], 'panel': panel} if board else {'tab': tab['id']}
+        actions = [{'url': Select.url(record=keys[0], open='true', **target),
+                'selection': keys} for keys in labels.values()]
+        return div(cls='vs-chart', data_cassini_chart='true', role='img',
+            data_graph_actions=json.dumps(actions) if actions else None,
+            aria_label=tab['title'], style='min-height:360px',
+            data_chart_payload=base64.b64encode(payload.encode()).decode('ascii'))
 
     def calendar(self, tab, view, root=None):
         if root is None:
