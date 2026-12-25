@@ -22,6 +22,7 @@ from trytond.model import ChatMixin, ModelSQL, ModelView, fields
 from trytond.model.exceptions import AccessError
 from trytond.modules.xgettext import _
 from trytond.pool import Pool
+from trytond.protocols.jsonrpc import JSONEncoder
 from trytond.pyson import PYSONDecoder, PYSONEncoder
 from trytond.tools import timezone
 from trytond.tools.domain_inversion import eval_domain
@@ -1510,6 +1511,8 @@ class CassiniEngine:
         if tab and tab.get('kind') == 'wizard' and not tab.get('ended'):
             Wizard = self.pool.get(tab['wizard_name'], type='wizard')
             Wizard.delete(tab['wizard_session'])
+        if tab and tab.get('view_type') == 'tree':
+            self.save_tree_state(tab)
         self.interface.close(tab_id)
         if return_tab and self.interface.get_tab(return_tab):
             self.interface.activate(return_tab)
@@ -1550,6 +1553,8 @@ class CassiniEngine:
                     key for key in record_order
                     if key in tab.get('records', {})), None)
         record = tab.get('records', {}).get(record_key, {})
+        if tab['view_type'] == 'tree':
+            self.save_tree_state(tab)
         tab['view_type'] = view_type
         tab['view_id'] = tab['view_ids'][index]
         refresh_count = tab.get('count') is None
@@ -1901,10 +1906,23 @@ class CassiniEngine:
                         if name in Model._fields and name != 'id'
                         ]
             root = ElementTree.fromstring(view.get('arch') or '<form/>')
+            if root.tag == 'tree' and root.get('tree_state') == '1' and not append:
+                domain_key = json.dumps(decode_value(tab['domain']), cls=JSONEncoder)
+                if tab.get('tree_state') != domain_key:
+                    tab['tree_state'] = domain_key
+                    with without_check_access():
+                        expanded, selected = self.pool.get('ir.ui.view_tree_state').get(
+                            tab['model'], domain_key, view.get('field_childs'))
+                    tab['expanded'] = [str(path[-1]) for path in json.loads(expanded) if path]
+                    if not tab.get('selected'):
+                        tab['selected'] = [str(path[-1]) for path in json.loads(selected) if path]
+            elif root.tag == 'tree' and root.get('tree_state') != '1':
+                tab.pop('tree_state', None)
             for node in root.iter('field'):
                 definition = view.get('fields', {}).get(
                     node.attrib.get('name'), {})
                 for dependent in (
+                        node.attrib.get('help_field'),
                         node.attrib.get('filename'),
                         definition.get('filename'),
                         node.attrib.get('symbol'),
@@ -2641,6 +2659,33 @@ class CassiniEngine:
         tab.setdefault('column_visibility', {})[key] = bool(visible)
         self.save()
         return tab
+
+    def save_tree_state(self, tab):
+        if not tab.get('tree_state'):
+            return
+        child = tab['view'].get('field_childs')
+        parents = {}
+        if child:
+            for key, row in tab['records'].items():
+                for item in decode_value(row['values'].get(child)) or []:
+                    parents[str(item)] = key
+
+        def paths(keys):
+            result = []
+            for key in keys:
+                path = []
+                while key and key.isdigit() and int(key) not in path:
+                    path.append(int(key))
+                    key = parents.get(key)
+                if path:
+                    result.append(path[::-1])
+            return json.dumps(result)
+
+        # Both Tryton RPCs handle the user restriction themselves.
+        with without_check_access():
+            self.pool.get('ir.ui.view_tree_state').set(
+                tab['model'], tab['tree_state'], child,
+                paths(tab.get('expanded', [])), paths(tab.get('selected', [])))
 
     def toggle_tree_node(self, tab_id, record_key):
         tab = self._tab(tab_id, kind='window')
