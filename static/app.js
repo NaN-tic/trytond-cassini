@@ -4578,6 +4578,86 @@
         }
     }
 
+    // The grid uses wall-clock days. The server applies the user's timezone
+    // and validates the resulting instant before writing the record.
+    function changeCalendarEvent(card, resize, days, minutes) {
+        const url = resize ? card.dataset.resizeUrl : card.dataset.dropUrl;
+        if (!url || (!days && !minutes)) return;
+        window.htmx.ajax("POST", url, {
+            source: card, target: card.closest(".vs-screen"),
+            swap: "outerHTML", values: {days, minutes},
+        });
+    }
+
+    listen(document, "keydown", event => {
+        const handle = event.target.closest(".vs-calendar-resize");
+        if (!handle || !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
+        event.preventDefault();
+        const step = ["ArrowLeft", "ArrowUp"].includes(event.key) ? -1 : 1;
+        const timed = handle.closest("[data-timed]") && ["ArrowUp", "ArrowDown"].includes(event.key);
+        changeCalendarEvent(handle.closest(".vs-calendar-event"), true,
+            timed ? 0 : step, timed ? step * 15 : 0);
+    });
+
+    listen(document, "pointerdown", event => {
+        const card = event.target.closest(".vs-calendar-event[data-drop-url]");
+        if (!card || !event.isPrimary || event.button !== 0 ||
+                event.target.closest(".vs-calendar-move")) return;
+        const resize = Boolean(event.target.closest(".vs-calendar-resize"));
+        const source = card.closest("[data-calendar-day]");
+        const grid = source.parentElement;
+        const handle = event.target;
+        const ghost = document.createElement("div");
+        ghost.className = "vs-calendar-ghost";
+        const startY = event.clientY - source.getBoundingClientRect().top;
+        let target, days, minutes;
+        function move(e) {
+            if (e.pointerId !== event.pointerId) return;
+            if (!ghost.isConnected) {
+                if (Math.hypot(e.clientX - event.clientX, e.clientY - event.clientY) < 5) return;
+                handle.setPointerCapture(e.pointerId);
+                document.body.append(ghost);
+            }
+            target?.classList.remove("vs-calendar-target");
+            target = document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-calendar-day]");
+            ghost.style.left = e.clientX + 10 + "px";
+            ghost.style.top = e.clientY + 10 + "px";
+            if (!target || target.parentElement !== grid) {
+                target = null;
+                ghost.textContent = "×";
+                return;
+            }
+            target.classList.add("vs-calendar-target");
+            days = (Date.parse(target.dataset.calendarDay) - Date.parse(source.dataset.calendarDay)) / 86400000;
+            minutes = source.dataset.timed ?
+                Math.round((e.clientY - target.getBoundingClientRect().top - startY) / 15) * 15 : 0;
+            const delta = minutes ? " " + (minutes > 0 ? "+" : "") + minutes + " min" : "";
+            ghost.textContent = (resize ? "↕ " : "→ ") + target.dataset.calendarDay + delta;
+        }
+        function finish(e) {
+            if (e.pointerId !== event.pointerId) return;
+            document.removeEventListener("pointermove", move);
+            document.removeEventListener("pointerup", finish);
+            document.removeEventListener("pointercancel", finish);
+            if (!ghost.isConnected) return;
+            ghost.remove();
+            target?.classList.remove("vs-calendar-target");
+            if (e.type === "pointerup") {
+                // A captured pointer can still dispatch a click on the title.
+                const block = click => {
+                    click.preventDefault();
+                    click.stopImmediatePropagation();
+                };
+                document.addEventListener("click", block, {capture: true, once: true});
+                setTimeout(() => document.removeEventListener("click", block, true), 0);
+                if (target) changeCalendarEvent(card, resize, days, minutes);
+            }
+        }
+        document.addEventListener("pointermove", move);
+        document.addEventListener("pointerup", finish);
+        document.addEventListener("pointercancel", finish);
+    });
+
     function treeRowFromEvent(event, allowFieldControls) {
         if (event.target.closest(
                 ".vs-select-column, .vs-drag-column, " +

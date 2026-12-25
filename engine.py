@@ -2955,40 +2955,61 @@ class CassiniEngine:
         self.save()
         return tab
 
-    def move_calendar_record(self, tab_id, record_key, direction):
+    def move_calendar_record(self, tab_id, record_key, direction, days=0, minutes=0):
         tab = self._tab(tab_id, kind='window')
-        record = tab.get('records', {}).get(record_key)
-        if not record:
-            raise ValueError(_('Unknown calendar record'))
-        view = decode_value(tab.get('view', {}))
-        root = ElementTree.fromstring(
-            view.get('arch') or '<calendar/>')
-        if (root.tag != 'calendar' or root.get('editable') == '0'
+        record = tab['records'].get(record_key)
+        view = decode_value(tab['view'])
+        root = ElementTree.fromstring(view['arch'])
+        if (not record or root.tag != 'calendar' or root.get('editable') == '0'
                 or not self.interface.window_access(tab).get('write')
                 or decode_value(tab.get('context', {})).get('_datetime')):
             raise ValueError(_('This relation field is read-only'))
-        delta = timedelta(days=1 if direction == 'next' else -1)
-        if direction not in {'next', 'previous'}:
+        start, end = root.get('dtstart'), root.get('dtend')
+        renderer = WidgetRenderer(tab, record, view, root=root)
+        values = renderer.values
+        resize = direction == 'resize'
+        if direction in ('previous', 'next'):
+            days, minutes = (1 if direction == 'next' else -1), 0
+        elif direction not in ('drop', 'resize'):
             raise ValueError(_('Unknown calendar direction'))
-        values = decode_value(record.get('values', {}))
-        changed = set()
-        for name in filter(None, [
-                    root.attrib.get('dtstart'),
-                    root.attrib.get('dtend')]):
-            if values.get(name):
-                if isinstance(values[name], datetime):
-                    context = self.context(decode_value(tab.get('context', {})))
-                    local = to_local_datetime(values[name], context)
-                    values[name] = to_server_datetime(local + delta, context)
+        if (not values.get(start) or (resize and (not end or start == end))
+                or abs(days) > 42 or abs(minutes) > 1440
+                or (minutes and not isinstance(values[start], datetime))):
+            raise ValueError(_('Invalid date or time'))
+        delta = timedelta(days=days, minutes=minutes)
+        if not delta:
+            return
+        names = [end] if resize else [start]
+        if not resize and end and end != start and values.get(end):
+            # Avoid transient negative durations in on_change methods.
+            names.insert(0 if delta > timedelta(0) else 1, end)
+        context = self.context(decode_value(tab.get('context', {})))
+        changes = {}
+        for name in set(names) | {start}:
+            definition = view['fields'].get(name)
+            if not definition or renderer.states(definition, {})[0]:
+                raise ValueError(_('This relation field is read-only'))
+        try:
+            for name in names:
+                value = values.get(name) or values[start]
+                if isinstance(value, datetime):
+                    local = to_local_datetime(value, context) + delta
+                    value = to_server_datetime(local, context)
+                    if to_local_datetime(value, context) != local:
+                        # A spring-forward gap has no corresponding instant.
+                        raise ValueError(_('Invalid date or time'))
                 else:
-                    values[name] += delta
-                changed.add(name)
-        record['values'] = encode_value(values)
-        record['dirty'] = sorted(
-            set(record.get('dirty', [])) | changed)
-        tab['dirty'] = bool(changed) or tab.get('dirty', False)
-        self.save()
-        return tab
+                    value += delta
+                changes[name] = value
+        except OverflowError as error:
+            raise ValueError(_('Invalid date or time')) from error
+        if end in changes and changes[end] < changes.get(start, values[start]):
+            raise ValueError(_('Invalid date or time'))
+        with Transaction().set_context(context), check_access():
+            for name, value in changes.items():
+                self.update_field(tab_id, record_key, name, value, persist=False,
+                    server_value=True)
+            self.save_record(tab_id, record_key)
 
     def select_record(
             self, tab_id, record_key, selected=None,
@@ -3486,7 +3507,7 @@ class CassiniEngine:
 
     def update_field(
             self, tab_id, record_key, field_name, raw_value,
-            attributes=None, *, persist=True):
+            attributes=None, *, persist=True, server_value=False):
         tab = self._tab(tab_id, kind='window')
         stored = tab['records'].get(record_key)
         if not stored:
@@ -3500,7 +3521,7 @@ class CassiniEngine:
             view.get('fields', {}).get(field_name, {}))
         definition.update(attributes or {})
         values = decode_value(stored['values'])
-        value = self.parse_value(
+        value = raw_value if server_value else self.parse_value(
             field, raw_value, definition, tab=tab, values=values)
         record_values = self._record_values(Model, values)
         parent_field, parent_record = self._relation_draft_parent(tab)

@@ -55,8 +55,8 @@ and `height` are parsed. Day, week and month navigation persist their current
 date. Events may span dates, show configured fields and use validated dynamic
 foreground/background colours. The user can switch the day/week/month mode.
 Date-time events use the local time zone and preserve local time when moved.
-Blank days create a server-side draft and editable events can move between
-days without being saved first.
+Blank days create a server-side draft. Moving or resizing an event saves it
+immediately. Timed day and week views snap pointer movements to 15 minutes.
 
 ## Widget families
 
