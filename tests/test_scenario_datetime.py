@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from unittest.mock import patch
 
 from playwright.sync_api import Page, expect
 from trytond.pool import Pool
@@ -16,6 +17,7 @@ class TestDateTime(WebTestCase):
         with Transaction().start(self.database, 1) as transaction:
             pool = Pool()
             Widget = pool.get('cassini.test.widget')
+            Child = pool.get('cassini.test.widget.child')
             record, = Widget.create([{
                         'char_value': 'Local clock',
                         'datetime_value': datetime(2026, 1, 14, 9),
@@ -33,7 +35,7 @@ class TestDateTime(WebTestCase):
                         'model': Widget.__name__, 'type': 'form',
                         'data': ('<form><field name="datetime_value"/>'
                             f'<field name="one2many_value" view_ids="{children.id}" '
-                            'colspan="4"/></form>'),
+                            'pre_validate="1" colspan="4"/></form>'),
                         }])
             action, = pool.get('ir.action.act_window').create([{
                         'name': 'Clock', 'res_model': Widget.__name__,
@@ -98,6 +100,16 @@ class TestDateTime(WebTestCase):
         with page.expect_response('**/field/start'):
             child_time.fill('15:45:00')
             child_time.blur()
+        validated = []
+
+        def validate(line):
+            validated.append((line.widget.id, line.name, line.start))
+
+        with patch.object(Child, 'pre_validate', validate):
+            with page.expect_response('**/x2many/switch*'):
+                children.get_by_role('button', name='Switch', exact=True).click()
+            expect(children.locator('[data-field="name"] input')).to_have_value('Meeting')
+        self.assertEqual(validated, [(record.id, 'Meeting', datetime(2026, 7, 20, 13, 45))])
         with page.expect_response('**/save'):
             page.get_by_role('button', name='Save', exact=True).click()
         with Transaction().start(self.database, 1):
