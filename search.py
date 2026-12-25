@@ -223,7 +223,7 @@ def quote(value, empty=False):
 
 def default_operator(field):
     if field.get('type') in {
-            'char', 'text', 'many2one', 'many2many', 'one2many',
+            'char', 'text', 'full_text', 'many2one', 'many2many', 'one2many',
             'reference', 'one2one'}:
         return 'ilike'
     if field.get('type') == 'multiselection':
@@ -249,7 +249,9 @@ def search_selection(Model, field):
     try:
         change_with = field.get('selection_change_with') or []
         if change_with:
-            return method({name: None for name in change_with})
+            record = Model(**{name: None for name in change_with
+                    if name != 'id' and name in Model._fields})
+            return getattr(record, selection)()
         return method()
     except Exception:
         # A search aid must never prevent the screen from loading.
@@ -748,7 +750,7 @@ class DomainParser:
                     for item in value]
             else:
                 value = convert_value(field, value, self.context)
-            if 'like' in operator:
+            if 'like' in operator and field.get('type') != 'full_text':
                 value = likify(value)
             leaf = (field_name, operator, value)
             yield leaf + ((target,) if target else ())
@@ -768,7 +770,7 @@ class DomainParser:
                 return quote(str(value)) if value is not None else ''
             field = self.fields[name]
             target = clause[3] if len(clause) > 3 else None
-            if 'ilike' in operator:
+            if 'ilike' in operator and field.get('type') != 'full_text':
                 if is_full_text(value):
                     value = value[1:-1]
                 elif not is_like(value):
@@ -1026,7 +1028,8 @@ def search_domain_parser(tab, view=None):
             view = Model.fields_view_get(
                 view_id=view_id, view_type='tree')
     definitions = parser_field_definitions(view)
-    for definition in definitions.values():
-        if isinstance(definition.get('selection'), str):
-            definition['selection'] = search_selection(Model, definition) or []
+    with Transaction().set_context(context):
+        for definition in definitions.values():
+            if isinstance(definition.get('selection'), str):
+                definition['selection'] = search_selection(Model, definition) or []
     return DomainParser(definitions, context)
