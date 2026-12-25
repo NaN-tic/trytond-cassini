@@ -2068,6 +2068,10 @@ class ViewRenderer:
         first_field = next((
                 node for node in root if node.tag == 'field' and node in columns), None)
 
+        column_occurrences = {
+            node: (key, occurrence)
+            for node, key, occurrence in tree_column_keys(root)}
+
         def full_table():
             order = decode_value(tab.get('order')) or []
             sort_field = None
@@ -2082,9 +2086,6 @@ class ViewRenderer:
             optional_columns = [
                 node for node in all_columns
                 if node.tag == 'field' and node.attrib.get('optional')]
-            column_occurrences = {
-                node: (key, occurrence)
-                for node, key, occurrence in tree_column_keys(root)}
             stored_widths = {}
             if fixed_rows is None and tab.get('screen_width'):
                 ViewTreeWidth = self.pool.get('ir.ui.view_tree_width')
@@ -2643,6 +2644,11 @@ class ViewRenderer:
                                             hx_include='this')
                             cells = []
                             for node in columns:
+                                if (not editable and fixed_rows is None and node.tag == 'field'
+                                        and not (node is first_field and view.get('field_childs'))
+                                        and renderer.tree_hidden(node)):
+                                    cells.append('<td></td>')
+                                    continue
                                 if node in scalar_cells:
                                     text = renderer.display(node.get('name'),
                                         node.attrib, text_only=True)
@@ -2733,96 +2739,15 @@ class ViewRenderer:
                                                         'arrow-down'
                                                         if is_expanded else
                                                         'arrow-right'))
-                                            with div(
-                                                    cls=(
-                                                        'vs-tree-content')) \
-                                                    as content:
-                                                definition = view.get(
-                                                    'fields', {}).get(
-                                                        name, {})
-                                                widget = (
-                                                    node.attrib.get('widget')
-                                                    or definition.get(
-                                                        'type', 'char'))
-                                                if fixed_rows is not None:
-                                                    content.add(fixed_rows[key][name])
-                                                    continue
-                                                if widget in {
-                                                        'callto', 'email',
-                                                        'sip', 'url'}:
-                                                    affix = (
-                                                        renderer.tree_affix(
-                                                            node.attrib,
-                                                            protocol=widget))
-                                                    if affix is not None:
-                                                        content.add(affix)
-                                                if node.attrib.get('icon'):
-                                                    affix = (
-                                                        renderer.tree_affix(
-                                                            node.attrib))
-                                                    if affix is not None:
-                                                        content.add(affix)
-                                                for affix in node:
-                                                    if affix.tag == 'prefix':
-                                                        affix_attributes = dict(
-                                                            affix.attrib)
-                                                        affix_attributes \
-                                                            .setdefault(
-                                                                'name', name)
-                                                        tag = (
-                                                            renderer
-                                                            .tree_affix(
-                                                                affix_attributes))
-                                                        if tag is not None:
-                                                            content.add(tag)
-                                                if expanded_rows and widget in multiline:
-                                                    renderer.render(name, node.attrib, compact=True)
-                                                elif widget == 'url':
-                                                    pass
-                                                elif editable and widget not in WidgetRenderer.x2many_widgets:
-                                                    field_attributes = dict(
-                                                        node.attrib)
-                                                    if widget in WidgetRenderer.textarea_widgets:
-                                                        # A text input strips line breaks. Keep a
-                                                        # single-row textarea for multiline drafts.
-                                                        text = renderer.values.get(name) or ''
-                                                        field_attributes['widget'] = (
-                                                            'text' if '\n' in text or '\r' in text
-                                                            else 'char')
-                                                    if focus_new_field:
-                                                        readonly, _required, invisible = (
-                                                            renderer.states(
-                                                                definition,
-                                                                field_attributes))
-                                                        if (
-                                                                not readonly
-                                                                and not invisible):
-                                                            field_attributes[
-                                                                'autofocus'] = '1'
-                                                            focus_new_field = False
-                                                    renderer.render(
-                                                        name,
-                                                        field_attributes,
-                                                        compact=True)
-                                                else:
-                                                    renderer.display(
-                                                        name, node.attrib)
-                                                    if editable and widget == 'many2many':
-                                                        renderer.tree_relation_actions(
-                                                            name, definition, node.attrib)
-                                                for affix in node:
-                                                    if affix.tag == 'suffix':
-                                                        affix_attributes = dict(
-                                                            affix.attrib)
-                                                        affix_attributes \
-                                                            .setdefault(
-                                                                'name', name)
-                                                        tag = (
-                                                            renderer
-                                                            .tree_affix(
-                                                                affix_attributes))
-                                                        if tag is not None:
-                                                            content.add(tag)
+                                            if fixed_rows is not None:
+                                                div(fixed_rows[key][name], cls='vs-tree-content')
+                                                continue
+                                            content = renderer.tree_content(
+                                                node, column_occurrences[node][1],
+                                                editable=editable, expanded=expanded_rows,
+                                                autofocus=focus_new_field)
+                                            if focus_new_field and content.get(autofocus='autofocus'):
+                                                focus_new_field = False
                                             if (node is first_field
                                                     and view.get(
                                                         'field_childs')):
