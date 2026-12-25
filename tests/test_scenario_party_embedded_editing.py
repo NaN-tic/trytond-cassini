@@ -24,6 +24,10 @@ class TestPartyEmbeddedEditing(WebTestCase):
             Party = pool.get('party.party')
             View = pool.get('ir.ui.view')
 
+            country, = pool.get('country.country').create([{'name': 'Test Country'}])
+            pool.get('country.postal_code').create([
+                    {'country': country.id, 'postal_code': code, 'city': city}
+                    for code, city in [('08201', 'Sabadell'), ('08221', 'Terrassa')]])
             categories = Category.create([
                     {'name': 'Cassini Category Assigned'},
                     {'name': 'Cassini Category Keyboard One'},
@@ -72,6 +76,18 @@ class TestPartyEmbeddedEditing(WebTestCase):
         address_name = addresses.locator(
             '.vs-x2many-form [data-field="party_name"] input')
         expect(address_name).to_be_editable()
+        postal = addresses.locator('[data-field="postal_code"] input')
+        cities = addresses.locator('[data-field="city"] datalist option')
+        expect(cities).to_have_count(2)
+        with page.expect_response('**/field/postal_code'):
+            postal.fill('08201')
+            postal.blur()
+        expect(cities).to_have_count(1)
+        expect(cities).to_have_attribute('value', 'Sabadell')
+        with page.expect_response('**/field/postal_code'):
+            postal.fill('')
+            postal.blur()
+        expect(cities).to_have_count(2)
         desktop = page.viewport_size
         page.set_viewport_size({'width': 390, 'height': 760})
         expect(page.locator('#workspace')).to_have_attribute('data-compact', 'true')

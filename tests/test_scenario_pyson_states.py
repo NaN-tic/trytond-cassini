@@ -70,6 +70,9 @@ class TestPysonStates(WebTestCase):
             self.assertTrue(renderer.states(definition, {'readonly': '1'})[0])
             definition['states'] = '{"readonly": true, "editable": true}'
             self.assertTrue(renderer.states(definition, {})[0])
+            self.assertTrue(renderer.states(definition, {'readonly': '0'})[0])
+            self.assertTrue(renderer.states({}, {'states': '{"editable": false}'})[0])
+            self.assertTrue(renderer.states({'readonly': True}, {'readonly': '0'})[0])
 
     @browser()
     def test(self, page: Page):

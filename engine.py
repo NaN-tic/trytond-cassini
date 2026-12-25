@@ -1592,8 +1592,9 @@ class CassiniEngine:
             for node, key, _occurrence in tree_column_keys(root):
                 name = node.get('name')
                 field = Model._fields.get(name)
-                if (node.get('tree_invisible') == '1'
-                        and isinstance(field, fields.Function)):
+                if not field or field.loading != 'lazy':
+                    continue
+                if node.get('tree_invisible') == '1':
                     hidden.add(node)
                 elif (isinstance(field, fields.One2Many)
                         and node.get('optional') == '1'
@@ -1609,8 +1610,9 @@ class CassiniEngine:
                     continue
                 for page in pages[1:]:
                     hidden.update(node for node in page.iter('field')
-                        if isinstance(Model._fields.get(node.get('name')),
-                            fields.Function))
+                        if node.get('visible') != '1'
+                        and node.get('name') in Model._fields
+                        and Model._fields[node.get('name')].loading == 'lazy')
         if not hidden:
             return set()
         candidates = {node.get('name') for node in hidden}
@@ -3265,6 +3267,12 @@ class CassiniEngine:
         return current
 
     def _parse_field_value(self, kind, value, definition, tab):
+        if kind in {'char', 'text'} and isinstance(value, str) and definition.get('strip'):
+            if definition['strip'] == 'leading':
+                return value.lstrip()
+            if definition['strip'] == 'trailing':
+                return value.rstrip()
+            return value.strip()
         if kind == 'boolean':
             return str(value).lower() in {'1', 'true', 'on', 'yes'}
         if value == '':
