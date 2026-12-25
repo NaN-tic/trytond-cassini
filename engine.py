@@ -3476,7 +3476,22 @@ class CassiniEngine:
         Parent = self.pool.get(parent['model'])
         values = decode_value(stored.get('values', {}))
         record_id = None if parent.get('kind') == 'wizard' else stored.get('id')
-        return Parent(record_id, **self._record_values(Parent, values))
+        data = self._record_values(Parent, values)
+        # A One2Many default can be just [{}]. Sibling on_change methods
+        # must see empty relations on new rows, e.g. an address without a
+        # country. Leave saved rows sparse so Tryton loads values by ID.
+        for name, rows in data.items():
+            field = Parent._fields[name]
+            if field._type != 'one2many' or not rows:
+                continue
+            Target = field.get_target()
+            for row in rows:
+                if not isinstance(row, dict) or row.get('id') is not None:
+                    continue
+                for key, target in Target._fields.items():
+                    if key != field.field and isinstance(target, fields.Many2One):
+                        row.setdefault(key, None)
+        return Parent(record_id, **data)
 
     def _record_values(self, Model, values):
         result = {}
