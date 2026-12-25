@@ -4904,10 +4904,14 @@ class TreeRelationNames(CassiniEndpoint):
         tab = self.engine.interface.get_tab(self.tab) or {}
         context = decode_value(tab.get('context', {}))
         with Transaction().set_context(context), check_access():
-            row, = Model.read([self.record], [self.field])
+            timestamp = field.datetime_field
+            row, = Model.read([self.record],
+                [self.field, timestamp] if timestamp else [self.field])
             ids = row[self.field] or []
             Relation = field.get_target()
-            names = WidgetRenderer.related_names(Relation, ids)
+            with Transaction().set_context(
+                    {'_datetime': row[timestamp]} if timestamp else {}):
+                names = WidgetRenderer.related_names(Relation, ids)
         if not names:
             return html_response(p(_('No records')))
         OpenResource = Pool().get('cassini.open.resource')
