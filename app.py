@@ -5849,6 +5849,10 @@ class NewCalendarRecord(CassiniEndpoint):
         view = decode_value(tab.get('view', {}))
         root = ElementTree.fromstring(
             view.get('arch') or '<calendar/>')
+        if (root.tag != 'calendar' or root.get('editable') == '0'
+                or not tab.get('access', {}).get('create')
+                or decode_value(tab.get('context', {})).get('_datetime')):
+            raise ValueError(_('Creating related records is not allowed'))
         start = root.attrib.get('dtstart')
         definition = view.get('fields', {}).get(start, {})
         record = self.engine.new_record(self.tab)

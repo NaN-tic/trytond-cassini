@@ -2892,6 +2892,10 @@ class CassiniEngine:
         view = decode_value(tab.get('view', {}))
         root = ElementTree.fromstring(
             view.get('arch') or '<calendar/>')
+        if (root.tag != 'calendar' or root.get('editable') == '0'
+                or not self.interface.window_access(tab).get('write')
+                or decode_value(tab.get('context', {})).get('_datetime')):
+            raise ValueError(_('This relation field is read-only'))
         delta = timedelta(days=1 if direction == 'next' else -1)
         if direction not in {'next', 'previous'}:
             raise ValueError(_('Unknown calendar direction'))
@@ -2901,7 +2905,12 @@ class CassiniEngine:
                     root.attrib.get('dtstart'),
                     root.attrib.get('dtend')]):
             if values.get(name):
-                values[name] += delta
+                if isinstance(values[name], datetime):
+                    context = self.context(decode_value(tab.get('context', {})))
+                    local = to_local_datetime(values[name], context)
+                    values[name] = to_server_datetime(local + delta, context)
+                else:
+                    values[name] += delta
                 changed.add(name)
         record['values'] = encode_value(values)
         record['dirty'] = sorted(
