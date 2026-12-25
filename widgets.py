@@ -8,7 +8,7 @@ from functools import cached_property
 from xml.etree import ElementTree
 
 from dominate.tags import (
-    a, button, div, iframe, img, input_, label, object_, option,
+    a, button, datalist, div, iframe, img, input_, label, object_, option,
     select, span, textarea, ul)
 from trytond import __series__
 from trytond.model import DictSchemaMixin, fields
@@ -335,14 +335,12 @@ class WidgetRenderer:
 
     @cached_property
     def state_context(self):
-        context = self.record_context.copy()
         transaction_context = dict(Transaction().context)
-        if self.endpoint == 'context' or self.tab.get('context_form'):
-            transaction_context.update(decode_value(self.tab.get('context', {})))
-            for key, value in transaction_context.items():
-                context.setdefault(key, value)
-        else:
-            context.update(transaction_context)
+        transaction_context.update(decode_value(self.tab.get('context', {})))
+        # A parent action can set "type" in the context, for example on
+        # supplier invoices. Eval('type') must still read the line's own type.
+        context = transaction_context.copy()
+        context.update(self.record_context)
         context['context'] = transaction_context
         return context
 
@@ -445,7 +443,7 @@ class WidgetRenderer:
             elif widget == 'char' and not attributes.get('width'):
                 width = min(22, max(12, len(stringify(value)) + 2))
                 style = (style or '') + f';min-inline-size:{width}ch'
-        help_text = attributes.get('help')
+        help_text = attributes.get('help') or definition.get('help')
         help_field = attributes.get('help_field')
         if help_field:
             help_text = self.values.get(help_field) or help_text
@@ -551,20 +549,16 @@ class WidgetRenderer:
         readonly = bool(definition.get('readonly'))
         required = bool(definition.get('required'))
         invisible = False
-        state_values = (
-            definition.get('states')
-            if definition.get('states') is not None
-            else attributes.get('states'))
-        if isinstance(state_values, str):
-            state_values = self.evaluate(state_values, {})
-        if isinstance(state_values, dict):
-            readonly = bool(state_values.get('readonly', readonly))
-            required = bool(state_values.get('required', required))
-            invisible = bool(state_values.get('invisible', invisible))
-        for name, current in (
-                ('readonly', readonly),
-                ('required', required),
-                ('invisible', invisible)):
+        expressions = [definition.get('states')]
+        if attributes.get('states') != expressions[0]:
+            expressions.append(attributes.get('states'))
+        for expression in expressions:
+            states = self.evaluate(expression, {})
+            if isinstance(states, dict):
+                readonly |= bool(states.get('readonly'))
+                required = bool(states.get('required', required))
+                invisible |= bool(states.get('invisible'))
+        for name in ('readonly', 'required', 'invisible'):
             raw_value = attributes.get(name)
             if raw_value is not None:
                 value = str(raw_value).lower() in {'1', 'true', 'yes'}
@@ -842,8 +836,6 @@ class WidgetRenderer:
             for name in list(common):
                 if name.startswith('hx_'):
                     del common[name]
-        if definition.get('size'):
-            common['maxlength'] = definition['size']
         with div(
                 cls='vs-url-widget',
                 data_url_widget='true',
@@ -945,8 +937,28 @@ class WidgetRenderer:
             str(attributes.get('autofocus', '')).lower()
             in {'1', 'true', 'yes'} or None)
         if attributes.get('spell') is not None:
-            common['spellcheck'] = str(attributes.get('spell')).lower() in {
-                '1', 'true', 'yes'}
+            language = self.evaluate(attributes['spell'], attributes['spell'])
+            enabled = bool(language) and language not in ('false', 'no')
+            common['spellcheck'] = str(enabled).lower()
+            if enabled and isinstance(language, str) and language != 'true':
+                common['lang'] = language.replace('_', '-')
+        if widget in self.text_widgets or widget in self.textarea_widgets:
+            size = self.evaluate(definition.get('size'))
+            if type(size) is int and size >= 0:
+                common['maxlength'] = size
+        if (widget in self.text_widgets and widget not in {'password', 'color'}
+                and not readonly and not invisible and not dict_entry
+                and definition.get('autocomplete') and attributes.get('completion') != '0'):
+            method = 'autocomplete_' + name
+            if method in self.Model.__rpc__:
+                record = self.dependency_record(definition['autocomplete'])
+                with Transaction().set_context(decode_value(self.tab.get('context', {}))):
+                    suggestions = getattr(record, method)()
+                if suggestions:
+                    common['list'] = field_id + '-choices'
+                    with datalist(id=common['list']):
+                        for suggestion in suggestions:
+                            option(value=suggestion)
 
         if widget in self.url_widgets and self.root.tag == 'form':
             return self.url_control(
@@ -962,8 +974,6 @@ class WidgetRenderer:
                 'callto': 'tel',
                 'sip': 'text',
                 }.get(widget, 'text')
-            if definition.get('size'):
-                common['maxlength'] = definition['size']
             return input_(
                 type=input_type, value=stringify(value),
                 autocomplete='off', **common)
@@ -1092,8 +1102,11 @@ class WidgetRenderer:
 
         if widget in {'selection', 'multiselection'}:
             choices = self.selection(definition)
-            if dict_entry and definition.get('sort', True):
-                choices = sorted(choices, key=lambda pair: pair[1])
+            if widget == 'selection' and not dict_entry and not definition.get('relation'):
+                domain = self.evaluate(definition.get('domain'))
+                if domain:
+                    choices = [(key, title) for key, title in choices
+                        if key == value or eval_domain(domain, {name: key})]
             multiple = widget == 'multiselection'
             selected = (
                 {str(item) for item in (value or [])}
@@ -2384,31 +2397,31 @@ class WidgetRenderer:
             editable=can_edit, endpoint='x2many',
             root=parse_architecture(relation_view))
 
+    def dependency_record(self, dependencies):
+        values = {}
+        for name in dependencies:
+            if name == 'id' or name not in self.Model._fields:
+                continue
+            value = self.values.get(name)
+            field = self.Model._fields[name]
+            if field._type in {'many2one', 'one2one'}:
+                if isinstance(value, (list, tuple)):
+                    value = value[0] if value else None
+                if value is not None and not isinstance(value, (dict, int)):
+                    continue
+            values[name] = value
+        return self.Model(self.record.get('id'), **values)
+
     def selection(self, definition):
         if definition.get('relation'):
             return self.relation_choices(definition, limit=None)
         selection = definition.get('selection') or []
         if isinstance(selection, str):
-            dependencies = (
-                definition.get('selection_change_with') or [])
-            record_values = {}
-            for name in dependencies:
-                if name == 'id' or name not in self.Model._fields:
-                    continue
-                value = self.values.get(name)
-                field = self.Model._fields[name]
-                if (field._type in {'many2one', 'one2one'}
-                        and isinstance(value, (list, tuple))):
-                    value = value[0] if value else None
-                if (field._type in {'many2one', 'one2one'}
-                        and value is not None
-                        and not isinstance(value, (dict, int))):
-                    continue
-                record_values[name] = value
-            record = self.Model(
-                self.record.get('id'), **record_values)
+            record = self.dependency_record(definition.get('selection_change_with') or [])
             method = getattr(record, selection, None)
             selection = method() if method else []
+        if definition.get('sort', True):
+            selection = sorted(selection, key=lambda pair: (pair[1] or '').casefold())
         return selection
 
     def relation_excluded_fields(self, definition, field):
