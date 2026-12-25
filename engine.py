@@ -3680,6 +3680,8 @@ class CassiniEngine:
     def save_record(self, tab_id, record_key):
         tab = self._tab(tab_id, kind='window')
         stored = tab['records'][record_key]
+        if decode_value(tab.get('context', {})).get('_datetime'):
+            raise ValueError(_('This relation field is read-only'))
         if tab.get('relation_draft'):
             self._apply_relation_draft(tab, stored)
             self.save()
