@@ -153,20 +153,28 @@ class TestRelationSelection(WebTestCase):
         row.dblclick()
         dialog = page.locator('.vs-relation-record-dialog')
         expect(dialog).to_be_visible()
+        # Switching between desktop and mobile replaces the entire dialog.
+        workspace = page.locator('#workspace')
         desktop = page.viewport_size
         for width in (3430, 1366, 390):
             page.set_viewport_size({'width': width, 'height': 800})
+            expect(workspace).to_have_attribute(
+                'data-compact', 'true' if width == 390 else 'false')
             box = dialog.bounding_box()
             self.assertGreaterEqual(box['width'], width * .8)
             self.assertGreater(box['x'], 0)
             self.assertLess(box['x'] + box['width'], width)
         page.set_viewport_size(desktop)
+        expect(workspace).to_have_attribute('data-compact', 'false')
+        expect(page.locator('.htmx-settling')).to_have_count(0)
         with page.expect_response('**/field/name'):
             dialog.locator('[data-field="name"] input').fill('Edited')
         dialog.get_by_role('button', name='Close', exact=True).click()
         expect(row).to_contain_text('Edited')
         panel = page.locator('.vs-x2many-form [data-x2many="children"]')
         panel.get_by_role('button', name='New', exact=True).click(timeout=5000)
+        expect(dialog).to_be_visible()
+        expect(page.locator('.htmx-settling')).to_have_count(0)
         with page.expect_response('**/field/name'):
             dialog.locator('[data-field="name"] input').fill('Added')
         dialog.get_by_role('button', name='Close', exact=True).click()
