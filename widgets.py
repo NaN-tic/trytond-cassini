@@ -16,11 +16,13 @@ from trytond.model import DictSchemaMixin, fields
 from trytond.model.exceptions import AccessError
 from trytond.modules.xgettext import _
 from trytond.pool import Pool
+from trytond.protocols.jsonrpc import JSONEncoder
 from trytond.pyson import PYSONDecoder
 from trytond.tools import timezone
 from trytond.tools.domain_inversion import (
     eval_domain, parse as parse_domain, unique_value)
-from trytond.transaction import Transaction, check_access, inactive_records
+from trytond.transaction import (
+    Transaction, check_access, inactive_records, without_check_access)
 
 from .icons import icon, list_layout_icon, toolbox_icon
 from .search import date_format, domain_defaults, format_timedelta, to_local_datetime
@@ -1690,6 +1692,28 @@ class WidgetRenderer:
             names.append('rec_name')
         return names
 
+    def restore_relation_tree(self, definition, view, state):
+        parent = self.record.get('id')
+        if not parent or parent < 0:
+            return
+        if ElementTree.fromstring(view['arch']).get('tree_state') != '1':
+            state.pop('tree_state', None)
+            return
+        domain = list(self.relation_domain(definition, include_add_remove=False))
+        domain.append([definition.get('relation_field'), '=', parent])
+        key = json.dumps(domain, cls=JSONEncoder)
+        if state.get('tree_state') == key:
+            return
+        with without_check_access():
+            expanded, selected = self.pool.get('ir.ui.view_tree_state').get(
+                definition['relation'], key, view.get('field_childs'))
+        state['tree_state'] = key
+        state['expanded'] = [str(path[-1]) for path in json.loads(expanded) if path]
+        selection = [str(path[-1]) for path in json.loads(selected) if path]
+        if selection:
+            state['selected'] = selection
+            state['current'] = selection[0]
+
     def x2many_rows(
             self, definition, attributes, values, state, view_type, *,
             item_key=None):
@@ -1719,6 +1743,8 @@ class WidgetRenderer:
                 entry['id'], len(positions)))
         relation_view = self.x2many_view(
             definition, attributes, view_type)
+        if view_type == 'tree' and item_key is None:
+            self.restore_relation_tree(definition, relation_view, state)
         # Keep every key for navigation and selection. Only a tree needs
         # the values of all siblings, and a field request targets one row.
         visible = entries
@@ -1765,6 +1791,25 @@ class WidgetRenderer:
                 if binary_context:
                     restore_empty_binaries(Relation, loaded, read_fields)
                 records.update((record['id'], record) for record in loaded)
+        child = relation_view.get('field_childs')
+        if child and view_type == 'tree' and state.get('expanded') and item_key is None:
+            # Descendants are visible in the tree, but are not direct members
+            # of the relation. Never add them to the parent's write payload.
+            expanded = set(state['expanded'])
+            known = {entry['id'] for entry in entries}
+            level = [entry['id'] for entry in entries if entry['id']]
+            while level:
+                level = list(dict.fromkeys(id_ for parent in level
+                    if str(parent) in expanded
+                    for id_ in records.get(parent, {}).get(child) or [] if id_ not in known))
+                if not level:
+                    break
+                with Transaction().set_context(context, **binary_context), check_access():
+                    loaded = Relation.read(level, read_fields)
+                known.update(level)
+                records.update((row['id'], row) for row in loaded)
+                entries.extend({'key': str(id_), 'id': id_, 'item': id_,
+                        'deleted': False, 'descendant': True} for id_ in level)
         for entry in visible:
             item = entry['item']
             if entry['id']:
@@ -2277,6 +2322,7 @@ class WidgetRenderer:
                             'dirty': row.get('dirty', ()),
                             'new': fixed_rows is None and row['id'] is None,
                             'deleted': row['deleted'],
+                            'descendant': row.get('descendant', False),
                             'removed': row.get('removed', False),
                             'x2many': state.get('children', {}).get(row['key'], {}),
                             }

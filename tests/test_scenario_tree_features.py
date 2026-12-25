@@ -387,3 +387,45 @@ class TestTreeFeatures(WebTestCase):
         with page.expect_response('**/tree/move'):
             handle.dispatch_event('pointerup', touch)
         expect(flat_rows.first.locator('.vs-rec-name')).to_have_text('Tree Sibling')
+
+    @browser()
+    def test_embedded_state(self, page: Page):
+        with Transaction().start(self.database, 1) as transaction:
+            pool = Pool()
+            Node = pool.get('cassini.test.tree.node')
+            parent, = Node.search([('name', '=', 'Tree Parent')])
+            tree, = pool.get('ir.ui.view').create([{
+                        'model': Node.__name__, 'type': 'tree',
+                        'field_childs': 'children',
+                        'data': '<tree tree_state="1"><field name="name"/></tree>',
+                        }])
+            form, = pool.get('ir.ui.view').create([{
+                        'model': Node.__name__, 'type': 'form',
+                        'data': ('<form><field name="children" mode="tree" '
+                            f'view_ids="{tree.id}" colspan="4"/></form>'),
+                        }])
+            action, = pool.get('ir.action.act_window').create([{
+                        'name': 'Embedded nodes', 'res_model': Node.__name__,
+                        'domain': '[["id","=",%d]]' % parent.id,
+                        'act_window_views': [('create', [
+                                    {'view': form.id, 'sequence': 1}])],
+                        }])
+            pool.get('ir.ui.menu').create([{
+                        'name': 'Embedded nodes', 'action': str(action)}])
+            transaction.commit()
+        self.login(page)
+        page.locator('[data-panel-option="menu"]').click()
+        menu = page.get_by_role('button', name='Embedded nodes', exact=True)
+        menu.click()
+        rows = page.locator('[data-x2many="children"] .vs-row')
+        expect(rows).to_have_count(1)
+        rows.first.get_by_role('button', name='Expand node').click()
+        expect(rows).to_have_count(106)
+        row = rows.filter(has_text='Grandchild 104')
+        with page.expect_response('**/x2many/select'):
+            row.get_by_role('checkbox').check()
+        page.get_by_role('button', name='Close Embedded nodes').click()
+        expect(rows).to_have_count(0)
+        menu.click()
+        expect(rows).to_have_count(106)
+        expect(row.get_by_role('checkbox')).to_be_checked()
