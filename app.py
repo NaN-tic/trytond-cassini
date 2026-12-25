@@ -4968,8 +4968,10 @@ class OpenRelationRecord(CassiniEndpoint):
                 if not self.source_record.startswith('nested~')
                 else x2many_source(*args, popup=True))
             (_tab, stored, view, renderer, _Parent, field, _endpoint) = source
+            definition = view['fields'][self.field]
+            if definition.get('relation') == self.model or field._type == 'reference':
+                origin['context'] = encode_value(renderer.relation_context(definition))
             if field._type == 'one2many':
-                definition = view['fields'][self.field]
                 if definition['relation'] != self.model:
                     raise ValueError(_('Unknown relation field'))
                 origin['parent_eval'] = renderer.parent_eval(self.field, definition)
@@ -6843,7 +6845,8 @@ class RelationSearch(CassiniEndpoint):
             tab = self.engine.interface.get_tab(self.tab)
             return screen_and_close_modal_response(self.engine, tab)
 
-        context = {}
+        context = renderer.relation_context(definition, search=True)
+        order = renderer.relation_order(definition)
         screen_width = tab.get('screen_width')
         if screen_width:
             context.update({
@@ -6894,36 +6897,37 @@ class RelationSearch(CassiniEndpoint):
             domain = renderer.relation_domain(definition)
             if existing:
                 domain = [domain, ('id', 'not in', sorted(existing))]
-        if filters:
-            criteria = self.engine.apply_filters(search, tree_view, filters)
-            query = search['search']
-            records = Relation.search([domain, criteria], limit=100)
-        elif ':' in query:
-            criteria = self.engine._search_domain(search, tree_view)
-            query = search['search']
-            records = Relation.search([domain, criteria], limit=100)
-        elif query:
-            record_ids = [
-                value['id']
-                for value in Relation.autocomplete(query, domain, 100)
-                if value.get('id')]
-            records = Relation.browse(record_ids)
-        else:
-            records = Relation.search(domain, limit=100)
-        selected = []
-        if choosing:
-            selection = set(stored.get('x2many', {}).get(
-                self.field, {}).get('selected', []))
-            if not query and len(records) == 100:
-                missing = existing.intersection(map(int, selection))
-                missing.difference_update(r.id for r in records)
-                if missing:
-                    records = list(records) + list(Relation.search([
-                                ('id', 'in', sorted(missing))]))
-            selected = [str(r.id) for r in records if str(r.id) in selection]
-        read_fields = WidgetRenderer.tree_read_fields(tree_view, Relation)
-        rows = Relation.read(
-            [record.id for record in records], read_fields) if records else []
+        with Transaction().set_context(context):
+            if filters:
+                criteria = self.engine.apply_filters(search, tree_view, filters)
+                query = search['search']
+                records = Relation.search([domain, criteria], limit=100, order=order)
+            elif ':' in query:
+                criteria = self.engine._search_domain(search, tree_view)
+                query = search['search']
+                records = Relation.search([domain, criteria], limit=100, order=order)
+            elif query:
+                record_ids = [
+                    value['id']
+                    for value in Relation.autocomplete(query, domain, 100, order=order)
+                    if value.get('id')]
+                records = Relation.browse(record_ids)
+            else:
+                records = Relation.search(domain, limit=100, order=order)
+            selected = []
+            if choosing:
+                selection = set(stored.get('x2many', {}).get(
+                    self.field, {}).get('selected', []))
+                if not query and len(records) == 100:
+                    missing = existing.intersection(map(int, selection))
+                    missing.difference_update(r.id for r in records)
+                    if missing:
+                        records = list(records) + list(Relation.search([
+                                    ('id', 'in', sorted(missing))]))
+                selected = [str(r.id) for r in records if str(r.id) in selection]
+            read_fields = WidgetRenderer.tree_read_fields(tree_view, Relation)
+            rows = Relation.read(
+                [record.id for record in records], read_fields) if records else []
         tree_records = {
             str(values['id']): {
                 'key': str(values['id']),
@@ -7182,7 +7186,7 @@ class OpenRelationNew(CassiniEndpoint):
                 'ids': [
                     stored.get('id')]
                     if stored.get('id') else [],
-                }, None, reuse=False)
+                }, renderer.relation_context(definition), reuse=False)
         related['records'] = {}
         related['record_order'] = []
         related['selected'] = []
@@ -7440,13 +7444,17 @@ class X2ManyAction(CassiniEndpoint):
             Relation = Pool().get(definition['relation'])
             relation_view = renderer.x2many_view(
                 definition, attributes, 'tree' if picker else state.get('view', modes[0]))
+            state.setdefault('order', definition.get('order'))
             order = self.engine.update_tree_order(
                 Relation, relation_view, state, self.item)
             # Sort the display only. Keep drafts and pending removals in
             # the parent's original values and query Tryton just on click.
             ids = [int(key) for key in keys if key.isdigit()]
-            if order and ids:
-                with check_access(), inactive_records():
+            # Tryton already returned the relation in its default order.
+            # Resetting must also restore the order of pending deletions.
+            if order and ids and state['order'] != state['default_order']:
+                context = renderer.relation_context(definition)
+                with Transaction().set_context(context), check_access(), inactive_records():
                     state['sorted_ids'] = [row.id for row in Relation.search(
                         [('id', 'in', ids)], order=order)]
             else:
@@ -7775,6 +7783,7 @@ class UpdateX2ManyField(CassiniEndpoint):
         relation_tab = dict(tab)
         relation_tab.update({
                 'model': relation,
+                'context': encode_value(renderer.relation_context(definition)),
                 'relation_origin': {
                     'parent_eval': renderer.parent_eval(self.field, definition),
                     'record': self.record,
