@@ -2441,7 +2441,11 @@ class CassiniEngine:
             search_filters[name] = cleaned
             if cleaned.get('value'):
                 raw_value = cleaned['value']
-                if definition.get('type') in {'selection', 'multiselection'}:
+                if definition.get('type') == 'reference':
+                    query = '%s: %s' % (quote(title), quote(raw_value))
+                    domain.extend(search_domain_parser(tab, view).parse(query))
+                    labels.append(query)
+                elif definition.get('type') in {'selection', 'multiselection'}:
                     definition['selection'] = search_selection(
                         self.pool.get(tab['model']), definition)
                     value = next((key for key, _label in valid_selection(definition)

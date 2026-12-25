@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta, timezone
+
 from playwright.sync_api import Page, expect
 from trytond.pool import Pool
 from trytond.transaction import Transaction
@@ -86,6 +88,24 @@ class TestSearchSyntaxMenu(WebTestCase):
             transaction.commit()
 
     def test_partial_labels(self):
+        parser = DomainParser({
+                'start': {'type': 'datetime', 'string': 'Start'},
+                'day': {'type': 'date', 'string': 'Day'},
+                'origin': {'type': 'reference', 'string': 'Origin',
+                    'selection': [('res.user', 'User'), ('res.group', 'Group')]},
+                }, {'timezone': 'Europe/Madrid'})
+        query = 'Origin: "Group, Test group"'
+        domain = parser.parse(query)
+        self.assertEqual(domain, [('origin.rec_name', 'ilike', '%Test group%', 'res.group')])
+        self.assertEqual(parser.parse(parser.string(domain)), domain)
+        self.assertEqual(parser.parse('Start: 2026-03-29..2026-03-29'), [
+                ('start', '>=', datetime(2026, 3, 28, 23)),
+                ('start', '<', datetime(2026, 3, 29, 22))])
+        parser.context['timezone'] = 'UTC'
+        today = datetime.now(timezone.utc).date()
+        self.assertEqual(parser.parse('Day: -7d..avui'), [
+                ('day', '>=', today - timedelta(days=7)), ('day', '<=', today)])
+        self.assertEqual(parser.parse('Day: ..+1w'), [('day', '<=', today + timedelta(days=7))])
         parser = DomainParser({'content': {'type': 'full_text', 'string': 'Content'},
                 'state': {
                     'type': 'selection', 'string': 'State',

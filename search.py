@@ -8,6 +8,7 @@ from types import GeneratorType
 from xml.etree import ElementTree
 
 from dateutil.parser import parse as parse_flexible_date
+from dateutil.relativedelta import relativedelta
 from trytond.modules.xgettext import _
 from trytond.pool import Pool
 from trytond.pyson import PYSONDecoder
@@ -414,8 +415,46 @@ def parse_timedelta(value, field, context):
         raise ValueError(_('Invalid date or time')) from exception
 
 
+def relative_date(value, context):
+    """Resolve calendar offsets in the user's zone before UTC conversion."""
+    if not isinstance(value, str):
+        return
+    text = value.strip().casefold()
+    keywords = {'today': 0, 'avui': 0, 'hoy': 0, 'yesterday': -1, 'ahir': -1,
+        'ayer': -1, 'tomorrow': 1, 'demà': 1, 'mañana': 1}
+    match = re.fullmatch(r'(?:today|avui|hoy)?([+-]\d+)([dwmy])', text)
+    if not match and text not in keywords:
+        return
+    now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+    today = to_local_datetime(now, context).date()
+    if not match:
+        return today + datetime.timedelta(days=keywords[text])
+    unit = dict(d='days', w='weeks', m='months', y='years')[match[2]]
+    try:
+        return today + relativedelta(**{unit: int(match[1])})
+    except (ValueError, OverflowError) as error:
+        raise ValueError(_('Invalid date or time')) from error
+
+
+def search_day(value, context):
+    day = relative_date(value, context)
+    if day is not None:
+        return day
+    for fmt in (date_format(context), '%Y-%m-%d'):
+        try:
+            return datetime.datetime.strptime(value, fmt).date()
+        except (TypeError, ValueError):
+            continue
+
+
 def convert_value(field, value, context):
     type_ = field.get('type')
+    if type_ in {'date', 'datetime', 'timestamp'}:
+        day = relative_date(value, context)
+        if day is not None:
+            if type_ == 'date':
+                return day
+            return to_server_datetime(datetime.datetime.combine(day, datetime.time()), context)
     if type_ == 'boolean':
         if not isinstance(value, str):
             return None
@@ -681,7 +720,7 @@ class DomainParser:
                         prefix = str(label) + ','
                         if value.casefold().startswith(prefix.casefold()):
                             target = key
-                            value = value[len(prefix):]
+                            value = value[len(prefix):].lstrip()
                             field_name += '.rec_name'
                             break
             elif (expand_selection and value
@@ -718,27 +757,31 @@ class DomainParser:
                     'date', 'time', 'timedelta'}:
                 if isinstance(value, str) and '..' in value:
                     left, right = value.split('..', 1)
-                    yield iter([
-                        (field_name, '>=', convert_value(
-                                field, left, self.context)),
-                        (field_name, '<=', convert_value(
-                                field, right, self.context)),
-                        ])
-                    continue
+                    bounds = []
+                    if left:
+                        bounds.append((field_name, '>=', convert_value(field, left, self.context)))
+                    if right:
+                        day = (search_day(right, self.context)
+                            if field['type'] in {'datetime', 'timestamp'} else None)
+                        if day:
+                            stop = datetime.datetime.combine(
+                                day + datetime.timedelta(days=1), datetime.time())
+                            bounds.append((field_name, '<', to_server_datetime(stop, self.context)))
+                        else:
+                            bounds.append((field_name, '<=', convert_value(field, right, self.context)))
+                    if bounds:
+                        yield iter(bounds)
+                        continue
                 if (isinstance(value, str)
                         and field.get('type') in {'datetime', 'timestamp'}
                         and operator == '='):
-                    try:
-                        day = datetime.datetime.strptime(
-                            value, date_format(self.context)).date()
-                    except (TypeError, ValueError):
-                        day = None
+                    day = search_day(value, self.context)
                     if day:
-                        start = to_server_datetime(datetime.datetime.combine(
-                                day, datetime.time()), self.context)
+                        start = datetime.datetime.combine(day, datetime.time())
                         yield iter([
-                            (field_name, '>=', start),
-                            (field_name, '<', start + datetime.timedelta(days=1)),
+                            (field_name, '>=', to_server_datetime(start, self.context)),
+                            (field_name, '<', to_server_datetime(
+                                    start + datetime.timedelta(days=1), self.context)),
                             ])
                         continue
             if field.get('type') in {
