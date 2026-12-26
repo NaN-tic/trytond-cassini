@@ -1330,7 +1330,12 @@ def handle_endpoint_errors(method):
                     for entry in accepted.split(','):
                         name = unquote(entry.removeprefix('always:'))
                         Warning.skip(name, always=entry.startswith('always:'))
-            return method(self, *args, **kwargs)
+            response = method(self, *args, **kwargs)
+            context = Transaction().context.get('voyager_context')
+            engine = getattr(context, 'cassini_engine', None)
+            if getattr(engine, 'expired_undo', None) and isinstance(response, Response):
+                response.headers['X-Cassini-Expired-Undo'] = engine.expired_undo
+            return response
         except UserWarning as exception:
             # Retry from the original state, including any earlier warnings.
             Transaction().rollback()
@@ -8815,9 +8820,9 @@ class UndoDraft(CassiniEndpoint):
     def render(self):
         engine = self.engine
         change = engine.interface.data.get('assistant_change', {})
-        if self.snapshot:
-            if change.get('id') != self.snapshot:
-                return Response('', status=204)
+        # A second click or a delayed bus event may reference a spent undo.
+        # Return the current workspace even then, without undoing a newer change.
+        if self.snapshot and change.get('id') == self.snapshot:
             with without_check_access():
                 snapshot = Pool().get('cassini.draft.snapshot')(self.snapshot)
             snapshot.undo(engine)

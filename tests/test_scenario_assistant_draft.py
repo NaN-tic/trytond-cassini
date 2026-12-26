@@ -91,7 +91,7 @@ class TestAssistantDraft(ChatTestCase):
         desktop = page.viewport_size
         page.set_viewport_size({'width': 390, 'height': 780})
         expect(page.locator('#workspace')).to_have_attribute('data-compact', 'true')
-        expect(page.locator('#assistant-undo button')).to_be_in_viewport()
+        expect(page.locator('#assistant-undo button')).to_have_count(0)
         page.locator('[data-panel-option="help"]').click()
         expect(undo).to_be_in_viewport()
         undo.click()
@@ -99,6 +99,11 @@ class TestAssistantDraft(ChatTestCase):
         page.set_viewport_size(desktop)
         expect(page.locator('#workspace')).to_have_attribute('data-compact', 'false')
         expect(name).to_have_value('Unsaved group')
+        expect(page.locator('#assistant-undo')).to_have_count(0)
+        page.reload()
+        expect(name).to_have_value('Unsaved group')
+        expect(page.locator('#assistant-undo')).to_have_count(0)
+        expect(undo).to_be_hidden()
         expect(page.get_by_role('button', name='Save', exact=True)).to_be_enabled()
 
         # Once the user saves, even the same tab cannot reuse the old draft.
@@ -151,10 +156,22 @@ class TestAssistantDraft(ChatTestCase):
             channel, message = publish.call_args.args
             transaction.commit()
         expect(name).to_have_value('')
+        page.reload()
+        expect(page.locator('#assistant-undo')).to_have_count(1)
+        expect(page.locator('#assistant-undo button')).to_have_count(0)
         page.locator('.vs-tab-title').first.click()
         expect(name).to_have_value('Manual edit')
+        expect(page.locator('#assistant-undo button')).to_have_count(0)
+        page.locator('[data-panel-option="help"]').click()
+        expect(undo).to_be_visible()
         parent_field = page.locator('[data-field="parent"] input:visible')
         expect(parent_field).to_have_value('Confirmed group')
+        # The assistant undoes the same edit before the browser gets the event.
+        with Transaction().start(self.database, 1) as transaction:
+            conversation = pool.get('nantic.chat.conversation')(conversation.id)
+            result = tools['interface'].execute(conversation, [{'action': 'undo'}])
+            self.assertFalse(result[3], result)
+            transaction.commit()
         page.get_by_role('button', name='Undo assistant changes').click()
         expect(parent_field).to_have_value('')
         expect(name).to_have_value('Manual edit')
@@ -325,7 +342,9 @@ class TestAssistantDraft(ChatTestCase):
 
         page.set_viewport_size({'width': 390, 'height': 780})
         expect(page.locator('#workspace')).to_have_attribute('data-compact', 'true')
-        page.locator('[data-panel-option="help"]').click()
+        help_button = page.locator('[data-panel-option="help"]')
+        if help_button.get_attribute('aria-pressed') != 'true':
+            help_button.click()
         output = chat.locator('#chat-output')
         expect(output).to_be_visible()
         # Simulate a long reply without waiting for an external model.

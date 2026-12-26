@@ -1798,6 +1798,10 @@
 
     let compactView;
     function syncChatWindows() {
+        const chat = document.getElementById("assistant-chat");
+        const undo = owner.document.getElementById("assistant-undo");
+        chat?.querySelector(".vs-chat-undo")?.classList.toggle("is-available",
+            Boolean(undo && undo.dataset.conversation === chat.dataset.conversation));
         for (const button of document.querySelectorAll("#assistant-chat [data-chat-window]")) {
             const tab = owner.document.querySelector(
                 '#workspace-tabs [data-chat-window-id="' + button.dataset.chatWindow + '"]');
@@ -2584,6 +2588,10 @@
     }
 
     listen(document, "htmx:afterRequest", event => {
+        const expired = event.detail.xhr?.getResponseHeader("X-Cassini-Expired-Undo");
+        if (expired && document.getElementById("workspace")?.dataset.draftRevision === expired) {
+            document.getElementById("assistant-undo")?.remove();
+        }
         const draft = event.detail.xhr?.getResponseHeader("X-Cassini-Draft");
         if (draft) owner.cassiniAssistant.refreshDraft(...draft.split(":"));
     });
