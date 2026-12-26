@@ -254,7 +254,9 @@ class TestDocumentWidget(WebTestCase):
             pdf_response.headers['content-disposition'],
             'inline; filename="preview.pdf"')
 
-        page.set_viewport_size({'width': 390, 'height': 844})
+        with page.expect_response('**/shell/compact') as response:
+            page.set_viewport_size({'width': 390, 'height': 844})
+        self.assertTrue(response.value.ok, response.value.status)
         expect(page.locator('#workspace')).to_have_attribute('data-compact', 'true')
         for control in (invoice, changes, html_frame):
             expect(control).to_be_visible()
@@ -262,7 +264,9 @@ class TestDocumentWidget(WebTestCase):
             self.assertGreaterEqual(box['x'], 0)
             self.assertLessEqual(box['x'] + box['width'], 390)
 
-        page.set_viewport_size({'width': 1230, 'height': 820})
+        with page.expect_response('**/shell/desktop') as response:
+            page.set_viewport_size({'width': 1230, 'height': 820})
+        self.assertTrue(response.value.ok, response.value.status)
         expect(page.locator('#workspace')).to_have_attribute('data-compact', 'false')
         page.emulate_media(reduced_motion='reduce')
         page.get_by_role('button', name='New', exact=True).first.click()
@@ -324,7 +328,9 @@ class TestDocumentWidget(WebTestCase):
         self.assertGreater(top.bounding_box()['height'], height - 55)
         horizontal.dblclick()
         expect(horizontal).to_have_attribute('aria-valuenow', '50')
-        page.set_viewport_size({'width': 390, 'height': 820})
+        with page.expect_response('**/shell/compact') as response:
+            page.set_viewport_size({'width': 390, 'height': 820})
+        self.assertTrue(response.value.ok, response.value.status)
         expect(page.locator('#workspace')).to_have_attribute('data-compact', 'true')
         expect(horizontal).to_be_in_viewport()
         expect(vertical).to_be_in_viewport()
