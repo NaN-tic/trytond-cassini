@@ -361,6 +361,8 @@ class TestRelationSelection(WebTestCase):
             expect(widget.locator('[data-copy-selected-records]')).to_be_disabled()
 
         page.set_viewport_size(desktop)
+        expect(page.locator('#workspace')).to_have_attribute('data-compact', 'false')
+        expect(page.locator('.htmx-settling')).to_have_count(0)
         expect(children.locator('.vs-list-layout')).to_be_hidden()
         expect(groups.locator('.vs-list-layout')).to_be_hidden()
         children.get_by_text('First child', exact=True).dblclick()

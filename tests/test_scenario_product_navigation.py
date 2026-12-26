@@ -131,11 +131,13 @@ class TestProductNavigation(WebTestCase):
 
         variants.get_by_role('button', name='Open', exact=True).first.click()
         popup = page.locator('.vs-relation-record-dialog')
+        # Let the variant form finish taking focus before editing its translation.
+        expect(popup.locator('.vs-screen')).to_have_attribute(
+            'data-initial-focus', 'false')
         popup.locator('[data-field="description"] .vs-translate').click()
         expect(entry).to_have_value(translated)
         dialog.locator(f'[data-edit-translation="{key}"]').check()
         expect(entry).to_be_focused()
-        entry.clear()
         entry.fill('Discard this translation')
         expect(entry).to_have_value('Discard this translation')
         dialog.get_by_role('button', name='OK').click()
