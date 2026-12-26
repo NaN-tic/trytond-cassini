@@ -150,17 +150,24 @@ class TestOfficeMarkdown(WebTestCase):
             transaction.commit()
         page.reload()
         expect(preview.locator('h2')).to_have_text('Revised')
+        expect(page.locator('#assistant-undo button')).to_have_count(0)
+        undo = page.locator('#assistant-undo')
+        expect(undo).to_have_count(1)
         tabs = page.locator('.vs-tabs [role=tab]')
         tabs.last.click()
         expect(report_page.locator('h1')).to_have_text('Report')
+        expect(page.locator('#assistant-undo button')).to_have_count(0)
         tabs.nth(-2).click()
         expect(preview.locator('h2')).to_have_text('Revised')
+        expect(undo).to_have_count(1)
         with Transaction().start(self.database, 1):
             self.assertTrue(pool.get('ir.attachment')(attachment.id).content.startswith(
                     '# Report'))
         page.get_by_role('button', name='Save', exact=True).click()
+        expect(undo).to_have_count(0)
         page.reload()
         expect(preview.locator('h2')).to_have_text('Revised')
+        expect(undo).to_have_count(0)
 
 
 @unittest.skipUnless('nantic_connection' in get_modules(), 'Requires nantic_connection')

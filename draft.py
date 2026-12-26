@@ -490,7 +490,9 @@ class Batch:
             self.journal['last_active'] = self.ui.data.get('active_tab')
             revision = uuid.uuid4().hex
             self.ui.data['assistant_change'] = {
-                'id': self.snapshot.id, 'revision': revision, **self.effect}
+                'id': self.snapshot.id, 'revision': revision,
+                'conversation': self.conversation.identifier,
+                'after': self.journal['after'].copy(), **self.effect}
             with without_check_access(), tx.set_context(nantic_chat_conversation=None):
                 SnapshotModel = type(self.snapshot)
                 if marker and marker['id'] != self.snapshot.id:

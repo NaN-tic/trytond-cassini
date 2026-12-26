@@ -345,6 +345,14 @@ class CassiniEngine:
         return self.workspace.user
 
     def save(self):
+        change = self.interface.data.get('assistant_change')
+        if change and not change.get('windows_only'):
+            from .draft import stamp
+            # A partial field or screen update can invalidate the whole undo.
+            if any(stamp(self.interface.get_tab(key)) != expected
+                    for key, expected in change.get('after', {}).items()):
+                self.expired_undo = change['revision']
+                self.interface.data.pop('assistant_change')
         self.workspace.store(self.interface)
 
     def can_copy_tab(self, tab):

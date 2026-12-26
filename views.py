@@ -4503,12 +4503,13 @@ class WorkspaceRenderer:
                 data_assistant_field=change.get('field'),
                 data_assistant_tab=change.get('tab'),
                 data_assistant_action=change.get('action')) as workspace:
-            if change and not change.get('windows_only'):
-                with form(id='assistant-undo', cls='vs-assistant-undo',
-                        hx_post=Undo.url(snapshot=change['id']),
-                        hx_target='#workspace', hx_swap='outerHTML'):
-                    button(_('Undo assistant changes'), type='submit', cls='vs-button')
             tab = self.interface.active_tab
+            if change.get('conversation') and not change.get('windows_only'):
+                # Only the originating chat provides the submit button.
+                form(id='assistant-undo', hidden=True,
+                    data_conversation=change['conversation'],
+                    hx_post=Undo.url(snapshot=change['id']),
+                    hx_target='#workspace', hx_swap='outerHTML')
             modal_wizard = (
                 tab if tab
                 and tab.get('kind') == 'wizard'
