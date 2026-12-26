@@ -22,7 +22,7 @@ async function showPush(payload) {
     await self.registration.showNotification(details?.title || payload.title, {
         body: details?.body || payload.body,
         tag: scope + payload.tag,
-        icon: "/cassini-static/tryton-icon-192.png",
+        icon: "/cassini-static/cassini-orbit-192.png",
         data: {id: details?.id},
     });
 }
