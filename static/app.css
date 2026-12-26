@@ -8371,3 +8371,42 @@ th[data-column-index],
     border-radius: .35rem;
     padding: .4rem;
 }
+
+.vs-markdown-page {
+    min-width: 0;
+    padding: 1rem;
+    user-select: text;
+}
+
+.vs-document-page > :is(img, iframe) {
+    display: block;
+    width: 100%;
+    height: calc(100dvh - 5rem);
+    object-fit: contain;
+    border: 0;
+}
+
+.vs-document-screen {
+    border: 1px solid var(--vs-line);
+    border-radius: .6rem;
+    margin-block: 1rem;
+    overflow: hidden;
+}
+
+.vs-document-screen > header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: .3rem .6rem;
+    border-bottom: 1px solid var(--vs-line);
+}
+
+.vs-document-preview {
+    max-height: 60vh;
+    overflow: auto;
+}
+
+.vs-document-preview .vs-table-wrap {
+    max-height: none;
+    overflow: visible;
+}

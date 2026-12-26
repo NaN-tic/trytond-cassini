@@ -1,3 +1,5 @@
+import base64
+import io
 import unittest
 
 from playwright.sync_api import Page, expect
@@ -16,8 +18,21 @@ class TestOfficeMarkdown(WebTestCase):
 
     @browser()
     def test(self, page: Page):
+        from pypdf import PdfWriter
+
         with Transaction().start(self.database, 1) as transaction:
             pool = Pool()
+            report, = pool.get('ir.action.document').create([{
+                        'name': 'Direct Markdown', 'markdown': (
+                            '# Direct report\n\n```screen\n'
+                            '{"model":"ir.attachment","title":"Documents",'
+                            '"arch":"<tree><field name=\'name\'/></tree>",'
+                            '"domain":[["name","ilike","Markdown sample%"]]}\n```'
+                            '\n\n```screen\n{"model":"ir.attachment","view":"form",'
+                            '"arch":"<form><label name=\'name\'/><field name=\'name\'/></form>",'
+                            '"domain":[["name","=","Pixel.png"]]}\n```')}])
+            pool.get('ir.ui.menu').create([{'name': 'Direct Markdown',
+                        'action': str(report)}])
             action = pool.get('ir.model.data').get_id('office', 'action_attachment')
             pool.get('ir.ui.menu').create([{'name': 'Markdown documents',
                         'action': 'ir.action.act_window,%s' % action}])
@@ -32,15 +47,62 @@ class TestOfficeMarkdown(WebTestCase):
                             '\n\n```mermaid\nflowchart LR\nA --> B\n```'
                             '\n\n<script>alert(1)</script>'),
                         }])
+            image, = pool.get('ir.attachment').create([{
+                        'name': 'Pixel.png', 'type': 'data', 'unlinked': True,
+                        'data': base64.b64decode(
+                            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAA'
+                            'C0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='),
+                        }])
+            self.assertEqual(image.document_mimetype, 'image/png')
+            picture, = pool.get('ir.action.document').create([{
+                        'name': 'Picture', 'attachment': image.id}])
+            pool.get('ir.ui.menu').create([{'name': 'Picture', 'action': str(picture)}])
+            buffer = io.BytesIO()
+            pdf = PdfWriter()
+            pdf.add_blank_page(width=200, height=200)
+            pdf.write(buffer)
+            file, = pool.get('ir.attachment').create([{
+                        'name': 'Sample.pdf', 'type': 'data', 'unlinked': True,
+                        'data': buffer.getvalue()}])
+            pdf_action, = pool.get('ir.action.document').create([{
+                        'name': 'Sample PDF', 'attachment': file.id}])
+            pool.get('ir.ui.menu').create([{
+                        'name': 'Sample PDF', 'action': str(pdf_action)}])
             transaction.commit()
         self.login(page)
         page.locator('[data-panel-option="menu"]').click()
+        with page.expect_response('**/attachment/%s/data' % file.id) as download:
+            page.get_by_role('button', name='Sample PDF', exact=True).click()
+        self.assertEqual(download.value.headers['content-type'], 'application/pdf')
+        directives = download.value.headers['cache-control'].split(', ')
+        self.assertIn('private', directives)
+        self.assertIn('no-store', directives)
+        expect(page.locator('[data-view="document"] iframe')).to_be_visible()
+        page.get_by_role('button', name='Picture', exact=True).click()
+        expect(page.locator('[data-view="document"] img')).to_have_js_property(
+            'naturalWidth', 1)
+        page.get_by_role('button', name='Direct Markdown', exact=True).click()
+        report_page = page.locator('[data-view="document"]')
+        expect(report_page.locator('h1')).to_have_text('Direct report')
+        screens = report_page.locator('.vs-document-screen')
+        expect(screens).to_have_count(2)
+        expect(screens.first.locator('col[data-column-field]')).to_have_count(1)
+        expect(screens.first.locator('tbody').first).to_contain_text('Markdown sample')
+        expect(screens.last.locator('[data-field="name"] input')).to_have_value('Pixel.png')
+        expect(page.locator('.vs-tab')).to_have_count(3)
+        screens.first.get_by_role('button', name='Open tab').click()
+        expect(page.locator('.vs-tab')).to_have_count(4)
+        expect(page.locator('#active-panel col[data-column-field]')).to_have_count(1)
+        expect(page.get_by_role('cell', name='Markdown sample', exact=True)).to_be_visible()
         page.get_by_role('button', name='Markdown documents', exact=True).click()
+        expect(page.locator('.vs-tab')).to_have_count(5)
         page.get_by_text('Markdown sample', exact=True).dblclick()
         if 'nantic_connection' in self.modules:
             preview = page.locator('[data-document-markdown]')
-            expect(preview.locator('.vs-chart-value')).to_have_text('42')
-            expect(preview.locator('.tabulator-cell')).to_have_text('Sample')
+            expect(preview.locator('.vs-chart-value')).to_have_text(
+                ['42'])
+            expect(preview.locator('.tabulator-cell')).to_have_text(
+                ['Sample'])
             expect(preview.locator('.vs-chat-diagram')).to_be_visible(timeout=20000)
         else:
             preview = page.frame_locator('[data-field="content_preview"] iframe')
@@ -50,6 +112,12 @@ class TestOfficeMarkdown(WebTestCase):
             for tag in ('h1', 'h2', 'h3', 'p')]
         self.assertTrue(all(a > b for a, b in zip(sizes, sizes[1:])), sizes)
         expect(preview.locator('script')).to_have_count(0)
+        page.get_by_role('button', name='Open', exact=True).first.click()
+        expect(report_page.locator('h1')).to_have_text('Report')
+        expect(report_page.locator('script')).to_have_count(0)
+        expect(report_page.locator('.vs-chart-value')).to_have_text(
+            ['42'])
+        page.locator('.vs-tabs [role=tab]').nth(-2).click()
         page.get_by_role('tab', name='Content', exact=True).click()
         content = page.locator('[data-field="content"] textarea')
         with page.expect_response('**/field/content'):
@@ -82,11 +150,21 @@ class TestOfficeMarkdown(WebTestCase):
             transaction.commit()
         page.reload()
         expect(preview.locator('h2')).to_have_text('Revised')
+        tabs = page.locator('.vs-tabs [role=tab]')
+        tabs.last.click()
+        expect(report_page.locator('h1')).to_have_text('Report')
+        tabs.nth(-2).click()
+        expect(preview.locator('h2')).to_have_text('Revised')
         with Transaction().start(self.database, 1):
             self.assertTrue(pool.get('ir.attachment')(attachment.id).content.startswith(
                     '# Report'))
+        page.get_by_role('button', name='Save', exact=True).click()
+        page.reload()
+        expect(preview.locator('h2')).to_have_text('Revised')
 
 
 @unittest.skipUnless('nantic_connection' in get_modules(), 'Requires nantic_connection')
 class TestOfficeAssistantMarkdown(TestOfficeMarkdown):
     modules = TestOfficeMarkdown.modules + ['nantic_connection']
+    if 'wopi' in get_modules():
+        modules.append('wopi')

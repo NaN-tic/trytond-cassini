@@ -188,7 +188,8 @@ def chat_view(model, view_type, arch):
     # Accept layout and field selection, never actions or widget overrides.
     allowed = {'tree': {'editable'}, 'form': {'col'},
         'field': {'name', 'colspan'}, 'label': {'name'}, 'newline': set()}
-    if not root.findall('field') or root.getprevious() is not None:
+    if (not root.findall('field') or root.getprevious() is not None
+            or root.getnext() is not None):
         return
     for node in root.iter():
         if node is not root:
@@ -282,7 +283,7 @@ class CassiniEngine:
     def can_read_tab(self, tab):
         # A saved workspace may predate a change to groups, access or rules.
         kind = tab.get('kind')
-        if kind not in {'window', 'wizard', 'dashboard', 'board'}:
+        if kind not in {'window', 'wizard', 'dashboard', 'board', 'document'}:
             return True
         try:
             context = self.context(decode_value(tab.get('context', {})),
@@ -291,6 +292,13 @@ class CassiniEngine:
                 if kind == 'board':
                     return all(self.can_read_tab(panel)
                         for panel in tab['panels'].values())
+                if kind == 'document':
+                    if not tab.get('attachment'):
+                        return True
+                    Attachment = self.readable_model('ir.attachment')
+                    return (self._can_read_view(Attachment, ['name', 'type'])
+                        and Attachment.search([('id', '=', tab['attachment'])],
+                            limit=1, count=True) == 1)
                 if kind == 'dashboard':
                     Dashboard = self.readable_model('babi.dashboard')
                     if not (self._can_read_view(Dashboard, ['name', 'view'])
@@ -340,7 +348,7 @@ class CassiniEngine:
         self.workspace.store(self.interface)
 
     def can_copy_tab(self, tab):
-        return (tab.get('kind') in {'window', 'dashboard', 'url'}
+        return (tab.get('kind') in {'window', 'dashboard', 'url', 'document'}
             and not tab.get('relation_modal') and not tab.get('resource_relation')
             and self.can_read_tab(tab))
 
@@ -762,6 +770,13 @@ class CassiniEngine:
             tab = self._open_wizard(action, data, extra_context)
         elif action_type == 'ir.action.report':
             return self.execute_report(action, data, extra_context)
+        elif action_type == 'ir.action.document':
+            tab = self.interface.add_tab({
+                    'kind': 'document',
+                    'title': action.get('name') or 'Markdown',
+                    'attachment': action.get('attachment'),
+                    'markdown': '' if action.get('attachment') else action.get('markdown', ''),
+                    })
         elif action_type == 'babi.action.dashboard':
             tab = self._open_dashboard(
                 action, data, extra_context)
@@ -953,7 +968,7 @@ class CassiniEngine:
     def _same_window(tab, values, explicit_view_ids):
         """Match an existing window using Sao's ``Tab.Form.compare`` rules."""
         if (tab.get('kind') != 'window' or tab.get('relation_modal')
-                or tab.get('chat_window')):
+                or tab.get('chat_window') or tab.get('chat_arches')):
             return False
         try:
             view_index = tab.get('view_types', []).index(
