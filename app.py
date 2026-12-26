@@ -3981,6 +3981,64 @@ class ChatArtifact(CassiniEndpoint):
         return response
 
 
+class DocumentScreen(CassiniEndpoint):
+    'Preview a Tryton view in a Markdown document'
+    __name__ = 'cassini.document.screen'
+    _url = '/document/screen'
+    _method = ['POST']
+
+    @handle_endpoint_errors
+    def render(self):
+        login = self.require_user()
+        if login:
+            return login
+        engine = self.engine
+        params = current_request().form
+        source = params.get('definition', '')
+        if not source or len(source) > 65536 or not optional_model('ir.action.document'):
+            raise ValueError(_('Invalid shared tab'))
+        with check_access():
+            spec = json.loads(source)
+            action = Pool().get('ir.action.document')._screen_action(spec)
+            # The engine validates the XML on initial load and subsequent reloads.
+            arches = {action['views'][0][1]: spec['arch']} if 'arch' in spec else None
+            kind = action['views'][0][1]
+            if kind not in {'tree', 'form', 'list-form', 'calendar'}:
+                raise ValueError(_('Unsupported view: %s') % kind)
+            if params.get('open_screen'):
+                if kind != 'form':
+                    action['views'].append((None, 'form'))
+                engine._open_window(action, {}, {}, reuse=False, chat_arches=arches)
+                engine.save()
+                return workspace_response(engine, {
+                        'HX-Push-Url': active_workspace_url(engine)})
+            # The preview lives only for this request, outside the user's tabs.
+            active = engine.interface.data['active_tab']
+            count = len(engine.interface.tabs)
+            try:
+                tab = engine._open_window(action, {}, {}, reuse=False, chat_arches=arches)
+                tab['access'] = dict(tab['access'], write=False, create=False, delete=False)
+                renderer = ViewRenderer(engine.interface)
+                view = decode_value(tab['view'])
+                render = {'tree': renderer.tree, 'form': renderer.form,
+                    'list-form': renderer.list_form, 'calendar': renderer.calendar}
+                content = render[kind](tab, view)
+            finally:
+                engine.interface.data['active_tab'] = active
+                del engine.interface.tabs[count:]
+        with section(cls='vs-document-screen') as block:
+            with header():
+                strong(action['name'])
+                with button(type='button', cls='vs-button', title=_('Open tab'),
+                        aria_label=_('Open tab'), hx_post=type(self).url(),
+                        hx_vals=json.dumps({'definition': source, 'open_screen': '1'}),
+                        hx_target='#workspace', hx_swap='outerHTML'):
+                    icon('arrow-right')
+            with div(cls='vs-document-preview'):
+                div(content, inert=True, hx_disable='true')
+        return html_response(block)
+
+
 class ChatRefresh(CassiniEndpoint):
     'Refresh the Nantic Connection Conversation'
     __name__ = 'cassini.chat.refresh'
@@ -5255,25 +5313,35 @@ class AttachmentData(CassiniEndpoint):
     @handle_endpoint_errors
     def render(self):
         tab = self.engine.interface.get_tab(self.tab)
-        if not tab or tab.get('kind') != 'window':
+        if not tab:
             return Response('', status=404)
-        key = tab.get('current_record')
-        record = tab.get('records', {}).get(key)
-        if not record or not record.get('id'):
+        domain = [('id', '=', self.attachment)]
+        document = tab.get('kind') == 'document'
+        if document:
+            if tab.get('attachment') != self.attachment:
+                return Response('', status=404)
+        elif tab.get('kind') == 'window':
+            record = tab.get('records', {}).get(tab.get('current_record'))
+            if not record or not record.get('id'):
+                return Response('', status=404)
+            domain.append(('resource', '=', '%s,%s' % (tab['model'], record['id'])))
+        else:
             return Response('', status=404)
         Attachment = Pool().get('ir.attachment')
-        attachments = Attachment.search([
-                ('id', '=', self.attachment),
-                ('resource', '=', '%s,%s' % (
-                    tab['model'], record['id'])),
-                ], limit=1)
-        if not attachments or attachments[0].type != 'data':
-            return Response('', status=404)
-        attachment, = attachments
-        content = attachment.data or b''
-        content_type = (
-            mimetypes.guess_type(attachment.name or '')[0]
-            or 'application/octet-stream')
+        with check_access():
+            attachments = Attachment.search(domain, limit=1)
+            if not attachments or attachments[0].type != 'data':
+                return Response('', status=404)
+            attachment, = attachments
+            if document:
+                content_type = attachment.document_mimetype
+                if not content_type:
+                    return Response('', status=404)
+            else:
+                content_type = (mimetypes.guess_type(attachment.name or '')[0]
+                    or 'application/octet-stream')
+            values, = Attachment.read([attachment.id], ['data'])
+            content = values['data'] or b''
         filename = re.sub(r'[\r\n"]', '_', attachment.name or 'attachment')
         fallback_filename = (
             filename.encode('ascii', 'ignore').decode('ascii')
@@ -5282,6 +5350,7 @@ class AttachmentData(CassiniEndpoint):
         response.headers['Content-Disposition'] = (
             "inline; filename=\"%s\"; filename*=UTF-8''%s" % (
                 fallback_filename, quote(filename, safe='')))
+        response.headers['X-Content-Type-Options'] = 'nosniff'
         response.headers['Cache-Control'] = 'private, no-store'
         return response
 

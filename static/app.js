@@ -3719,6 +3719,15 @@
         const text = code.textContent.trim();
         const widget = document.createElement("div");
         try {
+            if (code.classList.contains("language-screen")) {
+                if (!code.closest("[data-document-markdown]") || code.closest(".vs-document-preview") ||
+                        text.length > 65536) return;
+                await window.htmx.ajax("POST", cassiniDatabasePrefix() + "/cassini/document/screen", {
+                    source, target: source, swap: "outerHTML",
+                    values: {definition: text},
+                });
+                return;
+            }
             if (code.classList.contains("language-mermaid")) {
                 // Do not let a reply override Mermaid's security settings.
                 if (!text || /^(---|\s*%%\{)/m.test(text)) return;
@@ -3956,6 +3965,22 @@
                         continue;
                     }
                 }
+                if (node.matches(".vs-markdown-page") && element.matches("img")) {
+                    const source = element.getAttribute("src") || "";
+                    if (/^data:image\/(png|jpeg|gif|webp);base64,/i.test(source) ||
+                            /^https:\/\//i.test(source)) {
+                        const image = document.createElement("img");
+                        image.loading = "lazy";
+                        image.referrerPolicy = "no-referrer";
+                        image.alt = element.getAttribute("alt") || "";
+                        image.style.maxWidth = "100%";
+                        image.src = source;
+                        element.replaceWith(image);
+                    } else {
+                        element.replaceWith(element.getAttribute("alt") || "");
+                    }
+                    continue;
+                }
                 if (!element.matches(allowed) ||
                         element.namespaceURI !== "http://www.w3.org/1999/xhtml") {
                     element.remove();
@@ -3964,7 +3989,7 @@
                 const link = element.getAttribute("href");
                 const language = element.matches("pre > code") &&
                     Array.from(element.classList).find(name =>
-                        ["language-chart", "language-mermaid", "language-tabulator"].includes(name));
+                        ["language-chart", "language-mermaid", "language-tabulator", "language-screen"].includes(name));
                 for (const attribute of Array.from(element.attributes)) {
                     element.removeAttribute(attribute.name);
                 }

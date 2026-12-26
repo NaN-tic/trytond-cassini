@@ -22,7 +22,7 @@ from trytond.modules.xgettext import _
 from trytond.pool import Pool
 from trytond.pyson import PYSONEncoder
 from trytond.tools.domain_inversion import concat, domain_inversion, unique_value
-from trytond.transaction import Transaction, without_check_access
+from trytond.transaction import Transaction, check_access, without_check_access
 
 from .engine import (
     RECORD_COUNT_LIMIT, CassiniEngine, calendar_days, combine_domains, evaluate,
@@ -181,6 +181,30 @@ class ViewRenderer:
         self.pool = Pool()
 
     def screen(self, tab):
+        if tab.get('kind') == 'document':
+            markdown = tab['markdown']
+            mime = 'text/markdown'
+            if tab.get('attachment'):
+                Attachment = self.pool.get('ir.attachment')
+                with check_access():
+                    values, = Attachment.read([tab['attachment']], ['document_mimetype'])
+                    mime = values['document_mimetype']
+                    if mime == 'text/markdown':
+                        values, = Attachment.read([tab['attachment']], ['content'])
+                        markdown = values['content']
+            with section(id='screen-' + tab['id'], cls='vs-screen vs-document-page',
+                    data_tab=tab['id'], data_view='document') as screen:
+                if mime == 'text/markdown':
+                    div(markdown or '', cls='vs-chat-content vs-markdown-page',
+                        data_document_markdown='true')
+                elif mime:
+                    url = self.pool.get('cassini.attachment.data').url(
+                        tab=tab['id'], attachment=tab['attachment'])
+                    if mime == 'application/pdf':
+                        iframe(src=url, title=tab['title'])
+                    else:
+                        img(src=url, alt=tab['title'])
+            return screen
         if tab.get('kind') in {'board', 'dashboard'}:
             return self.dashboard(tab)
         tab = dict(tab)
@@ -4507,7 +4531,7 @@ class WorkspaceRenderer:
                     view_renderer.screen(tab)
                 elif tab.get('kind') == 'wizard':
                     view_renderer.wizard(tab)
-                elif tab.get('kind') in {'board', 'dashboard'}:
+                elif tab.get('kind') in {'board', 'dashboard', 'document'}:
                     view_renderer.screen(tab)
                 elif tab.get('kind') == 'url':
                     view_renderer.url(tab)
