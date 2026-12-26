@@ -2070,7 +2070,8 @@
             if (saved === "dark" || saved === "light") preference = saved;
         } catch {}
         const theme = preference === "system" ? (darkMode.matches ? "dark" : "light") : preference;
-        if (document.documentElement.dataset.theme !== theme) {
+        const themeChanged = document.documentElement.dataset.theme !== theme;
+        if (themeChanged) {
             const monaco = window.CassiniMonaco || window.monaco;
             monaco?.editor?.setTheme?.(theme === "dark" ? "vs-dark" : "vs");
             monacoPromise?.then(module => module.editor.setTheme(
@@ -2080,6 +2081,11 @@
         document.documentElement.dataset.theme = theme;
         document.documentElement.classList.toggle("dark", theme === "dark");
         if (detached) popup?.cassiniAssistant?.syncOwner();
+        if (themeChanged) {
+            for (const plot of document.querySelectorAll("[data-cassini-chart].js-plotly-plot")) {
+                plot._cassiniTheme?.();
+            }
+        }
         const sidebar = app.querySelector(".vs-sidebar[data-panel-kind]");
         syncShellTransitions(panel, tabs, sidebar);
         if (sidebarResizeObserver && sidebar !== observedSidebar) {
@@ -3054,6 +3060,31 @@
         }
     }
 
+    function chartTheme(node, layout) {
+        const style = getComputedStyle(node);
+        const color = name => style.getPropertyValue("--vs-" + name).trim();
+        const ink = color("ink");
+        const panel = color("panel");
+        const line = color("line");
+        const dark = {
+            paper_bgcolor: panel, plot_bgcolor: panel, "font.color": ink,
+            "title.font.color": ink, "legend.font.color": ink, "legend.bgcolor": panel,
+            "modebar.bgcolor": panel, "modebar.color": color("muted"),
+            "modebar.activecolor": color("primary"),
+            "hoverlabel.bgcolor": color("panel-soft"), "hoverlabel.font.color": ink,
+        };
+        const axes = new Set(["xaxis", "yaxis",
+            ...Object.keys(layout).filter(key => /^[xy]axis[0-9]+$/.test(key))]);
+        for (const axis of axes) {
+            dark[axis + ".gridcolor"] = line;
+            dark[axis + ".zerolinecolor"] = color("muted");
+            dark[axis + ".linecolor"] = line;
+            dark[axis + ".tickfont.color"] = ink;
+            dark[axis + ".title.font.color"] = ink;
+        }
+        return dark;
+    }
+
     async function renderChart(node, chart) {
         const information = chart.data[0] || {};
         if (information.type === "value") {
@@ -3102,6 +3133,33 @@
                 config.modeBarButtonsToAdd = [...(config.modeBarButtonsToAdd || []), legend];
             }
         }
+        // Change only colour attributes so zoom, traces and legend visibility survive.
+        // Null restores Plotly defaults when the source omitted a colour.
+        let light;
+        const applyTheme = initial => {
+            if (document.documentElement.dataset.theme !== "dark") {
+                if (light) return Plotly.relayout(node, light);
+                return;
+            }
+            const dark = chartTheme(node, layout);
+            light ??= {};
+            for (const [path, color] of Object.entries(dark)) {
+                const keys = path.split(".");
+                const key = keys.pop();
+                let target = layout;
+                for (const part of keys) {
+                    if (initial && (!target[part] || typeof target[part] !== "object")) {
+                        target[part] = typeof target[part] === "string" ? {text: target[part]} : {};
+                    }
+                    target = target?.[part];
+                }
+                light[path] = target?.[key] ?? null;
+                if (initial) target[key] = color;
+            }
+            if (!initial) return Plotly.relayout(node, dark);
+        };
+        const initialTheme = document.documentElement.dataset.theme;
+        applyTheme(true);
         await Plotly.newPlot(node, chart.data, layout, config);
         if (node.dataset.graphActions && node.on) {
             const actions = JSON.parse(node.dataset.graphActions);
@@ -3115,6 +3173,10 @@
                     });
                 }
             });
+        }
+        if (node.isConnected) {
+            node._cassiniTheme = () => applyTheme(false);
+            if (initialTheme !== document.documentElement.dataset.theme) await node._cassiniTheme();
         }
         if (!node.isConnected) {
             Plotly.purge(node);
