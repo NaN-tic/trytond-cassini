@@ -2018,6 +2018,10 @@ msgid "Copying %(count)s records to the clipboard…"
 msgstr "S’estan copiant %(count)s registres al porta-retalls…"
 
 msgctxt "xgettext:x:"
+msgid "Could not load chart or table data."
+msgstr "No s'han pogut carregar les dades del gràfic o de la taula."
+
+msgctxt "xgettext:x:"
 msgid "Could not save the column widths."
 msgstr "No s'han pogut desar les amplades de columna."
 
