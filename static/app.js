@@ -678,12 +678,14 @@
     }
 
     function focusInitialForm(forceModal=false) {
-        const modalScreen = Array.from(document.querySelectorAll(
-            forceModal ? ".vs-modal-backdrop .vs-screen" :
-                ".vs-modal-backdrop " +
-                ".vs-screen[data-initial-focus='true']"))
+        // A dialog without a screen (e.g. Translate) can cover the form
+        // while its delayed focus retries are still pending.
+        const modal = Array.from(document.querySelectorAll(
+            ".vs-modal-backdrop")).filter(isVisible).at(-1);
+        const modalScreen = modal && Array.from(modal.querySelectorAll(
+            forceModal ? ".vs-screen" : ".vs-screen[data-initial-focus='true']"))
             .filter(isVisible).pop();
-        if (forceModal && !modalScreen) {
+        if ((forceModal || modal) && !modalScreen) {
             return;
         }
         const screen = modalScreen || document.querySelector(

@@ -123,6 +123,7 @@ class TestProductNavigation(WebTestCase):
             page.get_by_role('button', name='Save', exact=True).click()
         with Transaction().start(self.database, 1, context={'language': 'ca'}):
             self.assertEqual(Product(variant.id).description, translated)
+        page.clock.install()
         page.reload()
         expect(description.locator('textarea')).to_have_value('First line\nSecond line')
         translate.click()
@@ -137,6 +138,8 @@ class TestProductNavigation(WebTestCase):
         popup.locator('[data-field="description"] .vs-translate').click()
         expect(entry).to_have_value(translated)
         dialog.locator(f'[data-edit-translation="{key}"]').check()
+        # Run the pending form focus retries while translating.
+        page.clock.fast_forward(1000)
         expect(entry).to_be_focused()
         entry.fill('Discard this translation')
         expect(entry).to_have_value('Discard this translation')
