@@ -27,6 +27,7 @@ from trytond.transaction import (
     Transaction, check_access, inactive_records, without_check_access)
 
 from .icons import icon, list_layout_icon, toolbox_icon
+from .markdown_view import markdown_div
 from .search import date_format, domain_defaults, format_timedelta, to_local_datetime
 from .state import decode_value, encode_value
 
@@ -1383,7 +1384,8 @@ class WidgetRenderer:
                     }
                 with div(cls='vs-document-widget') as control:
                     if attributes.get('assistant_markdown') == '1':
-                        div(self.values.get('content') or '',
+                        markdown_div(self.values.get('content') or '',
+                            source={'tab': self.tab['id'], 'record': self.record['key']},
                             cls='vs-document-content vs-chat-content',
                             style=content_attributes['style'],
                             data_document_markdown='true')

@@ -3348,7 +3348,7 @@
     });
 
     function initializeDynamicWidgets(root=document) {
-        renderChatMarkdown(root, "[data-document-markdown]");
+        initializeMarkdownBlocks(root, "[data-document-markdown]");
         root.querySelectorAll(".vs-pane-handle:not([aria-valuenow])").forEach(initializePane);
         // HTMX's intersect trigger keeps the detached table alive when
         // the user opens a form before scrolling to the last row.
@@ -3905,7 +3905,6 @@
         }
     }
 
-    let showdownPromise;
     // Handle both Markdown links and the grouped references rendered by Tryton.
     listen(document, "click", event => {
         const link = event.target.closest("#assistant-chat a[href]:not([hx-post]):not([download])");
@@ -3931,162 +3930,11 @@
         });
     });
 
-    async function renderChatMarkdown(panel, selector = "[data-chat-markdown]") {
-        const nodes = panel.querySelectorAll(selector + ":not([data-markdown-rendered])");
-        if (!nodes.length) return;
-        if (!window.showdown) {
-            // Keep the plain text readable on failure, without a new notice
-            // and script request on every incoming message.
-            showdownPromise ??= loadExternalScript(
-                "/cassini-static/showdown.min.js?v=" + clientVersion
-            ).catch(error => showClientNotice(error.message, true));
-            await showdownPromise;
-            if (!window.showdown) {
-                for (const node of nodes) node.dataset.markdownRendered = "plain";
-                return;
-            }
-        }
-        for (const node of nodes) {
-            if (!node.isConnected || node.dataset.markdownRendered) continue;
-            node.cassiniMarkdown = node.textContent;
-            const converter = new window.showdown.Converter({
-                tables: true,
-                strikethrough: true,
-                tasklists: true,
-                simplifiedAutoLink: true,
-                openLinksInNewWindow: true,
-            });
-            const template = document.createElement("template");
-            // Keep Markdown lists inside details instead of closing the
-            // disclosure when the browser parses Showdown's paragraph.
-            template.innerHTML = converter.makeHtml(node.cassiniMarkdown)
-                .replace(/<p>(<details\b[^>]*>\s*<summary>[^<]*<\/summary>)\s*<\/p>/gi, "$1")
-                .replace(/<p>\s*<\/details>\s*<\/p>/gi, "</details>");
-            if (node.matches("[data-document-markdown]") || node.closest(".vs-chat-assistant")) {
-                for (const code of template.content.querySelectorAll("pre > code.language-html")) {
-                    // Parse in an inert template and apply the same allowlist as
-                    // inline HTML before adding any preview to the live DOM.
-                    const preview = document.createElement("template");
-                    preview.innerHTML = code.textContent;
-                    if (preview.content.querySelector("table,article,section,h1,h2,h3,p,div,ul,ol")) {
-                        code.parentElement.before(preview.content);
-                    }
-                }
-            }
-            const files = node.closest(".vs-chat-assistant")
-                ? JSON.parse(node.closest("#assistant-chat")?.dataset.chatFiles || "[]") : [];
-            const allowed = "p,br,hr,blockquote,code,pre,em,strong,b,i,s,del," +
-                "article,section,header,footer,main,aside,figure,figcaption," +
-                "caption,tfoot,dl,dt,dd,mark,kbd,samp,small,u,ins,time,abbr," +
-                "ul,ol,li,h1,h2,h3,h4,h5,h6,table,thead,tbody,tr,th,td," +
-                "a,details,summary,span,div,sup,sub";
-            for (const element of template.content.querySelectorAll("*")) {
-                // Only use URLs from the authenticated conversation, never
-                // copy src, srcset or other attributes from the Markdown.
-                if (files.length && element.matches("img, td em")) {
-                    const source = element.getAttribute("src");
-                    const matches = files.filter(([id, name, , , token]) => element.matches("img")
-                        ? source === "artifact:" + id || (token && source === "artifact:" + token)
-                        : !element.childElementCount && element.textContent === name);
-                    if (matches.length === 1) {
-                        const [, name, mime, url] = matches[0];
-                        const label = element.getAttribute("alt") || name;
-                        const download = document.createElement("a");
-                        download.href = url + "?download=1";
-                        download.download = name;
-                        download.textContent = name;
-                        const type = {
-                            "image/svg+xml": "img", "image/png": "img", "image/jpeg": "img", "image/gif": "img",
-                            "image/webp": "img", "audio/mpeg": "audio", "audio/mp3": "audio",
-                            "audio/wav": "audio", "audio/x-wav": "audio", "audio/ogg": "audio",
-                            "video/mp4": "video", "video/webm": "video", "application/pdf": "iframe",
-                        }[mime];
-                        if (!type || typeof type !== "string") {
-                            element.replaceWith(download);
-                            continue;
-                        }
-                        const media = document.createElement(type);
-                        media.className = "vs-chat-" + (type === "img" ? "image" : type);
-                        media.setAttribute("aria-label", label);
-                        if (type === "img") {
-                            media.alt = label;
-                            media.loading = "lazy";
-                            if (mime === "image/svg+xml") {
-                                media.addEventListener("error", () => media.remove(), {once: true});
-                                element.replaceWith(media, download);
-                            } else {
-                                element.replaceWith(media);
-                            }
-                        } else if (type === "iframe") {
-                            media.title = label;
-                            media.loading = "lazy";
-                            const open = document.createElement("a");
-                            open.href = url;
-                            open.target = "_blank";
-                            open.rel = "noopener noreferrer";
-                            open.textContent = label;
-                            element.replaceWith(media, open, " · ", download);
-                        } else {
-                            media.controls = true;
-                            media.preload = "none";
-                            element.replaceWith(media, download);
-                        }
-                        media.src = url;
-                        continue;
-                    }
-                }
-                if (node.matches(".vs-markdown-page") && element.matches("img")) {
-                    const source = element.getAttribute("src") || "";
-                    if (/^data:image\/(png|jpeg|gif|webp);base64,/i.test(source) ||
-                            /^https:\/\//i.test(source)) {
-                        const image = document.createElement("img");
-                        image.loading = "lazy";
-                        image.referrerPolicy = "no-referrer";
-                        image.alt = element.getAttribute("alt") || "";
-                        image.style.maxWidth = "100%";
-                        image.src = source;
-                        element.replaceWith(image);
-                    } else {
-                        element.replaceWith(element.getAttribute("alt") || "");
-                    }
-                    continue;
-                }
-                if (!element.matches(allowed) ||
-                        element.namespaceURI !== "http://www.w3.org/1999/xhtml") {
-                    element.remove();
-                    continue;
-                }
-                const link = element.getAttribute("href");
-                const language = element.matches("pre > code") &&
-                    Array.from(element.classList).find(name =>
-                        ["language-chart", "language-mermaid", "language-tabulator", "language-screen"].includes(name));
-                for (const attribute of Array.from(element.attributes)) {
-                    element.removeAttribute(attribute.name);
-                }
-                if (language) element.className = language;
-                if (element.matches("a") && link) {
-                    const url = URL.parse(link, document.baseURI);
-                    if (url && ["https:", "http:", "mailto:"].includes(url.protocol)) {
-                        element.href = url.href;
-                        element.rel = "noopener noreferrer";
-                        element.target = "_blank";
-                    }
-                }
-            }
-            for (const table of template.content.querySelectorAll("table")) {
-                const scroll = document.createElement("div");
-                scroll.tabIndex = 0;
-                scroll.className = "vs-chat-table";
-                table.replaceWith(scroll);
-                scroll.append(table);
-            }
-            node.replaceChildren(template.content);
-            node.dataset.markdownRendered = "true";
-            if (node.matches("[data-document-markdown]") || node.closest(".vs-chat-assistant")) {
-                for (const code of node.querySelectorAll("pre > code[class]")) {
-                    renderAssistantBlock(code);
-                }
-            }
+    function initializeMarkdownBlocks(panel, selector = "[data-chat-markdown]") {
+        for (const code of panel.querySelectorAll(selector + " pre > code[class]")) {
+            if (code.dataset.initialized) continue;
+            code.dataset.initialized = "true";
+            renderAssistantBlock(code);
         }
     }
 
@@ -4670,7 +4518,7 @@
         }
         chat.dataset.initialized = "true";
         sizeChatInput(chat.querySelector(".vs-chat-message-input"));
-        renderChatMarkdown(panel);
+        initializeMarkdownBlocks(panel);
         trackChatScroll(chat, sent);
         const speech = panel.querySelector("[data-help-speech]");
         speech?.classList.toggle("vs-recording", speechEnabled);
@@ -6988,9 +6836,10 @@
                     // while the same message still has the same source.
                     for (const node of template.content.querySelectorAll("[data-chat-markdown][id], [data-chat-plain][id]")) {
                         const current = document.getElementById(node.id);
-                        const source = node.dataset.chatPlain && current?.dataset.chatPlain
-                            ? current.textContent : current?.cassiniMarkdown;
-                        if (source === node.textContent) {
+                        const unchanged = node.dataset.chatPlain
+                            ? current?.dataset.chatPlain && current.textContent === node.textContent
+                            : current?.dataset.markdownKey && current.dataset.markdownKey === node.dataset.markdownKey;
+                        if (unchanged) {
                             node.setAttribute("hx-preserve", "true");
                         }
                     }
@@ -7204,6 +7053,11 @@
     listen(document, "htmx:afterSwap", function (event) {
         if (event.detail.cassiniRestart) return;
         const xhr = event.detail.xhr;
+        if (event.detail.target?.matches(".vs-markdown-loader")) {
+            const code = event.detail.target.querySelector("pre > code");
+            if (code) renderAssistantBlock(code);
+            return;
+        }
         if (event.detail.target?.matches(".vs-relation-completion")) {
             positionRelationChoices(document.getElementById(event.detail.target.id));
         }

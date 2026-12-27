@@ -17,14 +17,14 @@ from xml.etree import ElementTree
 import dominate
 import trytond.config as config
 from dominate.tags import (
-    a, article, aside, br, button, details, div, form, h1, h2, h3, h4,
-    header, img, input_, kbd, label, li, link, main, meta, nav, option, p,
+    a, article, aside, br, button, code, details, div, form, h1, h2, h3, h4,
+    header, img, input_, kbd, label, li, link, main, meta, nav, option, p, pre,
     script, section, select, span, strong, summary, td, textarea, tr, ul)
 from dominate.util import raw
 from lxml import etree, html
 from sql.conditionals import Coalesce, NullIf
 from trytond.exceptions import (
-    LoginException, RateLimitException, TrytonException, UserWarning)
+    LoginException, RateLimitException, TrytonException, UserError, UserWarning)
 from trytond.model import ModelStorage, fields
 from trytond.model.exceptions import ValidationError
 from trytond.modules.xgettext import _
@@ -57,6 +57,7 @@ from .views import (
     parse_architecture, search_placeholder)
 from .website import (
     WORKSPACE_COOKIE, bind_workspace, cassini_session_id, remember_workspace)
+from .markdown_view import markdown_div, widget_key
 from .widgets import (
     HierarchyWidget, WidgetRenderer, binary_filename, dict_keys, dom_id,
     list_layout_picker, tree_column_keys)
@@ -3156,7 +3157,7 @@ class HelpPanel(CassiniEndpoint):
                     text = re.sub(r'<details\b.*?</details>', '', group[-1][1],
                         flags=re.I | re.S)
                     text = re.sub(r'(^|\n)\s*(?:-{3,}|\*{3,}|_{3,})\s*$', '', text)
-                    summary(text.strip(), data_chat_markdown='true')
+                    markdown_div(text.strip(), container=summary, data_chat_markdown='true')
                 else:
                     seconds = int(sum(duration for _, _, duration in group) + .5)
                     hours, remainder = divmod(seconds, 3600)
@@ -3166,10 +3167,10 @@ class HelpPanel(CassiniEndpoint):
                     summary('🤔 ' + _('Thought for') + ' ' + duration)
                 with div(cls='chat-details-body'):
                     for key, text, _duration in group:
-                        div(text, id='thought-' + key, cls='vs-chat-content',
+                        markdown_div(text, id='thought-' + key, cls='vs-chat-content',
                             data_chat_markdown='true')
 
-    def chat_messages(self, conversation, working):
+    def chat_messages(self, conversation, working, files):
         # Use the same complete, filtered message stream as Sao, including
         # the ordering of tool confirmations and hidden internal messages.
         thoughts = []
@@ -3218,9 +3219,12 @@ class HelpPanel(CassiniEndpoint):
                 request_message = item.get('cassini_message')
             with article(data_chat_item=key, cls='vs-chat-message vs-chat-' + kind,
                     aria_label=_('You') if kind == 'user' else _('Assistant')):
-                div(text, id='chat-content-' + key, cls='vs-chat-content',
-                    data_chat_markdown='true' if kind == 'assistant' else None,
-                    data_chat_plain='true' if kind != 'assistant' else None)
+                attributes = {'id': 'chat-content-' + key, 'cls': 'vs-chat-content'}
+                if kind == 'assistant':
+                    markdown_div(text, files=files, source={'conversation': conversation.identifier,
+                            'message': index}, data_chat_markdown='true', **attributes)
+                else:
+                    div(text, data_chat_plain='true', **attributes)
                 if item.get('attachments'):
                     with ul(cls='vs-chat-attachments'):
                         for file in item['attachments']:
@@ -3278,7 +3282,6 @@ class HelpPanel(CassiniEndpoint):
                 id='assistant-chat',
                 data_tryton_host=HOSTNAME,
                 data_database=Transaction().database.name,
-                data_chat_files=json.dumps(files) if files else None,
                 cls='vs-chat',
                 data_conversation=(
                     conversation.identifier if conversation else None),
@@ -3299,7 +3302,7 @@ class HelpPanel(CassiniEndpoint):
                 if enabled:
                     self.chat_heading(conversation, state)
                 if conversation:
-                    self.chat_messages(conversation, working)
+                    self.chat_messages(conversation, working, files)
                 else:
                     p(
                         _('Start a conversation. The active model, record, '
@@ -3984,6 +3987,62 @@ class ChatArtifact(CassiniEndpoint):
         if mime == 'image/svg+xml':
             response.headers['Content-Security-Policy'] = SVG_PREVIEW_CSP
         return response
+
+
+class MarkdownWidget(CassiniEndpoint):
+    'Live Markdown chart or table'
+    __name__ = 'cassini.markdown.widget'
+    _url = '/document/widget/<string:digest>'
+    _method = ['GET']
+
+    digest = fields.Char('Digest')
+    tab = fields.Char('Tab')
+    record = fields.Char('Record')
+    conversation = fields.Char('Conversation')
+    message = fields.Integer('Message')
+
+    def source_content(self):
+        if self.conversation:
+            conversation = Pool().get('cassini.help.panel')(render=False).conversation(
+                self.conversation)
+            if conversation and self.message is not None:
+                with Transaction().set_context(_cassini_chat=True):
+                    messages = conversation.get_open_action()['messages']
+                if 0 <= self.message < len(messages):
+                    item = messages[self.message]
+                    if item['type'] == 'assistant':
+                        return item.get('content')
+        elif self.tab:
+            tab = self.engine.interface.get_tab(self.tab)
+            if tab and tab.get('kind') == 'document':
+                return ViewRenderer.document_content(tab)[1]
+            if tab and tab.get('model') == 'ir.attachment':
+                record = tab.get('records', {}).get(self.record)
+                if record:
+                    return decode_value(record['values']).get('content')
+
+    @handle_endpoint_errors
+    def render(self):
+        login = self.require_user()
+        if login:
+            return login
+        Conversation = optional_model('nantic.chat.conversation')
+        headers = {'Cache-Control': 'private, no-store'}
+        # Re-read the user's source, including unsaved edits. A stale
+        # placeholder must never execute a different query after an edit.
+        try:
+            with check_access():
+                content = self.source_content() if Conversation else None
+                if content:
+                    for start, end, kind, payload in Conversation.markdown_widgets(content):
+                        if widget_key(kind, payload) != self.digest:
+                            continue
+                        data = Conversation.markdown_widget(kind, payload)
+                        body = json.dumps(data, allow_nan=False)
+                        return html_response(pre(code(body, cls='language-' + kind)), headers)
+        except (UserError, ValueError, TypeError):
+            pass
+        return html_response(div(_('Could not load chart or table data.')), headers)
 
 
 class DocumentScreen(CassiniEndpoint):
