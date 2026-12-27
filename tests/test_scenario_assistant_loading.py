@@ -636,7 +636,9 @@ class TestAssistantLoading(ChatTestCase):
         expect(title).to_have_attribute('target', '_self')
         notify = heading.get_by_role('combobox', name='Notifications')
         expect(heading.locator('svg')).to_be_visible()
-        expect(notify.locator('option')).to_have_count(4)
+        expect(notify.locator('option')).to_have_count(5)
+        expect(notify.locator('option[value="on-notification"]')).to_have_text(
+            'Only when the agent requests it')
 
         assistant = page.locator(
             '.vs-chat-message.vs-chat-assistant')
@@ -1184,7 +1186,8 @@ class TestAssistantLoading(ChatTestCase):
         page.get_by_role('button', name='Stop', exact=True).click()
         expect(notify).to_have_value('on-write')
         expect(notify).to_have_attribute(
-            'title', 'Only if records have been updated')
+            'title',
+            'When records are updated or the agent requests it')
         expect(indicator).not_to_be_visible()
         page.locator('[data-chat-files]').set_input_files([
                 {'name': 'picture.png', 'mimeType': 'image/png',
