@@ -32,7 +32,10 @@ class TestRelationModes(WebTestCase):
                 'graph': '<graph><x><field name="name"/></x><y><field name="#"/></y></graph>',
                 'form': ('<form><field name="name"/><field name="start"/>'
                     '<button name="rename_line" string="Rename in dialog" type="instance"/></form>'),
-                'tree': '<tree><field name="name"/></tree>',
+                'tree': ('<tree><field name="name"/>'
+                    '<button name="review" string="Review"/>'
+                    '<button name="reopen" string="Reopen"/>'
+                    '<button name="rename_line" string="Rename" type="instance"/></tree>'),
                 }
             views = View.create([{'model': 'cassini.test.widget.child',
                         'type': mode, 'data': arch} for mode, arch in modes.items()])
@@ -46,6 +49,16 @@ class TestRelationModes(WebTestCase):
                         'act_window_views': [('create', [{'view': view.id, 'sequence': 1}])],
                         }])
             pool.get('ir.ui.menu').create([{'name': 'Schedule modes', 'action': str(action)}])
+            readonly, = View.create([{'model': Widget.__name__, 'type': 'form',
+                        'data': ('<form><field name="one2many_value" readonly="1" '
+                            f'mode="tree" view_ids="{views[-1].id}"/></form>')}])
+            review_action, = pool.get('ir.action.act_window').create([{
+                        'name': 'Schedule review', 'res_model': Widget.__name__,
+                        'domain': action.domain,
+                        'act_window_views': [('create', [{'view': readonly.id, 'sequence': 1}])],
+                        }])
+            pool.get('ir.ui.menu').create([{
+                        'name': 'Schedule review', 'action': str(review_action)}])
             transaction.commit()
         self.login(page)
         page.locator('[data-panel-option="menu"]').click()
@@ -90,3 +103,11 @@ class TestRelationModes(WebTestCase):
         with Transaction().start(self.database, 1):
             values = {line.name: line.start for line in Widget(record.id).one2many_value}
             self.assertEqual(values['Breakfast!!'], start + timedelta(days=1))
+
+        page.get_by_role('button', name='Schedule review', exact=True).click()
+        pending = lines.locator('tr.vs-row').filter(has_text='Evening')
+        expect(pending.get_by_role('button', name='Rename')).to_be_disabled()
+        pending.get_by_role('button', name='Review', exact=True).click()
+        expect(pending.get_by_role('button', name='Reopen')).to_be_visible()
+        with Transaction().start(self.database, 1):
+            self.assertTrue(all(line.reviewed for line in Widget(record.id).one2many_value))

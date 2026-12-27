@@ -3832,7 +3832,10 @@ class ViewRenderer:
             url = self.pool.get('cassini.x2many.action').url(
                 tab=tab['id'], record=origin['record'], field=origin['field'],
                 action='button', item=record['key'], button=name)
-            disabled = (not origin['editable'] or record.get('deleted')
+            # Class buttons act on a saved row without editing the relation.
+            enabled = origin['editable'] or (
+                kind == 'class' and origin.get('class_buttons'))
+            disabled = (not enabled or record.get('deleted')
                 or (kind != 'instance' and (record.get('dirty') or not record.get('id')))
                 or decode_value(tab.get('context', {})).get('_datetime'))
         else:
