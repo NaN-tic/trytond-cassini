@@ -1,5 +1,6 @@
 import json
 import os
+import re
 from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -317,7 +318,6 @@ class TestAssistantLoading(ChatTestCase):
         self.addCleanup(config.set, 'bus', 'allow_subscribe',
             config.get('bus', 'allow_subscribe'))
         config.set('bus', 'allow_subscribe', 'True')
-        page.route('**/showdown.min.js', lambda route: route.abort())
         page.route('**/tabulator-tables@*/**', lambda route: route.abort())
         subscriptions = []
         page.route('**/bus', lambda route: subscriptions.append(route))
@@ -654,17 +654,8 @@ class TestAssistantLoading(ChatTestCase):
                 'element => getComputedStyle(element).backgroundColor'),
             'rgba(0, 0, 0, 0)')
         expect(assistant.locator('.vs-chat-table table')).to_be_visible()
-        # Simulate the interval between a swap and the Markdown conversion.
-        self.assertFalse(assistant.locator('.vs-chat-content').evaluate('''node => {
-            const pending = node.cloneNode(false);
-            pending.removeAttribute("id");
-            pending.removeAttribute("data-markdown-rendered");
-            pending.textContent = "<details>Pending</details>";
-            node.after(pending);
-            const visible = pending.getClientRects().length > 0;
-            pending.remove();
-            return visible;
-        }'''))
+        expect(assistant.locator('.vs-chat-content')).to_have_attribute(
+            'data-markdown-key', re.compile('[0-9a-f]{64}'))
         self.assertIn(f'![description](artifact:{self.image_token})', self.image_usage)
         photos = assistant.locator('td img.vs-chat-image')
         expect(photos).to_have_count(3)

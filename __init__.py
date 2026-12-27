@@ -45,6 +45,7 @@ def register():
         app.ChatArtifact,
         app.ChatRefresh,
         app.DocumentScreen,
+        app.MarkdownWidget,
         app.ChatNew,
         app.ChatSelect,
         app.ChatTranscribe,

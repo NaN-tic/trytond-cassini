@@ -33,6 +33,7 @@ from .search import (
     date_format, format_timedelta, search_domain_parser, search_selection, time_format,
     to_local_datetime, valid_selection)
 from .state import decode_value
+from .markdown_view import markdown_div
 from .widgets import (
     HierarchyWidget, WidgetRenderer, dom_id, image_url, list_layout_picker, stringify,
     temporal_input, tree_column_keys)
@@ -180,22 +181,28 @@ class ViewRenderer:
         self.interface = interface
         self.pool = Pool()
 
+    @staticmethod
+    def document_content(tab):
+        markdown = tab['markdown']
+        mime = 'text/markdown'
+        if tab.get('attachment'):
+            Attachment = Pool().get('ir.attachment')
+            with check_access():
+                values, = Attachment.read([tab['attachment']], ['document_mimetype'])
+                mime = values['document_mimetype']
+                if mime == 'text/markdown':
+                    values, = Attachment.read([tab['attachment']], ['content'])
+                    markdown = values['content']
+        return mime, markdown
+
     def screen(self, tab):
         if tab.get('kind') == 'document':
-            markdown = tab['markdown']
-            mime = 'text/markdown'
-            if tab.get('attachment'):
-                Attachment = self.pool.get('ir.attachment')
-                with check_access():
-                    values, = Attachment.read([tab['attachment']], ['document_mimetype'])
-                    mime = values['document_mimetype']
-                    if mime == 'text/markdown':
-                        values, = Attachment.read([tab['attachment']], ['content'])
-                        markdown = values['content']
+            mime, markdown = self.document_content(tab)
             with section(id='screen-' + tab['id'], cls='vs-screen vs-document-page',
                     data_tab=tab['id'], data_view='document') as screen:
                 if mime == 'text/markdown':
-                    div(markdown or '', cls='vs-chat-content vs-markdown-page',
+                    markdown_div(markdown or '', source={'tab': tab['id']},
+                        cls='vs-chat-content vs-markdown-page',
                         data_document_markdown='true')
                 elif mime:
                     url = self.pool.get('cassini.attachment.data').url(

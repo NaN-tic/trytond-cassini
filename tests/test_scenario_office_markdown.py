@@ -4,6 +4,7 @@ import unittest
 
 from playwright.sync_api import Page, expect
 import trytond.config as config
+from trytond import backend
 from trytond.modules import get_modules
 from trytond.pool import Pool
 from trytond.transaction import Transaction
@@ -20,6 +21,23 @@ class TestOfficeMarkdown(WebTestCase):
     def test(self, page: Page):
         from pypdf import PdfWriter
 
+        sql = backend.name == 'postgresql' and 'nantic_connection' in self.modules
+        extra = ''
+        if sql:
+            from trytond.modules.company.tests.tools import create_company
+            create_company(config=self.config)
+            widget_requests = []
+
+            def intercept_widget(route):
+                widget_requests.append(route)
+                if len(widget_requests) > 1:
+                    route.continue_()
+
+            page.route('**/document/widget/**', intercept_widget)
+            extra = (
+                '\n\n```chart\n{"sql":"SELECT $1::integer AS total","parameters":[77]}\n```'
+                '\n\n```tabulator\n{"sql":"SELECT $1::text AS label",'
+                '"parameters":["Live data"]}\n```')
         with Transaction().start(self.database, 1) as transaction:
             pool = Pool()
             report, = pool.get('ir.action.document').create([{
@@ -45,7 +63,7 @@ class TestOfficeMarkdown(WebTestCase):
                             '\n\n```tabulator\n{"columns":[{"title":"Party","field":"party"}],'
                             '"data":[{"party":"Sample"}]}\n```'
                             '\n\n```mermaid\nflowchart LR\nA --> B\n```'
-                            '\n\n<script>alert(1)</script>'),
+                            '\n\n<script>alert(1)</script>' + extra),
                         }])
             image, = pool.get('ir.attachment').create([{
                         'name': 'Pixel.png', 'type': 'data', 'unlinked': True,
@@ -99,10 +117,21 @@ class TestOfficeMarkdown(WebTestCase):
         page.get_by_text('Markdown sample', exact=True).dblclick()
         if 'nantic_connection' in self.modules:
             preview = page.locator('[data-document-markdown]')
+            if sql:
+                expect(preview.locator('h1')).to_have_text('Report')
+                # One query can finish while the other is still pending.
+                expect(preview.locator('[role=status]')).to_have_count(1)
+                expect(preview.locator('[role=status]')).to_be_visible()
+                expect(preview.locator('.tabulator-cell').first).to_have_text('Sample')
+                self.assertEqual(len(widget_requests), 2)
+                for route in widget_requests:
+                    self.assertNotIn('SELECT', route.request.url)
+                widget_requests[0].continue_()
+                page.unroute('**/document/widget/**')
             expect(preview.locator('.vs-chart-value')).to_have_text(
-                ['42'])
+                ['42', '77'] if sql else ['42'])
             expect(preview.locator('.tabulator-cell')).to_have_text(
-                ['Sample'])
+                ['Sample', 'Live data'] if sql else ['Sample'])
             expect(preview.locator('.vs-chat-diagram')).to_be_visible(timeout=20000)
         else:
             preview = page.frame_locator('[data-field="content_preview"] iframe')
@@ -116,10 +145,12 @@ class TestOfficeMarkdown(WebTestCase):
         expect(report_page.locator('h1')).to_have_text('Report')
         expect(report_page.locator('script')).to_have_count(0)
         expect(report_page.locator('.vs-chart-value')).to_have_text(
-            ['42'])
+            ['42', '77'] if sql else ['42'])
         page.locator('.vs-tabs [role=tab]').nth(-2).click()
         page.get_by_role('tab', name='Content', exact=True).click()
         content = page.locator('[data-field="content"] textarea')
+        if sql:
+            self.assertIn('SELECT $1::integer', content.input_value())
         with page.expect_response('**/field/content'):
             content.fill('## Edited')
             content.blur()
@@ -147,8 +178,20 @@ class TestOfficeMarkdown(WebTestCase):
             result = interface.execute(conversation, [
                 {'action': 'set', 'values': {'content': '## Revised'}}])
             self.assertFalse(result[3], result)
+            if sql:
+                pool.get('nantic.chat.message').create([{
+                    'conversation': conversation.id,
+                    'type': 'assistant',
+                    'content': extra + '\n\n```chart\n{"sql":"SELECT missing"}\n```',
+                    }])
             transaction.commit()
         page.reload()
+        if sql:
+            chat = page.locator('#assistant-chat')
+            expect(chat.locator('.vs-chart-value')).to_have_text('77')
+            expect(chat.locator('.tabulator-cell')).to_have_text('Live data')
+            expect(chat).to_contain_text('Could not load chart or table data.')
+            expect(chat).not_to_contain_text('SELECT')
         expect(preview.locator('h2')).to_have_text('Revised')
         expect(page.locator('#assistant-undo button')).to_have_count(0)
         undo = page.locator('#assistant-undo')

@@ -119,9 +119,9 @@ Assistant replies support fenced Markdown blocks. Use ``mermaid`` for diagrams,
 for sortable, filterable tables. A table takes a JSON object with ``columns``
 (title and field) and ``data`` (rows with scalar values). Field names are
 literal keys. The browser loads each library on demand and keeps the source
-visible if rendering fails. Cassini serves Showdown 2.1.0 and Tabulator 6.3.1
-from its own static directory. The minified distributions and MIT licenses
-come from the showdown and tabulator-tables npm packages.
+visible if rendering fails. Cassini renders Markdown on the server with markdown-it-py.
+Live SQL charts and tables load independently through Voyager. Cassini serves
+Tabulator 6.3.1 and its MIT license from the tabulator-tables npm package.
 
 When ``nantic_connection`` is activated, the assistant talks directly to
 ``nantic.chat.conversation`` and sends the active model, current record,
