@@ -10,9 +10,10 @@ from trytond.pool import Pool
 from trytond.transaction import Transaction
 
 
-@unittest.skipUnless('wopi' in get_modules(), 'Requires WOPI')
+@unittest.skipUnless({'office', 'wopi'} <= set(get_modules()),
+    'Requires Office and WOPI')
 class TestArtifactOffice(ChatTestCase):
-    modules = ChatTestCase.modules + ['wopi']
+    modules = ChatTestCase.modules + ['office', 'wopi']
 
     @browser()
     def test(self, page: Page):
