@@ -78,11 +78,15 @@ class TestPapyrusInvoice(WebTestCase):
         expect(new).to_be_enabled()
         new.click()
         dialog = page.locator('.vs-relation-record-dialog')
-        expect(dialog).to_be_visible()
-        account = dialog.locator('[data-field="account"] [data-relation-input]')
-        account.fill(code, timeout=5000)
-        with page.expect_response('**/field/account'):
-            page.locator('.vs-relation-option', has_text=code).first.click(timeout=5000)
+        expect(dialog.locator('.vs-screen')).to_have_attribute(
+            'data-initial-focus', 'false')
+        account = dialog.locator('[data-field="account"]')
+        account.locator('[data-relation-input]').fill(code, timeout=5000)
+        option = account.locator(f'[data-relation-choice="{expense.id}"]')
+        expect(option).to_be_visible()
+        option.press('Enter')
+        expect(dialog.locator('[data-x2many="taxes"] .vs-row')).to_contain_text(
+            '20% VAT')
         for name, value in [('unit_price', '10'), ('quantity', '2')]:
             cell = dialog.locator(f'[data-field="{name}"]')
             cell.locator('[data-numeric-display]').click(timeout=5000)
