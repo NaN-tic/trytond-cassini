@@ -2690,9 +2690,6 @@ input.vs-input[type="checkbox"] {
 [data-document-markdown] {
     overflow: auto;
     overflow-wrap: anywhere;
-}
-
-[data-document-markdown][data-markdown-rendered="true"] {
     white-space: normal;
 }
 
@@ -4973,11 +4970,6 @@ td > .vs-tree-content {
     border-radius: 15px;
     background: #337ab7;
     color: white;
-}
-
-/* HTMX inserts the source before the Markdown renderer runs. */
-[data-chat-markdown]:not([data-markdown-rendered]) {
-    display: none;
 }
 
 .vs-chat-content {

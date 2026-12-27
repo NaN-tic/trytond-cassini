@@ -39,7 +39,7 @@ def get_require_version(name):
         major_version, minor_version + 1)
 
 
-requires = [get_require_version('trytond')]
+requires = [get_require_version('trytond'), 'markdown-it-py>=3,<5']
 for dependency in info.get('depends', []):
     if not re.match(r'(ir|res)(\W|$)', dependency):
         requires.append(get_require_version('trytond_%s' % dependency))
