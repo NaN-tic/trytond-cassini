@@ -7763,8 +7763,9 @@ class X2ManyAction(CassiniEndpoint):
                 update_value = True
         elif self.action == 'button':
             view_type = state.get('view', modes[0])
-            if (readonly or not relation_access['read']
+            if (not relation_access['read']
                     or decode_value(tab.get('context', {})).get('_datetime')
+                    or renderer.relation_context(definition).get('_datetime')
                     or view_type not in modes
                     or (view_type == 'form' and self.item != current)):
                 raise ValueError(_('This relation field is read-only'))
@@ -7784,6 +7785,9 @@ class X2ManyAction(CassiniEndpoint):
                 if self.button not in Relation._buttons:
                     raise ValueError(_('Unknown button %s') % self.button)
                 instance = is_instance_method(Relation, self.button)
+                if readonly and (instance or picker
+                        or not renderer.can_run_tree_action(view_type)):
+                    raise ValueError(_('This relation field is read-only'))
                 for node in root.iter('button'):
                     if (node.get('name') == self.button
                             and (node.get('type') == 'instance') == instance):
@@ -7828,6 +7832,11 @@ class X2ManyAction(CassiniEndpoint):
                                 context=encode_value(renderer.relation_context(definition)))
                             self.engine._refresh_written(group,
                                 self.engine._on_write_ids(group, [row['id']]))
+            # A row action can change other fields on the parent, such as
+            # statement lines created from a suggestion. Keep unsaved drafts.
+            if readonly and self.engine.refresh_visible(tab) and not result:
+                return workspace_response(self.engine, {
+                    'HX-Retarget': '#workspace'})
             current = self.item
             if result:
                 state.update(current=current, selected=[current])
