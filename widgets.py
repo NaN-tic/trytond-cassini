@@ -2028,6 +2028,13 @@ class WidgetRenderer:
                         hx_swap='outerHTML')
         return suggestions
 
+    def can_run_tree_action(self, view_type):
+        # A saved row can have its own actions even in a computed list.
+        return (view_type == 'tree' and self.editable
+            and self.endpoint == 'record' and self.tab.get('view_type') == 'form'
+            and not self.tab.get('_x2many_form_depth')
+            and bool(self.record.get('id')))
+
     def x2many(
             self, name, widget, value, definition, attributes,
             field_id, readonly, required, *, fixed_rows=None, dialog=None):
@@ -2443,6 +2450,8 @@ class WidgetRenderer:
                             'field': name,
                             'target': target,
                             'editable': not readonly,
+                            'class_buttons': (
+                                not dialog and self.can_run_tree_action(view_type)),
                             'type': widget,
                             },
                         }
