@@ -565,8 +565,9 @@ class TestViewsWidgets(WebTestCase):
         page.get_by_role(
             'button', name='Cassini Calendar', exact=True).click()
         expect(page.locator('#workspace-tabs .vs-tab')).to_have_count(2)
-        page.get_by_role(
-            'tab', name='Cassini Widget Matrix', exact=True).click()
+        matrix_tab = page.get_by_role('tab', name='Cassini Widget Matrix', exact=True)
+        matrix_tab.click()
+        expect(matrix_tab).to_have_attribute('aria-selected', 'true')
         expect(page.locator('.vs-row-current')).to_have_count(0)
         expect(page.get_by_role(
             'button', name='Show inactive records')).to_have_count(0)
@@ -591,22 +592,6 @@ class TestViewsWidgets(WebTestCase):
             '.vs-row', has=page.get_by_text('Widget Alpha', exact=True))
         expect(alpha_row.get_by_text('02:00', exact=True)).to_be_visible()
         expect(page.locator('.vs-tree-total-page')).to_have_text('02:00')
-        filters = page.locator('details.vs-filter-popup')
-        filters.locator('summary').click()
-        filters.get_by_placeholder('Time Delta', exact=True).fill('1h60m')
-        filters.get_by_role('button', name='Find').click()
-        expect(page.locator('.vs-row')).to_have_count(1)
-        expect(alpha_row).to_be_visible()
-        search = page.locator('.vs-search-toolbar .vs-search-input')
-        for query, count in [('"Time Delta": >2h', 0),
-                ('"Time Delta": "02:00"', 1), ('', 3)]:
-            search.fill(query)
-            with page.expect_response(lambda response: (
-                    response.request.method == 'POST'
-                    and response.url.endswith('/search'))):
-                search.press('Enter')
-            expect(page.locator('.vs-row')).to_have_count(count)
-        matrix_tab = page.get_by_role('tab', name='Cassini Widget Matrix', exact=True)
         groups = alpha_row.locator('[data-relation-label="Many to Many"]')
         group_names = ['Widget Group One', 'Widget Group Two', 'Widget Group Zero']
         expect(groups).to_have_text(', '.join(group_names))
@@ -631,6 +616,7 @@ class TestViewsWidgets(WebTestCase):
         page.locator('.vs-tab-active .vs-tab-close').click()
         expect(page.locator('#workspace-tabs .vs-tab')).to_have_count(2)
         matrix_tab.click()
+        expect(matrix_tab).to_have_attribute('aria-selected', 'true')
         children = alpha_row.locator('[data-relation-label="One to Many"]')
         expect(children).to_have_text('(4)')
         children.click(modifiers=['Control'])
@@ -642,6 +628,7 @@ class TestViewsWidgets(WebTestCase):
         page.locator('.vs-tab-active .vs-tab-close').click()
         expect(page.locator('#workspace-tabs .vs-tab')).to_have_count(2)
         matrix_tab.click()
+        expect(matrix_tab).to_have_attribute('aria-selected', 'true')
         gamma = page.locator('.vs-row', has=page.get_by_text('Widget Gamma', exact=True))
         expect(page.locator('.vs-row')).to_have_count(3)
         expect(gamma).to_contain_text('Only child')
@@ -653,6 +640,7 @@ class TestViewsWidgets(WebTestCase):
             page.locator('.vs-tab-active .vs-tab-close').click()
             expect(page.locator('#workspace-tabs .vs-tab')).to_have_count(2)
             matrix_tab.click()
+            expect(matrix_tab).to_have_attribute('aria-selected', 'true')
         beta = page.locator('.vs-row', has=page.get_by_text('Widget Beta', exact=True))
         expect(beta.locator('[data-relation-label="One to Many"]')).to_have_text(
             'Beta Child One, Beta Child Two')
@@ -701,7 +689,27 @@ class TestViewsWidgets(WebTestCase):
         page.locator('.vs-tab-active .vs-tab-close').click()
         expect(page.locator('#workspace-tabs .vs-tab')).to_have_count(2)
         matrix_tab.click()
+        expect(matrix_tab).to_have_attribute('aria-selected', 'true')
         expect(alpha_row).to_be_visible()
+
+        # Exercise filtering after navigating relations so every return to
+        # the matrix starts from the original unfiltered list.
+        filters = page.locator('details.vs-filter-popup')
+        filters.locator('summary').click()
+        filters.get_by_placeholder('Time Delta', exact=True).fill('1h60m')
+        filters.get_by_role('button', name='Find').click()
+        expect(page.locator('.vs-row')).to_have_count(1)
+        expect(alpha_row).to_be_visible()
+        search = page.locator('.vs-search-toolbar .vs-search-input')
+        for query, count in [('"Time Delta": >2h', 0),
+                ('"Time Delta": "02:00"', 1), ('', 3)]:
+            search.fill(query)
+            with page.expect_response(lambda response: (
+                    response.request.method == 'POST'
+                    and response.url.endswith('/search'))):
+                search.press('Enter')
+            expect(page.locator('.vs-row')).to_have_count(count)
+
         local_search_border = page.locator(
             '.vs-search-toolbar .vs-search-input').evaluate(
                 '''element => {
@@ -2077,6 +2085,7 @@ class TestViewsWidgets(WebTestCase):
         bars = [page.locator(selector) for selector in (
             '.vs-header', '#workspace-tabs', '#active-panel .vs-toolbar')]
         # Let the calendar and mobile layout settle before scrolling.
+        expect(page.locator('#workspace')).to_have_attribute('data-compact', 'true')
         expect(page.locator('#cassini.vs-panel-none')).to_be_visible()
         expect(page.locator('.htmx-settling')).to_have_count(0)
         main.evaluate('''node => Promise.all(node.getAnimations({subtree: true})
