@@ -3599,6 +3599,10 @@ msgid "Trying to reconnect to the server…"
 msgstr "Intentando reconectar con el servidor…"
 
 msgctxt "xgettext:x:"
+msgid "Connection restored."
+msgstr "Se ha restablecido la conexión."
+
+msgctxt "xgettext:x:"
 msgid "Connection restored. Check whether the action went through."
 msgstr "Se ha restablecido la conexión. Comprueba si se ha completado la acción."
 

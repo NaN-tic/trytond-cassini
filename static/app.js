@@ -7042,6 +7042,11 @@
             event.detail.headers["HX-Current-URL"] = location.href.split("#")[0];
         }
         const log = event.detail.elt;
+        // Send the desired state so a lost response cannot toggle it back.
+        if (log.matches("[data-panel-option]") && event.detail.path.endsWith("/shell/panel")) {
+            event.detail.path = event.detail.path.replace(/panel$/,
+                log.getAttribute("aria-pressed") === "true" ? "none" : "menu");
+        }
         const click = event.detail.triggeringEvent;
         if (click?.type === "click" && (click.ctrlKey || click.metaKey || click.shiftKey) &&
                 log.matches('#workspace-tabs .vs-tab-title, [hx-post*="/open/menu/"]')) {
@@ -7295,7 +7300,30 @@
     let reconnectTimer;
     let reconnectDelay;
 
-    function connectionLost() {
+    let latestClick = 0;
+    let pendingNavigation;
+    let checkAction = false;
+
+    listen(document, "htmx:beforeSend", ({detail}) => {
+        if (detail.requestConfig.triggeringEvent?.type !== "click") return;
+        detail.requestConfig.clickId = ++latestClick;
+        pendingNavigation = null;
+    });
+
+    function connectionLost(detail) {
+        // Only replay navigation that sets a state or reuses a window.
+        // In particular, a menu entry can also launch a wizard or report.
+        const config = detail?.requestConfig;
+        if (config?.triggeringEvent?.type === "click" &&
+                !config.formData.has("new_tab") &&
+                detail.elt.matches("[data-panel-option], .vs-menu-toggle, .vs-menu-group, " +
+                    "[data-reuse-window], #workspace-tabs .vs-tab-title")) {
+            if (config.clickId === latestClick) {
+                pendingNavigation = {elt: detail.elt, target: detail.target};
+            }
+        } else {
+            checkAction = true;
+        }
         if (connectionNotice || lifetime.signal.aborted) return;
         // Keep this separate from transient HTMX notices and shell swaps.
         document.querySelector(".vs-connection-status")?.remove();
@@ -7315,7 +7343,15 @@
         const notice = connectionNotice;
         connectionNotice = null;
         notice.classList.remove("vs-reconnecting");
-        notice.textContent = tr("Connection restored. Check whether the action went through.");
+        const navigation = pendingNavigation;
+        pendingNavigation = null;
+        notice.textContent = checkAction
+            ? tr("Connection restored. Check whether the action went through.")
+            : tr("Connection restored.");
+        checkAction = false;
+        if (navigation?.elt.isConnected && navigation.target.isConnected) {
+            navigation.elt.click();
+        }
         window.setTimeout(() => notice.remove(), 5000);
     }
 
@@ -7337,7 +7373,7 @@
                 headers?.["X-Cassini-Conversation"] ||
                 elt?.matches(".vs-record-messages, [data-seen-url]")) return;
         if (!xhr?.status || unavailable.has(xhr.status)) {
-            connectionLost();
+            connectionLost(event.detail);
             return;
         }
         // Preserve application errors, but never display a proxy's HTML page.
