@@ -1953,11 +1953,27 @@
         syncChatWatch();
     }
 
+    function fitUserNotifications() {
+        const menu = document.querySelector("#user-menu-host > .vs-user-menu");
+        if (!menu || menu.hidden) return;
+        // Keep the device switch and actions visible, even when they wrap.
+        const items = menu.querySelectorAll(
+            ".vs-notification-item:has(> [role='menuitem'])");
+        for (const item of items) item.hidden = false;
+        for (let i = items.length - 1; i >= 0; i--) {
+            if (menu.scrollHeight <= menu.clientHeight) break;
+            items[i].hidden = true;
+        }
+    }
+
+    listen(window, "resize", fitUserNotifications);
+
     function syncShellState() {
         const app = document.getElementById("cassini");
         if (!app) {
             return;
         }
+        fitUserNotifications();
         syncWorkspaceUrl();
         syncChatWindows();
         if (compactLayout.matches) {
