@@ -78,7 +78,10 @@ def markdown_div(content, *, source=None, files=(), container=tags.div, **attrib
             if child.tail:
                 prose(child.tail, node)
 
+    screen_index = 0
+
     def element(node, preview):
+        nonlocal screen_index
         name = node.tag
         src = node.get('src', '')
         if files and (name == 'img' or (name == 'em' and not len(node)
@@ -127,7 +130,11 @@ def markdown_div(content, *, source=None, files=(), container=tags.div, **attrib
                         loader['hx-swap'] = 'innerHTML'
                         loader['class'] = 'vs-markdown-loader'
                         return
-                tags.pre(tags.code(body, cls='language-' + kind))
+                block = tags.pre(tags.code(body, cls='language-' + kind))
+                if kind == 'screen' and 'tab' in source:
+                    block['data-owner'] = source['tab']
+                    block['data-slot'] = str(screen_index)
+                    screen_index += 1
                 return
         options = {}
         if name == 'a' and (href := node.get('href')):
