@@ -6688,6 +6688,49 @@
         }, {once: true});
     }, true);
 
+    // Paint the previous form immediately, but only allow interaction
+    // with the server response. Keep previews out of HTMX processing.
+    const formPreviews = new Map();
+    listen(document, "htmx:beforeSend", event => {
+        const {elt, xhr, requestConfig} = event.detail;
+        const path = requestConfig.path;
+        if (/\/(save|delete|button|logout|company)(\/|$)/.test(path)) {
+            formPreviews.clear();
+            return;
+        }
+        if (elt.matches(".vs-tab-close")) {
+            formPreviews.delete(elt.closest(".vs-tab").dataset.tabId);
+            return;
+        }
+        const title = elt.matches("#workspace-tabs .vs-tab-title");
+        if (!title && !path.includes("/open/menu/")) return;
+        const panel = document.getElementById("active-panel");
+        const screen = panel?.firstElementChild;
+        if (!screen || panel.inert || panel.style.display === "none") return;
+        formPreviews.delete(screen.dataset.tab);
+        if (screen.dataset.view === "form" &&
+                document.querySelector(".vs-tab-active .vs-tab-close[data-clean-tab]") &&
+                !panel.querySelector('iframe, video, canvas, input[type="password"], .vs-record-chat')) {
+            const copy = panel.cloneNode(true);
+            copy.removeAttribute("id");
+            copy.inert = true;
+            copy.setAttribute("hx-disable", "");
+            formPreviews.set(screen.dataset.tab, copy);
+            if (formPreviews.size > 5) formPreviews.delete(formPreviews.keys().next().value);
+        }
+        if (!title || requestConfig.formData.has("new_tab")) return;
+        const id = elt.closest(".vs-tab").dataset.tabId;
+        const preview = formPreviews.get(id);
+        if (!preview || id === screen.dataset.tab) return;
+        formPreviews.delete(id);
+        panel.style.display = "none";
+        panel.after(preview);
+        xhr.addEventListener("loadend", () => {
+            preview.remove();
+            panel.style.removeProperty("display");
+        }, {once: true});
+    });
+
     listen(document, "htmx:beforeSend", function (event) {
         const {elt, xhr} = event.detail;
         if (!elt.matches('.vs-tab-close, [data-shortcut-action="close"]')) return;
