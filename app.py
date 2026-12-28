@@ -4529,6 +4529,8 @@ class Menu(CassiniEndpoint):
                                 hx_post=OpenMenu.url(menu=menu_id),
                                 hx_target='#workspace',
                                 hx_swap='outerHTML'))
+                        if action.startswith('ir.action.act_window,'):
+                            action_tag['data-reuse-window'] = 'true'
                         action_tag['class'] = 'vs-menu-action vs-value'
                         action_tag['title'] = label
                         with action_tag:

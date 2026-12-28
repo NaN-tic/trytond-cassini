@@ -36,17 +36,27 @@ class TestMultipleTabs(WebTestCase):
     @browser()
     def test(self, page: Page):
         self.login(page)
+        status = page.locator('.vs-connection-status')
+
+        def lose_response(route):
+            self.assertTrue(route.fetch().ok)
+            route.abort()
+
+        # The server already opened the panel. Retrying must leave it open.
+        page.route('**/shell/menu', lose_response, times=1)
         page.locator('[data-panel-option="menu"]').click()
+        expect(status).to_have_text('Trying to reconnect to the server…')
+        expect(status).to_have_text('Connection restored.')
+        expect(page.locator('#menu-tree')).to_be_visible()
 
         menu = page.get_by_role(
             'button', name='Companies', exact=True)
-        # A failed click must give feedback without replaying the action.
-        status = page.locator('.vs-connection-status')
+        # Permission errors are final.
         page.route('**/open/menu/*', lambda route: route.fulfill(
                 status=403, body='Permission denied'), times=1)
         menu.click()
         expect(page.locator('.vs-notice-error')).to_have_text('Permission denied')
-        expect(status).to_have_count(0)
+        expect(page.locator('.vs-reconnecting')).to_have_count(0)
 
         page.route('**/cassini/version', lambda route: route.fulfill(
                 status=503), times=1)
@@ -65,14 +75,20 @@ class TestMultipleTabs(WebTestCase):
         menu.click()
         expect(status).to_have_count(1)
         expect(status).to_have_text('Trying to reconnect to the server…')
-        expect(status).to_contain_text('Connection restored.')
+        expect(status).to_have_text('Connection restored.')
         expect(status).to_have_css('color', 'rgb(40, 116, 60)')
-        expect(page.locator('.vs-tab')).to_have_count(0)
+        expect(page.locator('.vs-tab')).to_have_count(1)
         expect(page.get_by_text('Gateway error')).to_have_count(0)
 
-        with page.expect_response(
-                lambda response: '/open/menu/' in response.url):
-            menu.click()
+        # A forced new tab cannot be replayed safely.
+        page.route('**/open/menu/*', lose_response, times=1)
+        menu.click(modifiers=['Control'])
+        expect(status).to_have_text('Trying to reconnect to the server…')
+        expect(status).to_contain_text('Check whether the action went through.')
+        expect(page.locator('.vs-tab')).to_have_count(1)
+        page.reload()
+        expect(page.locator('.vs-tab')).to_have_count(2)
+        page.locator('.vs-tab-close').last.click()
         expect(page.locator('.vs-tab')).to_have_count(1)
         opened = page.locator('#workspace-tabs .vs-tab')
         with page.expect_response('**/open/menu/*'):
