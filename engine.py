@@ -188,6 +188,8 @@ def chat_view(model, view_type, arch):
     # Accept layout and field selection, never actions or widget overrides.
     allowed = {'tree': {'editable'}, 'form': {'col'},
         'field': {'name', 'colspan'}, 'label': {'name'}, 'newline': set()}
+    if view_type == 'tree':
+        allowed['field'].add('optional')
     if (not root.findall('field') or root.getprevious() is not None
             or root.getnext() is not None):
         return
@@ -204,7 +206,7 @@ def chat_view(model, view_type, arch):
                 or set(node.attrib) - allowed[node.tag]):
             return
         for key, value in node.attrib.items():
-            if key == 'editable' and value not in ('0', '1'):
+            if key in ('editable', 'optional') and value not in ('0', '1'):
                 return
             if key in ('col', 'colspan') and not (
                     value.isdecimal() and len(value) <= 2 and int(value)):
@@ -248,6 +250,11 @@ class CassiniEngine:
             for tab in list(self.interface.tabs):
                 if not self.can_read_tab(tab):
                     self.interface.close(tab['id'])
+                    continue
+                trees = tab.get('document_trees', {})
+                for slot, tree in list(trees.items()):
+                    if not self.can_read_tab(tree):
+                        del trees[slot]
 
     def readable_model(self, name):
         Model = self.pool.get(name)
@@ -2006,6 +2013,8 @@ class CassiniEngine:
         tab['history'] = bool(getattr(Model, '_history', False))
         tab['access'] = ModelAccess.get_access(
             [tab['model']])[tab['model']]
+        if tab.get('document_tree'):
+            tab['access'] = dict(tab['access'], write=False, create=False, delete=False)
         context = self.context(decode_value(tab.get('context', {})))
         tab['search_context'] = encode_value(context)
         if not tab.get('active_only', True):

@@ -183,6 +183,9 @@ class InterfaceState:
         for tab in self.tabs:
             if tab['id'] == tab_id:
                 return tab
+            for tree in tab.get('document_trees', {}).values():
+                if tree['id'] == tab_id:
+                    return tree
         return None
 
     @property

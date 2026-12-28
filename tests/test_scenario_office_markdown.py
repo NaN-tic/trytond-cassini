@@ -44,8 +44,12 @@ class TestOfficeMarkdown(WebTestCase):
                         'name': 'Direct Markdown', 'markdown': (
                             '# Direct report\n\n```screen\n'
                             '{"model":"ir.attachment","title":"Documents",'
+                            '"arch":"<tree><field name=\'name\'/>'
+                            '<field name=\'type\' optional=\'1\'/></tree>",'
+                            '"domain":[["name","in",["Markdown sample","Pixel.png"]]]}\n```'
+                            '\n\n```screen\n{"model":"ir.attachment","limit":1,'
                             '"arch":"<tree><field name=\'name\'/></tree>",'
-                            '"domain":[["name","ilike","Markdown sample%"]]}\n```'
+                            '"domain":[["name","in",["Markdown sample","Pixel.png"]]]}\n```'
                             '\n\n```screen\n{"model":"ir.attachment","view":"form",'
                             '"arch":"<form><label name=\'name\'/><field name=\'name\'/></form>",'
                             '"domain":[["name","=","Pixel.png"]]}\n```')}])
@@ -103,11 +107,57 @@ class TestOfficeMarkdown(WebTestCase):
         report_page = page.locator('[data-view="document"]')
         expect(report_page.locator('h1')).to_have_text('Direct report')
         screens = report_page.locator('.vs-document-screen')
-        expect(screens).to_have_count(2)
+        expect(screens).to_have_count(3)
         expect(screens.first.locator('col[data-column-field]')).to_have_count(1)
         expect(screens.first.locator('tbody').first).to_contain_text('Markdown sample')
         expect(screens.last.locator('[data-field="name"] input')).to_have_value('Pixel.png')
         expect(page.locator('.vs-tab')).to_have_count(3)
+        tree = screens.first
+        rows = tree.locator('tbody .vs-row')
+        expect(rows).to_have_count(2)
+        search = tree.locator('.vs-search-input')
+        search.fill('Pixel')
+        search.press('Enter')
+        expect(rows).to_have_count(1)
+        expect(rows).to_contain_text('Pixel.png')
+        search.fill('')
+        search.press('Enter')
+        expect(rows).to_have_count(2)
+        menu = tree.locator('.vs-column-popup > summary')
+        menu.click()
+        tree.locator('.vs-column-option input').check()
+        expect(tree.locator('col[data-column-field]')).to_have_count(2)
+        tree.get_by_role('checkbox', name='Select all records').check()
+        checked = tree.locator('tbody .vs-select-column input:checked')
+        expect(checked).to_have_count(2)
+        rows.filter(has_text='Pixel.png').get_by_role('checkbox').uncheck()
+        expect(checked).to_have_count(1)
+        page.evaluate("""() => Object.defineProperty(navigator, 'clipboard', {
+            value: {writeText: async text => {window.copied = text;}}
+        })""")
+        menu.click()
+        tree.get_by_role('menuitem', name='Copy Selected Records').click()
+        page.wait_for_function('() => Boolean(window.copied)')
+        copied = page.evaluate('window.copied')
+        self.assertIn('Markdown sample', copied)
+        self.assertNotIn('Pixel.png', copied)
+        menu.click()
+        tree.locator('.vs-column-option input').uncheck()
+        expect(tree.locator('col[data-column-field]')).to_have_count(1)
+        expect(checked).to_have_count(1)
+        paged = screens.nth(1)
+        expect(paged.locator('tbody .vs-row')).to_have_count(1)
+        paged.get_by_role('checkbox', name='Select all records').check()
+        paged.get_by_role('button', name='Select all 2 records').click()
+        expect(paged.locator('[data-selected-count]')).to_have_attribute(
+            'data-selected-count', '2')
+        page.evaluate('window.copied = null')
+        paged.locator('.vs-column-popup > summary').click()
+        paged.get_by_role('menuitem', name='Copy Selected Records').click()
+        page.wait_for_function('() => Boolean(window.copied)')
+        self.assertCountEqual(page.evaluate('window.copied').splitlines(),
+            ['"Markdown sample"', '"Pixel.png"'])
+        expect(checked).to_have_count(1)
         screens.first.get_by_role('button', name='Open tab').click()
         expect(page.locator('.vs-tab')).to_have_count(4)
         expect(page.locator('#active-panel col[data-column-field]')).to_have_count(1)

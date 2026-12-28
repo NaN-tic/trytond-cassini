@@ -521,6 +521,9 @@ def screen_response(engine, tab, all_out_of_band=False):
 def toolbar_state_fragments(interface, tab, *, view=None, root=None):
     if tab.get('relation_modal'):
         return []
+    if tab.get('document_tree'):
+        return [Fragment('toolbar-heading-state-' + tab['id'],
+                ViewRenderer(interface).document_selection(tab))]
     heading, actions = ViewRenderer(interface).toolbar(
         tab, state_only=True, view=view, root=root)
     return [
@@ -4076,20 +4079,34 @@ class DocumentScreen(CassiniEndpoint):
                 engine.save()
                 return workspace_response(engine, {
                         'HX-Push-Url': active_workspace_url(engine)})
-            # The preview lives only for this request, outside the user's tabs.
+            # Keep previews out of the tab strip. Each tree needs its own
+            # window state for subsequent search and selection requests.
+            owner = engine.interface.get_tab(params.get('owner'))
+            slot = params.get('slot', '')
+            if kind == 'tree' and (not owner or owner.get('document_tree')
+                    or (owner.get('kind') != 'document'
+                        and owner.get('model') != 'ir.attachment')
+                    or not slot.isdecimal()):
+                raise ValueError(_('Invalid shared tab'))
             active = engine.interface.data['active_tab']
             count = len(engine.interface.tabs)
             try:
                 tab = engine._open_window(action, {}, {}, reuse=False, chat_arches=arches)
                 tab['access'] = dict(tab['access'], write=False, create=False, delete=False)
                 renderer = ViewRenderer(engine.interface)
-                view = decode_value(tab['view'])
-                render = {'tree': renderer.tree, 'form': renderer.form,
-                    'list-form': renderer.list_form, 'calendar': renderer.calendar}
-                content = render[kind](tab, view)
+                if kind == 'tree':
+                    tab['document_tree'] = True
+                    content = renderer.screen(tab)
+                else:
+                    render = {'form': renderer.form, 'list-form': renderer.list_form,
+                        'calendar': renderer.calendar}
+                    content = render[kind](tab, decode_value(tab['view']))
             finally:
                 engine.interface.data['active_tab'] = active
                 del engine.interface.tabs[count:]
+            if kind == 'tree':
+                owner.setdefault('document_trees', {})[slot] = tab
+                engine.save()
         with section(cls='vs-document-screen') as block:
             with header():
                 strong(action['name'])
@@ -4098,8 +4115,11 @@ class DocumentScreen(CassiniEndpoint):
                         hx_vals=json.dumps({'definition': source, 'open_screen': '1'}),
                         hx_target='#workspace', hx_swap='outerHTML'):
                     icon('arrow-right')
-            with div(cls='vs-document-preview'):
-                div(content, inert=True, hx_disable='true')
+            with div(cls='vs-document-preview') as preview:
+                if kind == 'tree':
+                    preview.add(content)
+                else:
+                    div(content, inert=True, hx_disable='true')
         return html_response(block)
 
 
