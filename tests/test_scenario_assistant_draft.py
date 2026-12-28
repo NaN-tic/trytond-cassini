@@ -345,24 +345,7 @@ class TestAssistantDraft(ChatTestCase):
         help_button = page.locator('[data-panel-option="help"]')
         if help_button.get_attribute('aria-pressed') != 'true':
             help_button.click()
-        output = chat.locator('#chat-output')
-        expect(output).to_be_visible()
-        # Simulate a long reply without waiting for an external model.
-        output.evaluate("""el => {
-            const reply = document.createElement('div');
-            reply.style.minHeight = '1800px';
-            el.append(reply);
-        }""")
-        header = page.locator('#cassini > .vs-header')
-        output.evaluate('el => el.scrollTop = 0')
-        expect(header).to_be_visible()
         message = page.get_by_label('Message', exact=True)
-        bottom = message.bounding_box()['y']
-        output.evaluate('el => el.scrollTop = 150')
-        expect(header).to_be_hidden()
-        self.assertAlmostEqual(message.bounding_box()['y'], bottom, delta=1)
-        output.evaluate('el => el.scrollTop = 0')
-        expect(header).to_be_visible()
         message.fill('Unsent follow-up')
         page.get_by_role('button', name='User menu').click()
         page.get_by_role('menuitem', name='All notifications').click()

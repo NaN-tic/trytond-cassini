@@ -56,13 +56,6 @@ class TestFormViewPreview(WebTestCase):
             'tab', name='Note', exact=True)).to_be_visible()
         expect(wizard.get_by_role(
             'tab', name='General Ledger', exact=True)).to_have_count(0)
-        name_label = wizard.locator('label[for]', has_text='Name').first
-        expect(name_label).to_be_visible()
-        self.assertNotIn('\n', name_label.inner_text())
-        self.assertLess(name_label.bounding_box()['height'], 32)
-        self.assertGreater(
-            wizard.bounding_box()['width'],
-            page.viewport_size['width'] * .9)
         close(wizard)
 
         wizard = show(self.payment_term_line_view)

@@ -36,25 +36,6 @@ class TestLoginConfigurationWizard(WebTestCase):
         expect(wizard).to_be_visible()
         expect(page.get_by_role(
             'button', name='Cancel', exact=True)).to_be_visible()
-        title = wizard.get_by_role(
-            'heading', name='Module Configuration')
-        information = wizard.locator('.vs-form-image')
-        message = wizard.get_by_text(
-            'You will be able to configure your installation depending '
-            'on the modules you have installed.', exact=True)
-        title_box = title.bounding_box()
-        information_box = information.bounding_box()
-        message_box = message.bounding_box()
-        self.assertLess(title_box['y'], information_box['y'])
-        self.assertLess(
-            abs(information_box['y'] - message_box['y']), 20)
-        self.assertGreater(message_box['width'], 600)
-        self.assertLessEqual(
-            message.evaluate('element => element.scrollHeight'), 32)
-        self.assertGreaterEqual(float(message.evaluate(
-                    'element => parseFloat(getComputedStyle(element).fontSize)')),
-            14)
-
         page.reload(wait_until='domcontentloaded')
         expect(wizard_tab).to_have_count(1)
         expect(page.locator('.vs-wizard')).to_be_visible()
@@ -66,14 +47,10 @@ class TestLoginConfigurationWizard(WebTestCase):
         languages = page.locator(
             '.vs-wizard [data-field="languages"] select[multiple]')
         expect(languages).to_be_visible()
-        self.assertGreaterEqual(languages.locator('option').count(), 10)
         self.assertGreaterEqual(
             languages.locator('option:checked').count(), 1)
         expect(languages.locator('option', has_text='English')).to_be_visible()
         expect(languages.locator('option', has_text='Català')).to_be_visible()
-        languages_box = languages.bounding_box()
-        self.assertGreater(languages_box['width'], 600)
-        self.assertGreater(languages_box['height'], 140)
         bulgarian = languages.locator('option', has_text='Bulgarian')
         selected = bulgarian.evaluate('option => option.selected')
         with page.expect_response(

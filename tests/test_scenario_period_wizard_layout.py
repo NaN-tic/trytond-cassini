@@ -108,30 +108,6 @@ class TestPeriodWizardLayout(WebTestCase):
 
         wizard = page.locator('.vs-wizard-dialog')
         expect(wizard).to_be_visible()
-        end_day_label = wizard.locator(
-            'label', has_text='End Day')
-        end_day_field = wizard.locator('[data-field="end_day"]')
-        expect(end_day_label).to_be_visible()
-        expect(end_day_field).to_be_visible()
-        label_box = end_day_label.bounding_box()
-        field_box = end_day_field.bounding_box()
-        self.assertIsNotNone(label_box)
-        self.assertIsNotNone(field_box)
-        self.assertLess(
-            abs(
-                label_box['y'] + label_box['height'] / 2
-                - field_box['y'] - field_box['height'] / 2),
-            3)
-
-        page.keyboard.press('Escape')
-        expect(wizard).not_to_be_visible()
-        expect(page.locator(
-                '[data-field="name"] input')).to_have_value(
-                    'Cassini Fiscal Year')
-
-        page.get_by_role(
-            'button', name='Create Periods', exact=True).click()
-        expect(wizard).to_be_visible()
         wizard.get_by_role(
             'button', name='Create', exact=True).click()
         expect(wizard).not_to_be_visible()

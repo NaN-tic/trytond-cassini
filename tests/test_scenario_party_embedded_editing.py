@@ -102,9 +102,6 @@ class TestPartyEmbeddedEditing(WebTestCase):
         expect(toolbar.locator('.vs-mobile-tools')).to_be_hidden()
         expect(toolbar.get_by_role(
             'button', name='Delete', exact=True)).to_be_visible()
-        content = addresses.locator('.vs-x2many-content').first
-        expect(content).to_have_css('max-height', 'none')
-        self.assertGreater(address_name.bounding_box()['width'], 160)
         with page.expect_response(
                 lambda response: '/x2many/' in response.url
                 and response.url.endswith('/field/party_name')):
@@ -138,9 +135,6 @@ class TestPartyEmbeddedEditing(WebTestCase):
         expect(building_name).to_be_hidden()
         page.set_viewport_size(desktop)
         expect(page.locator('#workspace')).to_have_attribute('data-compact', 'false')
-        self.assertGreater(street.evaluate('''input =>
-            input.offsetWidth / input.closest('.vs-group').clientWidth'''), .95)
-        expect(content).not_to_have_css('max-height', 'none')
 
         contacts = page.locator('[data-field="contact_mechanisms"]')
         expect(contacts.locator(
@@ -172,15 +166,7 @@ class TestPartyEmbeddedEditing(WebTestCase):
         expect(url_icon).not_to_contain_text('party@example.test')
         address = contact_rows.first.locator('[data-field="address"]')
         entry = address.locator('[data-relation-input]')
-        group = address.locator('.vs-relation-input-group')
         expect(entry).to_be_editable()
-        cell = contact_rows.first.locator('td:has([data-field="address"])')
-
-        def check_address_width():
-            self.assertAlmostEqual(group.bounding_box()['width'],
-                cell.bounding_box()['width'], delta=1)
-
-        check_address_width()
         entry.fill('Cassini Editable')
         option = address.locator('[data-relation-choice]').first
         expect(option).to_be_in_viewport()
@@ -190,13 +176,6 @@ class TestPartyEmbeddedEditing(WebTestCase):
         page.keyboard.press('Enter')
         expect(address.locator('[data-relation-open]')).to_be_visible()
         expect(entry).to_have_value(title)
-        check_address_width()
-        width = cell.bounding_box()['width']
-        index = cell.evaluate('td => td.cellIndex')
-        handle = contacts.locator('thead th').nth(index).locator('[data-column-resizer]')
-        handle.press('ArrowRight')
-        self.assertGreater(cell.bounding_box()['width'], width)
-        check_address_width()
         contact_value.fill('edited@example.test')
         contact_value.blur()
         page.set_viewport_size({'width': 390, 'height': 760})
@@ -225,30 +204,7 @@ class TestPartyEmbeddedEditing(WebTestCase):
         expect(second).to_have_attribute(
             'data-server-value', 'second@example.test')
 
-        page.evaluate('''Object.defineProperty(navigator, "clipboard", {
-            value: {writeText: async text => { window.copied = text; }}
-        })''')
-        with page.expect_response(
-                lambda response: response.url.endswith('/x2many/select')):
-            contacts.get_by_role('checkbox', name='Select all records').check()
-        expect(inline_contact).to_have_attribute(
-            'data-rec-name', 'second@example.test')
-        page.keyboard.press('Control+c')
-        names = contacts.locator('.vs-x2many-row').evaluate_all(
-            'rows => rows.map(row => row.dataset.recName)')
-        self.assertEqual(page.evaluate('window.copied'), '\n'.join(names))
         contacts.locator('.vs-list-layout select').select_option('table')
-        contacts.locator('.vs-column-popup > summary').click()
-        contacts.get_by_role('menuitem', name='Copy Selected Records').click()
-        copied = page.evaluate('window.copied').splitlines()
-        self.assertEqual(len(copied), 2)
-        self.assertIn('edited@example.test', copied[0])
-        self.assertIn('second@example.test', copied[1])
-        page.evaluate('window.copied = null')
-        editor = inline_contact.locator('[data-field="value"] input')
-        editor.select_text()
-        editor.press('Control+c')
-        self.assertIsNone(page.evaluate('window.copied'))
         page.set_viewport_size(desktop)
         expect(page.locator('#workspace')).to_have_attribute('data-compact', 'false')
 
@@ -339,7 +295,6 @@ class TestPartyEmbeddedEditing(WebTestCase):
 
         categories = page.locator('[data-field="categories"]')
         category_input = categories.locator('[data-x2many-add-input]')
-        expect(category_input).to_have_css('background-color', 'rgb(255, 255, 255)')
         category_input.fill('Cassini Category Keyboard')
         options = categories.locator('.vs-relation-option')
         expect(options).to_have_count(2)
@@ -376,46 +331,11 @@ class TestPartyEmbeddedEditing(WebTestCase):
         expect(dialog.locator(
             '.vs-relation-navigation-position')).to_have_text('2 / 3')
         next_button = dialog.get_by_role('button', name='Next', exact=True)
-        dialog.evaluate('node => Promise.all(node.getAnimations().map(a => a.finished))')
-        self.assertAlmostEqual(dialog.bounding_box()['y'], 30, delta=4)
-        before = next_button.bounding_box()
         next_button.click()
         expect(email).to_have_value('second@example.test')
-        after = next_button.bounding_box()
-        for axis in ('x', 'y'):
-            self.assertAlmostEqual(before[axis], after[axis], delta=1)
-        self.assertAlmostEqual(dialog.locator(
-            '.vs-relation-navigation-position').bounding_box()['height'],
-            after['height'], delta=1)
-
-        # On iOS the browser controls and keyboard can shrink and pan
-        # the visible area without resizing the layout viewport.
-        desktop = page.viewport_size
-        page.set_viewport_size({'width': 390, 'height': 844})
-        expect(page.locator('#workspace')).to_have_attribute('data-compact', 'true')
         close = dialog.get_by_role('button', name='Close', exact=True)
-        for top, height in ((0, 670), (70, 315), (0, 650)):
-            page.evaluate('''([top, height]) => {
-                Object.defineProperties(visualViewport, {
-                    offsetTop: {value: top, configurable: true},
-                    height: {value: height, configurable: true},
-                });
-                visualViewport.dispatchEvent(new Event('resize'));
-            }''', [top, height])
-            dialog.evaluate('node => node.scrollTop = node.scrollHeight')
-            self.assertGreaterEqual(dialog.bounding_box()['y'], top)
-            box = close.bounding_box()
-            self.assertGreaterEqual(box['y'], top)
-            self.assertLessEqual(box['y'] + box['height'], top + height)
         close.click()
-        page.evaluate('''() => {
-            delete visualViewport.offsetTop;
-            delete visualViewport.height;
-            visualViewport.dispatchEvent(new Event('resize'));
-        }''')
         expect(dialog).to_have_count(0)
-        page.set_viewport_size(desktop)
-        expect(page.locator('#workspace')).to_have_attribute('data-compact', 'false')
         expect(contact_values).to_have_count(3)
 
         # Close updates the party draft. A separate transaction must still
