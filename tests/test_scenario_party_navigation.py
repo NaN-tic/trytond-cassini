@@ -154,6 +154,23 @@ class TestPartyNavigation(WebTestCase):
         page.get_by_role(
             'button', name='Customer addresses', exact=True).click()
         expect(screen).to_have_attribute('data-view', 'tree')
+        # The last form is visible even before the activation responds.
+        titles = page.locator('#workspace-tabs .vs-tab-title')
+        party_url = titles.first.get_attribute('hx-post')
+        pending = []
+        page.route('**' + party_url, pending.append, times=1)
+        with page.expect_request('**' + party_url):
+            titles.first.click()
+        preview = page.locator('.vs-active-panel[inert]')
+        expect(preview).to_be_visible()
+        expect(preview.locator(
+            '[data-field="city"] input')).to_have_value('Girona')
+        with page.expect_response('**' + party_url):
+            pending[0].continue_()
+        expect(preview).to_have_count(0)
+        expect(city).to_have_value('Girona')
+        titles.last.click()
+        expect(screen).to_have_attribute('data-view', 'tree')
         with page.expect_response('**/select'):
             rows.first.get_by_role('checkbox', name='Select record').check()
         page.locator('.vs-window-title').click()
@@ -162,8 +179,12 @@ class TestPartyNavigation(WebTestCase):
             'button', name='Continue', exact=True).click()
         expect(rows).to_have_count(0)
 
-        titles = page.locator('#workspace-tabs .vs-tab-title')
-        titles.first.click()
+        page.route('**' + party_url, pending.append, times=1)
+        with page.expect_request('**' + party_url):
+            titles.first.click()
+        expect(preview).to_have_count(0)
+        with page.expect_response('**' + party_url):
+            pending[1].continue_()
         expect(name).to_have_value('Customer 001')
         expect(city).to_have_value('')
         expect(contacts.locator(
