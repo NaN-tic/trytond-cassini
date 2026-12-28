@@ -120,8 +120,10 @@ for sortable, filterable tables. A table takes a JSON object with ``columns``
 (title and field) and ``data`` (rows with scalar values). Field names are
 literal keys. The browser loads each library on demand and keeps the source
 visible if rendering fails. Cassini renders Markdown on the server with markdown-it-py.
-Live SQL charts and tables load independently through Voyager. Cassini serves
-Tabulator 6.3.1 and its MIT license from the tabulator-tables npm package.
+Live SQL charts and tables load independently through Voyager. The browser
+loads Plotly 4.3.1 from cdn.plot.ly and Tabulator 6.3.1 (JavaScript and CSS)
+from cdn.jsdelivr.net. When upgrading either library, update the version and
+the SHA-384 integrity hashes in static/app.js together.
 
 When ``nantic_connection`` is activated, the assistant talks directly to
 ``nantic.chat.conversation`` and sends the active model, current record,

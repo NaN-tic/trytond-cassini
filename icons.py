@@ -60,6 +60,15 @@ def calendar_mode_icon(mode):
         f'<path d="M7 2v5M17 2v5{lines[mode]}"/></svg>')
 
 
+def password_icon():
+    return raw(
+        '<svg class="vs-icon" viewBox="0 0 24 24" aria-hidden="true" '
+        'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">'
+        '<path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/>'
+        '<circle cx="12" cy="12" r="3"/>'
+        '<line x1="3" y1="3" x2="21" y2="21"/></svg>')
+
+
 def lock_icon(locked):
     center = 12 if locked else 9
     shackle = 'M7 10V7a5 5 0 0 1 10 0v3' if locked else 'M13 10V7a4.5 4.5 0 0 1 9 0v2'

@@ -129,6 +129,7 @@ class TestViewsWidgets(WebTestCase):
                         'binary_value': b'beta',
                         'binary_filename': 'beta.txt',
                         'char_value': 'Widget Beta',
+                        'password_value': 'beta-secret',
                         'currency_value': currency.id,
                         'date_value': cls.today,
                         'many2one_value': second_group.id,
@@ -533,7 +534,7 @@ class TestViewsWidgets(WebTestCase):
         profile = page.locator('.vs-hint-profile .vs-welcome-hint-label')
         expect(profile).to_have_css('white-space', 'pre')
         self.assertEqual(profile.inner_text(),
-            'Notifications\nPreferences and company\nLog out')
+            'Notifications\nPreferences\nLog out')
         welcome_title = page.get_by_role(
             'heading', name='What do you want to do?')
         self.assertLessEqual(
@@ -565,8 +566,9 @@ class TestViewsWidgets(WebTestCase):
         page.get_by_role(
             'button', name='Cassini Calendar', exact=True).click()
         expect(page.locator('#workspace-tabs .vs-tab')).to_have_count(2)
-        page.get_by_role(
-            'tab', name='Cassini Widget Matrix', exact=True).click()
+        matrix_tab = page.get_by_role('tab', name='Cassini Widget Matrix', exact=True)
+        matrix_tab.click()
+        expect(matrix_tab).to_have_attribute('aria-selected', 'true')
         expect(page.locator('.vs-row-current')).to_have_count(0)
         expect(page.get_by_role(
             'button', name='Show inactive records')).to_have_count(0)
@@ -591,22 +593,6 @@ class TestViewsWidgets(WebTestCase):
             '.vs-row', has=page.get_by_text('Widget Alpha', exact=True))
         expect(alpha_row.get_by_text('02:00', exact=True)).to_be_visible()
         expect(page.locator('.vs-tree-total-page')).to_have_text('02:00')
-        filters = page.locator('details.vs-filter-popup')
-        filters.locator('summary').click()
-        filters.get_by_placeholder('Time Delta', exact=True).fill('1h60m')
-        filters.get_by_role('button', name='Find').click()
-        expect(page.locator('.vs-row')).to_have_count(1)
-        expect(alpha_row).to_be_visible()
-        search = page.locator('.vs-search-toolbar .vs-search-input')
-        for query, count in [('"Time Delta": >2h', 0),
-                ('"Time Delta": "02:00"', 1), ('', 3)]:
-            search.fill(query)
-            with page.expect_response(lambda response: (
-                    response.request.method == 'POST'
-                    and response.url.endswith('/search'))):
-                search.press('Enter')
-            expect(page.locator('.vs-row')).to_have_count(count)
-        matrix_tab = page.get_by_role('tab', name='Cassini Widget Matrix', exact=True)
         groups = alpha_row.locator('[data-relation-label="Many to Many"]')
         group_names = ['Widget Group One', 'Widget Group Two', 'Widget Group Zero']
         expect(groups).to_have_text(', '.join(group_names))
@@ -631,6 +617,7 @@ class TestViewsWidgets(WebTestCase):
         page.locator('.vs-tab-active .vs-tab-close').click()
         expect(page.locator('#workspace-tabs .vs-tab')).to_have_count(2)
         matrix_tab.click()
+        expect(matrix_tab).to_have_attribute('aria-selected', 'true')
         children = alpha_row.locator('[data-relation-label="One to Many"]')
         expect(children).to_have_text('(4)')
         children.click(modifiers=['Control'])
@@ -642,6 +629,7 @@ class TestViewsWidgets(WebTestCase):
         page.locator('.vs-tab-active .vs-tab-close').click()
         expect(page.locator('#workspace-tabs .vs-tab')).to_have_count(2)
         matrix_tab.click()
+        expect(matrix_tab).to_have_attribute('aria-selected', 'true')
         gamma = page.locator('.vs-row', has=page.get_by_text('Widget Gamma', exact=True))
         expect(page.locator('.vs-row')).to_have_count(3)
         expect(gamma).to_contain_text('Only child')
@@ -653,6 +641,7 @@ class TestViewsWidgets(WebTestCase):
             page.locator('.vs-tab-active .vs-tab-close').click()
             expect(page.locator('#workspace-tabs .vs-tab')).to_have_count(2)
             matrix_tab.click()
+            expect(matrix_tab).to_have_attribute('aria-selected', 'true')
         beta = page.locator('.vs-row', has=page.get_by_text('Widget Beta', exact=True))
         expect(beta.locator('[data-relation-label="One to Many"]')).to_have_text(
             'Beta Child One, Beta Child Two')
@@ -701,7 +690,27 @@ class TestViewsWidgets(WebTestCase):
         page.locator('.vs-tab-active .vs-tab-close').click()
         expect(page.locator('#workspace-tabs .vs-tab')).to_have_count(2)
         matrix_tab.click()
+        expect(matrix_tab).to_have_attribute('aria-selected', 'true')
         expect(alpha_row).to_be_visible()
+
+        # Exercise filtering after navigating relations so every return to
+        # the matrix starts from the original unfiltered list.
+        filters = page.locator('details.vs-filter-popup')
+        filters.locator('summary').click()
+        filters.get_by_placeholder('Time Delta', exact=True).fill('1h60m')
+        filters.get_by_role('button', name='Find').click()
+        expect(page.locator('.vs-row')).to_have_count(1)
+        expect(alpha_row).to_be_visible()
+        search = page.locator('.vs-search-toolbar .vs-search-input')
+        for query, count in [('"Time Delta": >2h', 0),
+                ('"Time Delta": "02:00"', 1), ('', 3)]:
+            search.fill(query)
+            with page.expect_response(lambda response: (
+                    response.request.method == 'POST'
+                    and response.url.endswith('/search'))):
+                search.press('Enter')
+            expect(page.locator('.vs-row')).to_have_count(count)
+
         local_search_border = page.locator(
             '.vs-search-toolbar .vs-search-input').evaluate(
                 '''element => {
@@ -903,10 +912,36 @@ class TestViewsWidgets(WebTestCase):
         self.assertAlmostEqual(action_header.bounding_box()['width'],
             original_width, delta=1)
 
-        beta_row.get_by_text('Widget Beta', exact=True).click()
+        # Constrain the list so the sticky action covers the clicked row
+        # when the selection response lands between the two clicks.
+        select_all = page.get_by_role('checkbox', name='Select all records')
+        if not select_all.is_checked():
+            select_all.check()
+        select_all.uncheck()
+        expect(multiple_actions).to_have_count(0)
+        cell = beta_row.get_by_text('Widget Beta', exact=True)
+        cell.scroll_into_view_if_needed()
+        cell.evaluate("""cell => {
+            const wrap = cell.closest('.vs-table-wrap');
+            wrap.querySelector('tfoot').hidden = true;
+            wrap.scrollLeft = 0;
+            const box = cell.getBoundingClientRect();
+            const y = box.top + box.height / 2 - wrap.getBoundingClientRect().top;
+            wrap.style.overflow = 'auto';
+            wrap.style.maxHeight = (y + 46) + 'px';
+        }""")
+        box = cell.bounding_box()
+        x, y = box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
+        page.mouse.click(x, y)
         expect(beta_row.get_by_role(
                 'checkbox', name='Select record')).to_be_checked()
-        beta_row.get_by_text('Widget Beta', exact=True).dblclick()
+        expect(multiple_actions).to_be_attached()
+        self.assertTrue(multiple_actions.evaluate('''(bar, [x, y]) => {
+            const box = bar.querySelector('button').getBoundingClientRect();
+            return box.left < x && x < box.right && box.top < y && y < box.bottom;
+        }''', [x, y]))
+        page.mouse.down(click_count=2)
+        page.mouse.up(click_count=2)
         expect(page.locator('.vs-form')).to_be_visible()
         switch = page.get_by_label('Switch view')
         expect(switch).to_have_attribute('data-next-view', 'tree')
@@ -934,6 +969,18 @@ class TestViewsWidgets(WebTestCase):
         for widget_name in widget_names:
             expect(page.locator(
                     f'[data-widget="{widget_name}"]').first).to_be_visible()
+        password = page.locator('[data-field="password_value"]')
+        entry = password.locator('input')
+        expect(entry).to_have_attribute('type', 'password')
+        show = password.get_by_role('button', name='Show password')
+        self.assertLessEqual(show.bounding_box()['x'] + show.bounding_box()['width'],
+            entry.bounding_box()['x'] + entry.bounding_box()['width'])
+        show.click()
+        expect(entry).to_have_attribute('type', 'text')
+        expect(entry).to_have_value('beta-secret')
+        password.get_by_role('button', name='Hide password').press('Enter')
+        expect(entry).to_have_attribute('type', 'password')
+        expect(entry).to_have_value('beta-secret')
         page.emulate_media(color_scheme='dark')
         expect(page.locator(
             '[data-field="selection_value"] option[value=""]')).to_have_count(1)
@@ -2077,6 +2124,7 @@ class TestViewsWidgets(WebTestCase):
         bars = [page.locator(selector) for selector in (
             '.vs-header', '#workspace-tabs', '#active-panel .vs-toolbar')]
         # Let the calendar and mobile layout settle before scrolling.
+        expect(page.locator('#workspace')).to_have_attribute('data-compact', 'true')
         expect(page.locator('#cassini.vs-panel-none')).to_be_visible()
         expect(page.locator('.htmx-settling')).to_have_count(0)
         main.evaluate('''node => Promise.all(node.getAnimations({subtree: true})

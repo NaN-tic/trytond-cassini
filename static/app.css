@@ -481,6 +481,8 @@ a {
 
 .vs-user-menu-host > .vs-user-menu {
     width: 31rem;
+    max-height: calc(100dvh - 6rem);
+    overflow: clip;
 }
 
 .vs-user-menu {
@@ -1349,6 +1351,12 @@ button.vs-menu-group:focus-visible {
     height: 1rem;
 }
 
+@font-face {
+    font-family: Caveat;
+    src: url("caveat-latin-400.woff2") format("woff2");
+    font-display: swap;
+}
+
 .vs-welcome-hints {
     position: absolute;
     z-index: 1;
@@ -1362,17 +1370,15 @@ button.vs-menu-group:focus-visible {
     display: flex;
     flex-direction: column;
     align-items: center;
-    color: var(--vs-muted);
-    font-size: .82rem;
-    font-weight: 650;
-    letter-spacing: .02em;
+    color: var(--vs-icon-color);
+    font: 1.25rem/1.1 Caveat, cursive;
     opacity: .82;
 }
 
 .vs-welcome-arrow {
     width: 3.75rem;
     height: 6.25rem;
-    filter: drop-shadow(0 2px 6px rgb(97 115 111 / 35%));
+    filter: url("#vs-pencil");
 }
 
 .vs-welcome-hint-label {
@@ -1386,6 +1392,14 @@ button.vs-menu-group:focus-visible {
     transform: translateX(45px);
 }
 
+.vs-hint-menu .vs-welcome-arrow {
+    transform: rotate(10deg);
+}
+
+.vs-hint-menu .vs-welcome-hint-label {
+    left: -10px;
+}
+
 .vs-hint-help {
     left: calc(5.1rem - 25px);
     transform: translateX(-5px);
@@ -1396,7 +1410,7 @@ button.vs-menu-group:focus-visible {
 }
 
 .vs-hint-help .vs-welcome-hint-label {
-    left: 45px;
+    left: 55px;
 }
 
 .vs-hint-favorites {
@@ -1404,8 +1418,21 @@ button.vs-menu-group:focus-visible {
     transform: translateX(45px);
 }
 
+.vs-hint-favorites .vs-welcome-hint-label {
+    left: 20px;
+}
+
 .vs-hint-profile {
-    right: 1.5rem;
+    right: .25rem;
+}
+
+.vs-hint-company {
+    right: calc(10rem - 20px);
+    transform: translateX(50%);
+}
+
+.vs-hint-company .vs-welcome-hint-label {
+    transform: translate(-50px, -30px);
 }
 
 .vs-hint-profile .vs-welcome-hint-label {
@@ -1414,7 +1441,11 @@ button.vs-menu-group:focus-visible {
 }
 
 .vs-hint-profile .vs-welcome-arrow {
-    transform: rotate(15deg);
+    transform: translateX(20px) rotate(15deg);
+}
+
+.vs-hint-company .vs-welcome-arrow {
+    transform: translateX(40px) rotate(35deg);
 }
 
 .vs-hint-resize {
@@ -1426,7 +1457,13 @@ button.vs-menu-group:focus-visible {
 }
 
 .vs-hint-resize .vs-welcome-arrow {
-    transform: rotate(-115deg);
+    transform: translateX(7px) rotate(-115deg);
+}
+
+.vs-hint-resize .vs-welcome-hint-label {
+    margin-top: 0;
+    right: 30px;
+    bottom: calc(1.2rem + 35px);
 }
 
 .vs-panel-menu .vs-hint-menu,
@@ -2250,7 +2287,6 @@ button.vs-menu-group:focus-visible {
 
 svg.vs-icon,
 .vs-assistant-notify svg,
-.vs-welcome-arrow,
 .vs-window-title-caret,
 .vs-popup-caret {
     color: var(--vs-icon-color);
@@ -2638,6 +2674,40 @@ input.vs-input[type="checkbox"] {
     height: 100%;
     opacity: 0;
     cursor: pointer;
+}
+
+.vs-password {
+    position: relative;
+}
+
+.vs-password > input.vs-input {
+    padding-inline-end: 2rem;
+}
+
+.vs-password > input::-ms-reveal {
+    display: none;
+}
+
+.vs-password > button {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    display: grid;
+    width: 1.9rem;
+    place-items: center;
+    border: 0;
+    background: transparent;
+    color: var(--vs-muted);
+    cursor: pointer;
+}
+
+.vs-password > button:is(:hover, :focus-visible) {
+    color: var(--vs-primary);
+}
+
+.vs-password > input[type="password"] + button :is(line, .vs-hide),
+.vs-password > input[type="text"] + button .vs-show {
+    display: none;
 }
 
 .vs-url-widget {
@@ -3807,6 +3877,11 @@ textarea.vs-input {
 
 td > .vs-tree-content {
     display: flex;
+}
+
+.vs-tree-content > img.vs-tree-affix,
+.vs-tree-content > .vs-tree-affix:has(> .vs-icon) {
+    flex-shrink: 0;
 }
 
 .vs-tree-content > .vs-field-compact {
@@ -6322,6 +6397,7 @@ td > .vs-tree-content {
 /* Keep headers stationary as records, results or wizard steps change height. */
 .vs-relation-record-dialog,
 .vs-relation-search-dialog,
+.vs-preferences-dialog,
 .vs-wizard-dialog,
 .vs-translation-dialog,
 .vs-dict-picker {

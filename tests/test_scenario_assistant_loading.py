@@ -319,7 +319,6 @@ class TestAssistantLoading(ChatTestCase):
         self.addCleanup(config.set, 'bus', 'allow_subscribe',
             config.get('bus', 'allow_subscribe'))
         config.set('bus', 'allow_subscribe', 'True')
-        page.route('**/tabulator-tables@*/**', lambda route: route.abort())
         subscriptions = []
         page.route('**/bus', lambda route: subscriptions.append(route))
         global_message = 'Open the assistant from global search'
@@ -727,6 +726,10 @@ class TestAssistantLoading(ChatTestCase):
         plot = assistant.locator('.js-plotly-plot')
         expect(plot.locator('.barlayer .point')).to_have_count(4, timeout=20000)
         self.assertEqual(page.evaluate('window.Plotly.version'), '4.3.1')
+        plotly = page.locator(
+            'script[src="https://cdn.plot.ly/plotly-4.3.1.min.js"]')
+        expect(plotly).to_have_attribute('crossorigin', 'anonymous')
+        expect(plotly).to_have_attribute('integrity', re.compile(r'^sha384-'))
         legend = plot.locator('.legend')
         toggle = plot.locator('.modebar-btn[data-title="Show/Hide legend"]')
         expect(legend).to_have_count(0)
@@ -751,6 +754,12 @@ class TestAssistantLoading(ChatTestCase):
         table = assistant.locator('.tabulator')
         cells = table.locator('.tabulator-cell')
         expect(cells).to_have_text(['<b>Alpha</b>', 'Beta'])
+        tabulator = 'https://cdn.jsdelivr.net/npm/tabulator-tables@6.3.1/dist/'
+        for resource in (
+                page.locator(f'link[href="{tabulator}css/tabulator.min.css"]'),
+                page.locator(f'script[src="{tabulator}js/tabulator.min.js"]')):
+            expect(resource).to_have_attribute('crossorigin', 'anonymous')
+            expect(resource).to_have_attribute('integrity', re.compile(r'^sha384-'))
         expect(table.locator('b')).to_have_count(0)
         table.locator('.tabulator-header-filter input').press_sequentially(
             'Beta')

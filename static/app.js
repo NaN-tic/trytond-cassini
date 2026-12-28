@@ -15,6 +15,13 @@
         target.addEventListener(type, handler, {...settings, signal: lifetime.signal});
     }
 
+    listen(document, "click", ({target}) => {
+        const toggle = target.closest(".vs-password > button");
+        if (!toggle) return;
+        const input = toggle.previousElementSibling;
+        input.type = input.type === "password" ? "text" : "password";
+    });
+
     listen(document, "change", ({target}) => {
         const cell = target.closest(".vs-company-dialog td");
         if (!cell || target.matches("[data-relation-input]")) return;
@@ -678,12 +685,12 @@
     }
 
     function focusInitialForm(forceModal=false) {
-        const modalScreen = Array.from(document.querySelectorAll(
-            forceModal ? ".vs-modal-backdrop .vs-screen" :
-                ".vs-modal-backdrop " +
-                ".vs-screen[data-initial-focus='true']"))
-            .filter(isVisible).pop();
-        if (forceModal && !modalScreen) {
+        // A search dialog has no screen. Never refocus a form behind it.
+        const modal = Array.from(document.querySelectorAll(".vs-modal-backdrop"))
+            .filter(isVisible).at(-1);
+        const modalScreen = modal?.querySelector(forceModal ?
+            ".vs-screen" : ".vs-screen[data-initial-focus='true']");
+        if ((modal || forceModal) && !modalScreen) {
             return;
         }
         const screen = modalScreen || document.querySelector(
@@ -956,7 +963,13 @@
             if (!element) {
                 continue;
             }
-            if (element === active && element.disabled === incoming.disabled) {
+            if (element === active && element.matches("[data-record-editor]") &&
+                    requestElement?.dataset.shortcutAction === "save" &&
+                    element.value === element.dataset.serverValue) {
+                // A write may clear or normalize the submitted value. Restore
+                // focus on the new editor without restoring the old value.
+                focusState.value = null;
+            } else if (element === active && element.disabled === incoming.disabled) {
                 // Tab can reach the other half of a datetime before the
                 // response arrives. Keep any input already typed there.
                 if (event.detail.requestConfig?.parameters?.temporal_part &&
@@ -1945,11 +1958,27 @@
         syncChatWatch();
     }
 
+    function fitUserNotifications() {
+        const menu = document.querySelector("#user-menu-host > .vs-user-menu");
+        if (!menu || menu.hidden) return;
+        // Keep the device switch and actions visible, even when they wrap.
+        const items = menu.querySelectorAll(
+            ".vs-notification-item:has(> [role='menuitem'])");
+        for (const item of items) item.hidden = false;
+        for (let i = items.length - 1; i >= 0; i--) {
+            if (menu.scrollHeight <= menu.clientHeight) break;
+            items[i].hidden = true;
+        }
+    }
+
+    listen(window, "resize", fitUserNotifications);
+
     function syncShellState() {
         const app = document.getElementById("cassini");
         if (!app) {
             return;
         }
+        fitUserNotifications();
         syncWorkspaceUrl();
         syncChatWindows();
         if (compactLayout.matches) {
@@ -2983,7 +3012,7 @@
         });
     }
 
-    function loadExternalScript(source) {
+    function loadExternalScript(source, integrity) {
         const existing = document.querySelector(
             "script[src=\"" + CSS.escape(source) + "\"]");
         if (existing?.dataset.loaded === "true") {
@@ -3000,6 +3029,10 @@
                 reject(new Error(tr("The requested JavaScript library could not be loaded.")));
             }, {once: true});
             if (!existing) {
+                if (integrity) {
+                    script.crossOrigin = "anonymous";
+                    script.integrity = integrity;
+                }
                 script.src = source;
                 document.head.append(script);
             }
@@ -3023,7 +3056,8 @@
         }
         if (!plotlyPromise) {
             plotlyPromise = loadExternalScript(
-                "/cassini-static/plotly.min.js?v=" + clientVersion)
+                `https://cdn.plot.ly/plotly-${version}.min.js`,
+                "sha384-2dY9TdhIWbG8s33TJPPNN2Yo8Bn2ix8Ju4MmH3wjMYGsISIpKhitUz5QB1NO15i4")
                 .then(function () {
                     if (!window.Plotly?.newPlot || window.Plotly.version !== version) {
                         throw new Error(tr("Plotly could not be initialized."));
@@ -3865,15 +3899,19 @@
             if (!tabulatorPromise) {
                 const link = document.createElement("link");
                 link.rel = "stylesheet";
-                link.href = "/cassini-static/tabulator.min.css?v=" + clientVersion;
+                const base = "https://cdn.jsdelivr.net/npm/tabulator-tables@6.3.1/dist/";
+                link.crossOrigin = "anonymous";
+                link.integrity = "sha384-p6hY5g6BjbrEVoCLwj4gZMkotMaHdQrPkd4S0vRpErDxL9/kvjyaUIq/S9RAPQfL";
+                link.href = base + "css/tabulator.min.css";
                 const styles = new Promise((resolve, reject) => {
                     link.onload = resolve;
                     link.onerror = reject;
                     document.head.append(link);
                 });
                 tabulatorPromise = Promise.all([
-                    styles, loadExternalScript(
-                        "/cassini-static/tabulator.min.js?v=" + clientVersion),
+                    styles,
+                    loadExternalScript(base + "js/tabulator.min.js",
+                        "sha384-SKSq3cuuVWdfrjtLz9wNlqE0bMc903yMS5zGnFtwvfddplgxa1hywtiLyw1CbSHO"),
                 ]).catch(error => {
                     link.remove();
                     tabulatorPromise = null;
@@ -4692,6 +4730,17 @@
                     target: row.dataset.rowSelectTarget,
                     swap: row.dataset.rowSelectSwap,
                     values,
+                }).then(() => {
+                    // The sticky actions can land under the pointer between
+                    // clicks. Keep the row reachable for the double-click.
+                    if (selectionKind !== "screen" || event.type !== "click" ||
+                            !row.dataset.rowOpenUrl || !row.isConnected) return;
+                    const actions = row.closest(".vs-table-wrap")?.querySelector(
+                        ":scope > .vs-tree-multiple-actions");
+                    if (!actions || !actions.contains(
+                            document.elementFromPoint(event.clientX, event.clientY))) return;
+                    actions.style.visibility = "hidden";
+                    window.setTimeout(() => actions.style.removeProperty("visibility"), 400);
                 });
             }
             rowClickTimer = null;
@@ -5281,7 +5330,7 @@
             return (cell.hasAttribute("data-name-cell") && content ? content : cell).innerText;
         }
         const controls = field.querySelectorAll(
-            "input:not([type=hidden], [type=password], [type=file]), textarea, select");
+            "input:not([type=hidden], [type=password], .vs-password input, [type=file]), textarea, select");
         const values = [];
         for (const control of controls) {
             if (!control.getClientRects().length &&
@@ -6664,6 +6713,49 @@
         }, {once: true});
     }, true);
 
+    // Paint the previous form immediately, but only allow interaction
+    // with the server response. Keep previews out of HTMX processing.
+    const formPreviews = new Map();
+    listen(document, "htmx:beforeSend", event => {
+        const {elt, xhr, requestConfig} = event.detail;
+        const path = requestConfig.path;
+        if (/\/(save|delete|button|logout|company)(\/|$)/.test(path)) {
+            formPreviews.clear();
+            return;
+        }
+        if (elt.matches(".vs-tab-close")) {
+            formPreviews.delete(elt.closest(".vs-tab").dataset.tabId);
+            return;
+        }
+        const title = elt.matches("#workspace-tabs .vs-tab-title");
+        if (!title && !path.includes("/open/menu/")) return;
+        const panel = document.getElementById("active-panel");
+        const screen = panel?.firstElementChild;
+        if (!screen || panel.inert || panel.style.display === "none") return;
+        formPreviews.delete(screen.dataset.tab);
+        if (screen.dataset.view === "form" &&
+                document.querySelector(".vs-tab-active .vs-tab-close[data-clean-tab]") &&
+                !panel.querySelector('iframe, video, canvas, .vs-password, input[type="password"], .vs-record-chat')) {
+            const copy = panel.cloneNode(true);
+            copy.removeAttribute("id");
+            copy.inert = true;
+            copy.setAttribute("hx-disable", "");
+            formPreviews.set(screen.dataset.tab, copy);
+            if (formPreviews.size > 5) formPreviews.delete(formPreviews.keys().next().value);
+        }
+        if (!title || requestConfig.formData.has("new_tab")) return;
+        const id = elt.closest(".vs-tab").dataset.tabId;
+        const preview = formPreviews.get(id);
+        if (!preview || id === screen.dataset.tab) return;
+        formPreviews.delete(id);
+        panel.style.display = "none";
+        panel.after(preview);
+        xhr.addEventListener("loadend", () => {
+            preview.remove();
+            panel.style.removeProperty("display");
+        }, {once: true});
+    });
+
     listen(document, "htmx:beforeSend", function (event) {
         const {elt, xhr} = event.detail;
         if (!elt.matches('.vs-tab-close, [data-shortcut-action="close"]')) return;
@@ -6948,6 +7040,11 @@
             event.detail.headers["HX-Current-URL"] = location.href.split("#")[0];
         }
         const log = event.detail.elt;
+        // Send the desired state so a lost response cannot toggle it back.
+        if (log.matches("[data-panel-option]") && event.detail.path.endsWith("/shell/panel")) {
+            event.detail.path = event.detail.path.replace(/panel$/,
+                log.getAttribute("aria-pressed") === "true" ? "none" : "menu");
+        }
         const click = event.detail.triggeringEvent;
         if (click?.type === "click" && (click.ctrlKey || click.metaKey || click.shiftKey) &&
                 log.matches('#workspace-tabs .vs-tab-title, [hx-post*="/open/menu/"]')) {
@@ -7201,7 +7298,30 @@
     let reconnectTimer;
     let reconnectDelay;
 
-    function connectionLost() {
+    let latestClick = 0;
+    let pendingNavigation;
+    let checkAction = false;
+
+    listen(document, "htmx:beforeSend", ({detail}) => {
+        if (detail.requestConfig.triggeringEvent?.type !== "click") return;
+        detail.requestConfig.clickId = ++latestClick;
+        pendingNavigation = null;
+    });
+
+    function connectionLost(detail) {
+        // Only replay navigation that sets a state or reuses a window.
+        // In particular, a menu entry can also launch a wizard or report.
+        const config = detail?.requestConfig;
+        if (config?.triggeringEvent?.type === "click" &&
+                !config.formData.has("new_tab") &&
+                detail.elt.matches("[data-panel-option], .vs-menu-toggle, .vs-menu-group, " +
+                    "[data-reuse-window], #workspace-tabs .vs-tab-title")) {
+            if (config.clickId === latestClick) {
+                pendingNavigation = {elt: detail.elt, target: detail.target};
+            }
+        } else {
+            checkAction = true;
+        }
         if (connectionNotice || lifetime.signal.aborted) return;
         // Keep this separate from transient HTMX notices and shell swaps.
         document.querySelector(".vs-connection-status")?.remove();
@@ -7221,7 +7341,15 @@
         const notice = connectionNotice;
         connectionNotice = null;
         notice.classList.remove("vs-reconnecting");
-        notice.textContent = tr("Connection restored. Check whether the action went through.");
+        const navigation = pendingNavigation;
+        pendingNavigation = null;
+        notice.textContent = checkAction
+            ? tr("Connection restored. Check whether the action went through.")
+            : tr("Connection restored.");
+        checkAction = false;
+        if (navigation?.elt.isConnected && navigation.target.isConnected) {
+            navigation.elt.click();
+        }
         window.setTimeout(() => notice.remove(), 5000);
     }
 
@@ -7243,7 +7371,7 @@
                 headers?.["X-Cassini-Conversation"] ||
                 elt?.matches(".vs-record-messages, [data-seen-url]")) return;
         if (!xhr?.status || unavailable.has(xhr.status)) {
-            connectionLost();
+            connectionLost(event.detail);
             return;
         }
         // Preserve application errors, but never display a proxy's HTML page.
@@ -7490,7 +7618,8 @@
         }
     });
 
-    let clientVersion = document.querySelector('meta[name="cassini-version"]')?.content;
+    const versionMeta = document.querySelector('meta[name="cassini-version"]');
+    let clientVersion = versionMeta?.content;
     let pageLoaded = Number(document.querySelector('meta[name="cassini-loaded"]')?.content);
     let upgradePending = false;
     let checkingVersion = false;
@@ -7521,22 +7650,23 @@
         }
     }
 
-    async function stageAssets(version, staged) {
+    async function stageAssets(urls, staged) {
         // Load only Cassini's own assets. Keep the existing styles active
         // until every replacement has loaded successfully.
         const assets = document.head.querySelectorAll(
             'link[rel="stylesheet"][href^="/cassini-static/"], script[src^="/cassini-static/app.js?"]');
         await Promise.all(Array.from(assets, old => new Promise((resolve, reject) => {
+            const current = new URL(old.src || old.href);
+            const url = urls[current.pathname.split("/").pop()];
+            if (!url || current.href === new URL(url, document.baseURI).href) return resolve();
             const node = document.createElement(old.localName);
             if (node.tagName === "SCRIPT") {
                 node.dataset.cassiniStaged = "true";
-                node.src = "/cassini-static/app.js?v=" + encodeURIComponent(version);
+                node.src = url;
             } else {
                 node.rel = "stylesheet";
                 node.media = "not all";
-                const url = new URL(old.href);
-                url.searchParams.set("v", version);
-                node.href = url.href;
+                node.href = url;
             }
             node.onload = () => node.tagName === "SCRIPT" && !node.startCassini
                 ? reject(new Error("Cannot initialize Cassini")) : resolve();
@@ -7556,10 +7686,13 @@
             if (!response.ok || response.redirected) return;
             const page = new DOMParser().parseFromString(await response.text(), "text/html");
             const shell = page.getElementById("cassini");
-            const version = page.querySelector('meta[name="cassini-version"]')?.content;
+            const meta = page.querySelector('meta[name="cassini-version"]');
+            const version = meta?.content;
             const loaded = Number(page.querySelector('meta[name="cassini-loaded"]')?.content);
             if (!shell || !version || !loaded || loaded < pageLoaded) return;
-            if (version !== clientVersion) await stageAssets(version, staged);
+            if (version !== clientVersion) {
+                await stageAssets(JSON.parse(meta.dataset.assets), staged);
+            }
             if (!app.isConnected || snapshot !== interaction || document.hidden ||
                     busyScreen() || app.querySelector("[data-draft-pending]")) return;
 

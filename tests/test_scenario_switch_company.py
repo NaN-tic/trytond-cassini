@@ -76,6 +76,8 @@ class TestSwitchCompany(WebTestCase):
         trigger = page.get_by_role('button', name='Switch company')
         expect(page.locator('#user-menu-host')).to_be_visible()
         expect(trigger).to_have_count(0)
+        company_hint = page.locator('.vs-hint-company')
+        expect(company_hint).to_have_count(0)
         with Transaction().start(self.database, 1) as transaction:
             User = Pool().get('res.user')
             User.write([User(1)], {
@@ -85,6 +87,8 @@ class TestSwitchCompany(WebTestCase):
             transaction.commit()
         page.reload()
         expect(trigger).to_have_attribute('title', 'First Company')
+        expect(company_hint).to_be_visible()
+        expect(company_hint).to_have_text('Company')
         first_avatar = trigger.locator('img').get_attribute('src')
         self.assertIn(avatar_uuid, first_avatar)
         self.assertTrue(page.request.get(self.base_url + first_avatar).ok)

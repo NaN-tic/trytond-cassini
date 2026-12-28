@@ -27,13 +27,22 @@ SERVER_STARTED = time_ns() // 1_000_000
 
 # Use a content digest shared by all workers of the same deployment.
 _MODULE = Path(__file__).parent
-CLIENT_VERSION = hashlib.sha256(b''.join(
-        path.read_bytes() for path in [
-            *sorted(_MODULE.glob('*.py')),
-            *sorted((_MODULE / 'locale').glob('*.po')),
-            *sorted((_MODULE / 'static').glob('*.css')),
-            *sorted((_MODULE / 'static').glob('*.js')),
-            ])).hexdigest()[:16]
+# Serve the same bytes we hashed, even during an in-place deployment.
+ASSETS = {}
+ASSET_VERSIONS = {}
+_client_digest = hashlib.sha256()
+for _path in [
+        *sorted(_MODULE.glob('*.py')),
+        *sorted((_MODULE / 'locale').glob('*.po')),
+        *sorted((_MODULE / 'static').glob('*.css')),
+        *sorted((_MODULE / 'static').glob('*.js')),
+        ]:
+    _data = _path.read_bytes()
+    _client_digest.update(_data)
+    if _path.suffix in {'.js', '.css'}:
+        ASSETS[_path.name] = _data
+        ASSET_VERSIONS[_path.name] = hashlib.sha256(_data).hexdigest()[:16]
+CLIENT_VERSION = _client_digest.hexdigest()[:16]
 STATE_VERSION = 1
 WORKSPACE_SESSION_UNIQUE = (
     'cassini.msg_a_cassini_session_can_only_have_one_workspace_4bb90d57')

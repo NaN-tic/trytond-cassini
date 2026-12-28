@@ -39,6 +39,10 @@ class TestWebClient(WebTestCase):
             Group.create([{'name': 'Persistent Existing Group'}])
             Notification.create([{
                         'user': 1,
+                        'label': f'Older notification {i}',
+                        'description': 'Earlier activity',
+                        } for i in range(10)] + [{
+                        'user': 1,
                         'label': 'Cassini notification',
                         'description': 'Persistent notification menu',
                         }])
@@ -118,7 +122,20 @@ class TestWebClient(WebTestCase):
         trigger.click()
         status = trigger.locator('.vs-user-name')
         expect(status).to_be_visible()
-        expect(page.locator('.vs-notification-badge')).to_have_text('1')
+        expect(page.locator('.vs-notification-badge')).to_have_text('11')
+        menu = page.locator('#user-menu-host > .vs-user-menu')
+        items = menu.locator('.vs-notification-label:visible')
+        desktop = page.viewport_size
+        page.set_viewport_size({'width': 1280, 'height': 900})
+        expect(items).to_have_count(10)
+        page.set_viewport_size({'width': 1280, 'height': 400})
+        expect(items.nth(9)).to_be_hidden()
+        self.assertTrue(menu.evaluate(
+            'menu => menu.scrollHeight <= menu.clientHeight'))
+        expect(menu.get_by_role(
+            'menuitem', name='Preferences')).to_be_in_viewport()
+        expect(items.first).to_have_text('Cassini notification')
+        page.set_viewport_size(desktop)
         expect(page.get_by_text(
                 'Cassini notification', exact=True)).to_be_visible()
         with page.expect_response(
@@ -138,7 +155,7 @@ class TestWebClient(WebTestCase):
             'Cassini notification', exact=True).click()
         expect(page.locator('.vs-user-menu')).to_have_count(0)
         page.get_by_role('button', name='User menu').click()
-        expect(page.locator('.vs-notification-badge')).to_have_count(0)
+        expect(page.locator('.vs-notification-badge')).to_have_text('10')
         preferences = page.get_by_role(
             'menuitem', name='Preferences', exact=True)
         expect(preferences.locator("svg.vs-icon")).to_be_visible()
@@ -149,6 +166,8 @@ class TestWebClient(WebTestCase):
         close_tabs.get_by_role(
             'button', name='Close tabs and continue', exact=True).click()
         expect(page.locator('#preferences-title')).to_be_visible()
+        expect(page.locator('.vs-preferences-dialog')).to_have_js_property(
+            'offsetTop', 32)
         expect(page.locator('.vs-tab')).to_have_count(0)
         page.get_by_role('button', name='Cancel').click()
 

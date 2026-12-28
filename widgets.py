@@ -26,7 +26,7 @@ from trytond.tools.domain_inversion import (
 from trytond.transaction import (
     Transaction, check_access, inactive_records, without_check_access)
 
-from .icons import icon, list_layout_icon, toolbox_icon
+from .icons import icon, list_layout_icon, password_icon, toolbox_icon
 from .markdown_view import markdown_div
 from .search import date_format, domain_defaults, format_timedelta, to_local_datetime
 from .state import decode_value, encode_value
@@ -1007,9 +1007,19 @@ class WidgetRenderer:
                 widget, value, definition, attributes, common, readonly,
                 invisible)
 
+        if widget == 'password':
+            with div(cls='vs-password') as control:
+                common['spellcheck'] = 'false'
+                input_(type='password', value=stringify(value),
+                    autocomplete='off', **common)
+                with button(type='button', aria_controls=common['id']):
+                    password_icon()
+                    span(_('Show password'), cls='vs-visually-hidden vs-show')
+                    span(_('Hide password'), cls='vs-visually-hidden vs-hide')
+            return control
+
         if widget in self.text_widgets:
             input_type = {
-                'password': 'password',
                 'color': 'color',
                 'email': 'email',
                 'url': 'url',

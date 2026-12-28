@@ -1876,8 +1876,8 @@ msgid "Keep editing"
 msgstr "Continua editant"
 
 msgctxt "xgettext:x:"
-msgid "Notifications\nPreferences and company\nLog out"
-msgstr "Notificacions\nPreferències i empresa\nTanca la sessió"
+msgid "Notifications\nPreferences\nLog out"
+msgstr "Notificacions\nPreferències\nTanca la sessió"
 
 msgctxt "xgettext:x:"
 msgid "Choose a CSV file to import"
@@ -2840,6 +2840,14 @@ msgid "Send"
 msgstr "Envia"
 
 msgctxt "xgettext:x:"
+msgid "Hide password"
+msgstr "Amaga la contrasenya"
+
+msgctxt "xgettext:x:"
+msgid "Show password"
+msgstr "Mostra la contrasenya"
+
+msgctxt "xgettext:x:"
 msgid "Show active records"
 msgstr "Mostra registres actius"
 
@@ -3582,6 +3590,10 @@ msgstr "Llista"
 msgctxt "xgettext:x:"
 msgid "Trying to reconnect to the server…"
 msgstr "Intentant reconnectar amb el servidor…"
+
+msgctxt "xgettext:x:"
+msgid "Connection restored."
+msgstr "S’ha restablert la connexió."
 
 msgctxt "xgettext:x:"
 msgid "Connection restored. Check whether the action went through."

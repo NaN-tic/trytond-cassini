@@ -49,7 +49,7 @@ from .icons import fullscreen_icon, icon, manage_accounts_icon, theme_icon, tool
 from .i18n import javascript_translations
 from .search import date_format, to_local_datetime, to_server_datetime
 from .state import (
-    CLIENT_VERSION, Fragment, FragmentResponse, current_request,
+    ASSET_VERSIONS, CLIENT_VERSION, Fragment, FragmentResponse, current_request,
     decode_value, encode_value,
     normalize_htmx_markup, render_state_component)
 from .views import (
@@ -64,6 +64,9 @@ from .widgets import (
 
 APP_TYPE = 'cassini'
 STATIC = '/cassini-static'
+ASSET_URLS = {
+    name: f'{STATIC}/{name}?v={version}'
+    for name, version in ASSET_VERSIONS.items()}
 DASHBOARD_SHARE = re.compile(r'dashboard-([1-9][0-9]{0,17})')
 HELP_ICONS = '/cassini-help-icons/'
 CSV_ENCODINGS = tuple(sorted({
@@ -1490,7 +1493,8 @@ class PageLayout(CassiniComponent):
         document['class'] = 'dark' if theme == 'dark' else ''
         with document.head:
             meta(charset='utf-8')
-            meta(name='cassini-version', content=CLIENT_VERSION)
+            meta(name='cassini-version', content=CLIENT_VERSION,
+                data_assets=json.dumps(ASSET_URLS))
             meta(name='cassini-loaded', content=str(time_ns() // 1_000_000))
             meta(
                 name='viewport',
@@ -1544,20 +1548,20 @@ class PageLayout(CassiniComponent):
                         }
                     }());"""))
             link(rel='stylesheet',
-                href=STATIC + '/tailwind-output.css?v=' + CLIENT_VERSION)
+                href=ASSET_URLS['tailwind-output.css'])
             link(rel='stylesheet',
-                href=STATIC + '/app.css?v=' + CLIENT_VERSION)
+                href=ASSET_URLS['app.css'])
             link(
                 rel='manifest',
                 href=Pool().get('cassini.asset').url(
                     name='manifest.json'))
-            htmx = STATIC + '/htmx.min.js?v=' + CLIENT_VERSION
+            htmx = ASSET_URLS['htmx.min.js']
             if login:
-                script(src=STATIC + '/login.js?v=' + CLIENT_VERSION, defer=True)
+                script(src=ASSET_URLS['login.js'], defer=True)
                 link(rel='prefetch', href=htmx, **{'as': 'script'})
             else:
                 script(src=htmx, defer=True)
-                script(src=STATIC + '/app.js?v=' + CLIENT_VERSION, defer=True)
+                script(src=ASSET_URLS['app.js'], defer=True)
         document.body['class'] = 'vs-body'
         # Every Cassini mutation updates the same persistent workspace
         # document.  Keep browser requests in order as well as taking the
@@ -1647,8 +1651,7 @@ class LoginForm(CassiniComponent):
                                 cls='vs-button', data_authenticator='usb')
                             a(_('Cancel'), href=restart, id='cancel-login',
                                 cls='vs-button')
-                            script(src=STATIC + '/webauthn.js?v='
-                                + CLIENT_VERSION,
+                            script(src=ASSET_URLS['webauthn.js'],
                                 defer=True)
                             return page
                         else:
@@ -4526,6 +4529,8 @@ class Menu(CassiniEndpoint):
                                 hx_post=OpenMenu.url(menu=menu_id),
                                 hx_target='#workspace',
                                 hx_swap='outerHTML'))
+                        if action.startswith('ir.action.act_window,'):
+                            action_tag['data-reuse-window'] = 'true'
                         action_tag['class'] = 'vs-menu-action vs-value'
                         action_tag['title'] = label
                         with action_tag:
