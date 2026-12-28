@@ -1876,8 +1876,8 @@ msgid "Keep editing"
 msgstr "Seguir editando"
 
 msgctxt "xgettext:x:"
-msgid "Notifications\nPreferences and company\nLog out"
-msgstr "Notificaciones\nPreferencias y empresa\nCerrar sesión"
+msgid "Notifications\nPreferences\nLog out"
+msgstr "Notificaciones\nPreferencias\nCerrar sesión"
 
 msgctxt "xgettext:x:"
 msgid "Choose a CSV file to import"
