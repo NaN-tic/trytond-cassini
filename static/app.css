@@ -3981,7 +3981,7 @@ td > .vs-tree-content {
     gap: 1rem;
     width: min(32rem, 92vw);
     max-height: 85dvh;
-    margin: auto;
+    margin: 2rem auto 0;
     border: 0;
     color: var(--vs-ink);
 }
@@ -6319,8 +6319,12 @@ td > .vs-tree-content {
     width: min(max(72rem, 85vw), calc(100vw - 4rem));
 }
 
-/* Keep sibling navigation stationary as the form changes height. */
-.vs-o2m-dialog {
+/* Keep headers stationary as records, results or wizard steps change height. */
+.vs-relation-record-dialog,
+.vs-relation-search-dialog,
+.vs-wizard-dialog,
+.vs-translation-dialog,
+.vs-dict-picker {
     align-self: start;
 }
 
@@ -6965,6 +6969,10 @@ td > .vs-tree-content {
     .vs-confirm-host {
         inset-block: var(--vs-viewport-top, 0px) auto;
         height: var(--vs-viewport-height, 100dvh);
+    }
+
+    .vs-tree-relation-dialog[open] {
+        margin-top: max(.5rem, env(safe-area-inset-top));
     }
 
     .vs-modal-backdrop {

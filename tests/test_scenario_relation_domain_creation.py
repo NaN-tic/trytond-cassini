@@ -161,6 +161,7 @@ class TestRelationDomainCreation(WebTestCase):
         move_sequence.press('F3')
         sequence = page.locator('.vs-relation-record-dialog')
         expect(sequence.locator('.vs-form')).to_be_visible()
+        expect(sequence).to_have_js_property('offsetTop', 32)
         expect(sequence.locator('.vs-tree')).to_have_count(0)
         expect(sequence.locator(
             '[data-field="sequence_type"] '

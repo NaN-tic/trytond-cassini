@@ -6580,7 +6580,8 @@ class Translations(CassiniEndpoint):
                 return row[self.field] or ''
 
         with div(cls='vs-modal-backdrop') as backdrop:
-            with form(cls='vs-modal', role='dialog', aria_modal='true',
+            with form(cls='vs-modal vs-translation-dialog',
+                    role='dialog', aria_modal='true',
                     aria_label=_('Translate'), hx_target='#screen-' + self.tab,
                     hx_swap='outerHTML', hx_post=type(self).url(
                         tab=self.tab, record=self.record, field=self.field)):
