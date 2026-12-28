@@ -3,7 +3,7 @@ import re
 import unittest
 from unittest.mock import patch
 
-from proteus import config as pconfig
+from proteus import Model, Wizard, config as pconfig
 from trytond import __series__, backend
 from trytond.modules import get_modules
 from trytond.pool import Pool
@@ -18,20 +18,50 @@ from trytond.modules.voyager.tests.tools import activate_modules
 
 
 def _activate_modules(modules, database_name):
-    if backend.name != 'sqlite' or not test_tryton.DB_CACHE:
-        return activate_modules(modules, database_name)
-
     # Voyager needs a named database shared with the HTTP server threads.
-    # Cache only the activation, before Voyager sets the random password
+    # Cache the configured site before Voyager sets a random password
     # and before individual scenarios create their records.
-    key = f'cassini-web-{__series__}-' + '-'.join(sorted(modules))
-    with patch.object(test_tryton, 'DB_NAME', database_name):
-        if test_tryton.restore_db_cache(key):
-            with patch.dict(os.environ):
-                return pconfig.set_trytond(database=database_name)
-    config = activate_modules(modules, database_name)
-    with patch.object(test_tryton, 'DB_NAME', database_name):
-        test_tryton.backup_db_cache(key)
+    cache = backend.name == 'sqlite' and test_tryton.DB_CACHE
+    if cache:
+        key = f'cassini-site-{__series__}-' + '-'.join(sorted(modules))
+        with patch.object(test_tryton, 'DB_NAME', database_name):
+            if test_tryton.restore_db_cache(key):
+                with patch.dict(os.environ):
+                    return pconfig.set_trytond(database=database_name)
+
+    # Build each combination from the same clean Cassini database.
+    extra = set(modules) - {'cassini'}
+    if cache and extra:
+        config = _activate_modules(['cassini'], database_name)
+        Module = Model.get('ir.module', config=config)
+        records = Module.find([('name', 'in', sorted(extra))])
+        assert len(records) == len(extra)
+        pending = [m for m in records if m.state != 'activated']
+        if not pending:
+            return config
+        Module.click(pending, 'activate')
+        Wizard('ir.module.activate_upgrade', config=config).execute('upgrade')
+    else:
+        config = activate_modules(modules, database_name)
+
+    with Transaction().start(database_name, 1) as transaction:
+        pool = Pool()
+        ConfigItem = pool.get('ir.module.config_wizard.item')
+        Site = pool.get('www.site')
+        open_items = ConfigItem.search([('state', '=', 'open')])
+        if open_items:
+            ConfigItem.write(open_items, {'state': 'done'})
+        if not Site.search([('type', '=', 'cassini')]):
+            Site.create([{
+                        'name': 'Cassini',
+                        'type': 'cassini',
+                        'url': 'http://localhost/',
+                        }])
+        transaction.commit()
+
+    if cache:
+        with patch.object(test_tryton, 'DB_NAME', database_name):
+            test_tryton.backup_db_cache(key)
     return config
 
 
@@ -50,20 +80,6 @@ class WebTestCase(voyager.WebTestCase):
     def setUpClass(cls):
         with patch.object(voyager, 'activate_modules', _activate_modules):
             super().setUpClass()
-        with Transaction().start(cls.database, 1) as transaction:
-            pool = Pool()
-            ConfigItem = pool.get('ir.module.config_wizard.item')
-            Site = pool.get('www.site')
-            open_items = ConfigItem.search([('state', '=', 'open')])
-            if open_items:
-                ConfigItem.write(open_items, {'state': 'done'})
-            if not Site.search([('type', '=', 'cassini')]):
-                Site.create([{
-                            'name': 'Cassini',
-                            'type': 'cassini',
-                            'url': 'http://localhost/',
-                            }])
-            transaction.commit()
 
     def setUp(self):
         if backend.name == 'sqlite':

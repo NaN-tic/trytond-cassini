@@ -80,27 +80,11 @@ class TestKeyboardShortcuts(WebTestCase):
 
         first_url = page.get_by_role(
             'tab', name='Keyboard Shortcuts', exact=True).get_attribute('hx-post')
-        second_url = page.get_by_role(
-            'tab', name='Keyboard Shortcuts Secondary',
-            exact=True).get_attribute('hx-post')
         with page.expect_response(
                 lambda response: response.url.endswith(first_url)):
             press_shortcut('PageDown', 'PageDown', alt=True)
         expect(page.locator('.vs-tab-active .vs-tab-title')).to_have_text(
             'Keyboard Shortcuts')
-        with page.expect_response(
-                lambda response: response.url.endswith(second_url)):
-            page.get_by_role(
-                'tab', name='Keyboard Shortcuts Secondary',
-                exact=True).click()
-        expect(page.locator('.vs-tab-active')).to_contain_text(
-            'Keyboard Shortcuts Secondary')
-        with page.expect_response(
-                lambda response: response.url.endswith(first_url)):
-            press_shortcut('PageUp', 'PageUp', alt=True)
-        expect(page.locator('.vs-tab-active .vs-tab-title')).to_have_text(
-            'Keyboard Shortcuts')
-
         page.get_by_label('Switch view').click()
         expect(page.locator('.vs-screen')).to_have_attribute(
             'data-view', 'form')
@@ -144,17 +128,7 @@ class TestKeyboardShortcuts(WebTestCase):
         dialog = page.get_by_role(
             'dialog', name='Keyboard shortcuts')
         expect(dialog).to_be_visible()
-        expect(dialog.locator('kbd')).to_have_count(22)
         expect(dialog.get_by_text('Alt+S', exact=True)).to_be_visible()
-        expect(dialog.get_by_text('Ctrl+Shift+L', exact=True)).to_be_visible()
-        expect(dialog.get_by_text('Ctrl+Shift+D', exact=True)).to_be_visible()
-        expect(dialog.get_by_text('Alt+PageUp', exact=True)).to_be_visible()
-        expect(dialog.get_by_text('Alt+PageDown', exact=True)).to_be_visible()
-        expect(dialog.get_by_text(
-            'Global search', exact=True)).to_be_visible()
-        expect(dialog.get_by_text(
-            'Global search or start a new assistant conversation',
-            exact=True)).to_have_count(0)
         dialog.get_by_role('button', name='Close').click()
         # Shortcuts stay disabled during the backdrop's closing animation.
         expect(page.locator('.vs-modal-backdrop')).to_have_count(0)

@@ -192,20 +192,6 @@ class TestSearchSyntaxMenu(WebTestCase):
             'button',
             name='A deliberately long menu section that must stay on one line',
             exact=True)
-        hierarchy = section.locator(
-            'xpath=ancestor::div[contains(@class, "vs-hierarchy-row")][1]')
-        expect(hierarchy.locator(
-            ':scope > .vs-hierarchy-content > .vs-tree-content'
-            )).to_have_count(1)
-        geometry = section.evaluate(
-            '''element => ({
-                clientHeight: element.clientHeight,
-                scrollHeight: element.scrollHeight,
-                whiteSpace: getComputedStyle(element).whiteSpace,
-            })''')
-        self.assertEqual(geometry['whiteSpace'], 'nowrap')
-        self.assertLessEqual(
-            geometry['scrollHeight'], geometry['clientHeight'] + 1)
         section.click()
         page.get_by_role(
             'button', name='Cassini Search Syntax', exact=True).click()

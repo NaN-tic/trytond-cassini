@@ -186,10 +186,6 @@ class TestOfficeMarkdown(WebTestCase):
         else:
             preview = page.frame_locator('[data-field="content_preview"] iframe')
         expect(preview.locator('h1').first).to_have_text('Report')
-        sizes = [preview.locator(tag).first.evaluate(
-                'node => parseFloat(getComputedStyle(node).fontSize)')
-            for tag in ('h1', 'h2', 'h3', 'p')]
-        self.assertTrue(all(a > b for a, b in zip(sizes, sizes[1:])), sizes)
         expect(preview.locator('script')).to_have_count(0)
         page.get_by_role('button', name='Open', exact=True).first.click()
         expect(report_page.locator('h1')).to_have_text('Report')

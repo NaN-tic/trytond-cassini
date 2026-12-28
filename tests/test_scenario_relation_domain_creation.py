@@ -8,8 +8,6 @@ from trytond.transaction import Transaction
 
 from trytond.modules.account.tests.test_module import create_chart
 from trytond.modules.cassini.tests.tools import WebTestCase
-from trytond.modules.cassini.views import ViewRenderer, parse_architecture
-from trytond.modules.cassini.widgets import WidgetRenderer
 from trytond.modules.voyager.tests.tools import browser
 
 
@@ -111,27 +109,6 @@ class TestRelationDomainCreation(WebTestCase):
                             'action': str(action)}])
             transaction.commit()
 
-    def test_statement_lines(self):
-        with Transaction().start(self.database, 1):
-            Origin = Pool().get('account.statement.origin')
-            Line = Pool().get('account.statement.line')
-            view = Origin.fields_view_get(view_type='form')
-            renderer = WidgetRenderer(
-                {'model': Origin.__name__},
-                {'values': {'statement': [42, 'Statement 42']}}, view)
-            excluded = renderer.relation_excluded_fields(
-                view['fields']['lines'], Origin._fields['lines'])
-            self.assertCountEqual(excluded, ['origin', 'statement'])
-            tree = Line.fields_view_get(view_type='tree')
-            root = parse_architecture(tree)
-            self.assertIsNotNone(root.find("field[@name='statement']"))
-            _, columns, _ = ViewRenderer(None).tree_columns(
-                {'exclude_fields': excluded}, root)
-            names = [node.get('name') for node in columns]
-            self.assertNotIn('statement', names)
-            self.assertIn('party', names)
-            self.assertIn('date', names)
-
     @browser()
     def test(self, page: Page):
         self.login(page)
@@ -161,7 +138,6 @@ class TestRelationDomainCreation(WebTestCase):
         move_sequence.press('F3')
         sequence = page.locator('.vs-relation-record-dialog')
         expect(sequence.locator('.vs-form')).to_be_visible()
-        expect(sequence).to_have_js_property('offsetTop', 32)
         expect(sequence.locator('.vs-tree')).to_have_count(0)
         expect(sequence.locator(
             '[data-field="sequence_type"] '

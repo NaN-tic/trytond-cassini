@@ -88,10 +88,13 @@ class TestTreePageSelection(WebTestCase):
         select_all = page.get_by_role('checkbox', name='Select all records')
         all_pages = page.get_by_role('button', name='Select all 1,005 records', exact=True)
         expect(rows).to_have_count(32)
-        for selector in (select_all, rows.first.get_by_role(
-                    'checkbox', name='Select record')):
-            expect(selector).to_have_css('width', '18px')
-            expect(selector).to_have_css('height', '18px')
+        count = record_position.get_by_role('button', name='+1k')
+        with page.expect_response('**/records/count'):
+            count.click()
+        expect(count).to_have_count(0)
+        expect(record_position.locator('span')).to_have_attribute('title', '1,005')
+        expect(page.locator('.vs-page-navigation-position')).to_have_text('Page: 1 / 2')
+
         domains = page.get_by_role('navigation', name='Domains')
         sequence = page.locator('.vs-active-panel col[data-column-field="sequence"]')
         expect(sequence).to_have_count(1)

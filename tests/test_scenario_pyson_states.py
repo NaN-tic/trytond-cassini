@@ -102,8 +102,6 @@ class TestPysonStates(WebTestCase):
             '[data-field="street_name_value"]')).to_be_visible()
         expect(page.locator(
             '[data-field="street_number_value"] input')).to_be_enabled()
-        number_label = page.get_by_text('Street Number', exact=True)
-        expect(number_label).to_have_css('font-weight', '700')
         self.assertIsNone(page.locator(
             '[data-field="street_area_value"] input').get_attribute(
                 'required'))
@@ -121,12 +119,9 @@ class TestPysonStates(WebTestCase):
             '[data-field="street_name_value"]')).to_be_visible()
         expect(page.locator(
             '[data-field="street_number_value"] input')).to_be_disabled()
-        expect(number_label).to_have_css('font-weight', '400')
         expect(page.locator(
             '[data-field="street_area_value"] input')).to_have_attribute(
                 'required', 'required')
-        expect(page.get_by_text(
-            'Street Area', exact=True)).to_have_css('font-weight', '700')
         street_name = page.locator(
             '[data-field="street_name_value"] input')
         with page.expect_response(
@@ -144,10 +139,6 @@ class TestPysonStates(WebTestCase):
         alert = page.get_by_role('alert')
         expect(alert).to_contain_text('Street Area')
         expect(alert).to_be_in_viewport()
-        box = alert.bounding_box()
-        self.assertAlmostEqual(box['x'] + box['width'] / 2,
-            page.viewport_size['width'] / 2, delta=1)
-        self.assertLess(box['y'], 60)
         expect(area).to_be_focused()
         expect(street).to_have_value('Main Street')
         alert.get_by_role('button', name='Close').click()

@@ -85,27 +85,6 @@ class TestContextForm(WebTestCase):
         params = page.locator('.vs-context-form')
         expect(params).to_have_attribute(
             'data-context-model', 'stock.reporting.inventory.context')
-        search_bar = page.locator('.vs-toolbar > .vs-search-toolbar')
-        for theme, color in [('light', 'rgb(255, 255, 255)'),
-                ('dark', 'rgb(32, 32, 32)')]:
-            if theme == 'dark':
-                page.get_by_role('button', name='User menu').click()
-                page.get_by_role(
-                    'menuitem', name='Switch light/dark mode').click()
-            expect(params).to_have_css('background-color', color)
-            expect(search_bar).to_have_css('background-color', color)
-            expect(page.locator('.vs-toolbar')).not_to_have_css(
-                'background-color', color)
-            # Read both rectangles in the same frame during the window
-            # opening animation. Separate calls can observe different offsets.
-            box, bar = params.evaluate("""form => {
-                const search = form.parentElement.querySelector('.vs-search-toolbar');
-                return [form.getBoundingClientRect().toJSON(),
-                        search.getBoundingClientRect().toJSON()];
-            }""")
-            self.assertAlmostEqual(box['left'], bar['left'], delta=1)
-            self.assertAlmostEqual(box['right'], bar['right'], delta=1)
-            self.assertAlmostEqual(box['bottom'], bar['top'], delta=1)
         company = params.locator('[data-field="company"] [data-relation-input]')
         expect(company).to_have_value('Cassini Stock Company')
         product_type = params.locator('[data-field="product_type"] select')

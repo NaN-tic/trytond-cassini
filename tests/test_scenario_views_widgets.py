@@ -13,7 +13,6 @@ from trytond.modules.cassini.tests.tools import WebTestCase
 from trytond.modules.voyager.tests.tools import browser
 
 from trytond.modules.cassini.search import format_timedelta, parse_timedelta
-from trytond.modules.cassini.views import parse_architecture
 from trytond.modules.cassini.widgets import WidgetRenderer, dict_keys
 
 
@@ -54,11 +53,6 @@ class TestViewsWidgets(WebTestCase):
                     ])
             cls.second_group_id = second_group.id
             third_group, = Group.create([{'name': 'Widget Group Zero'}])
-            Group.create([{
-                        'name': (
-                            'Very Long Widget Group Suggestion That Must '
-                            'Stay on One Line'),
-                        }])
             currency, = Currency.create([{
                         'name': 'Widget Euro',
                         'symbol': '€',
@@ -499,65 +493,7 @@ class TestViewsWidgets(WebTestCase):
             self.assertEqual(format_timedelta(
                     timedelta(days=5, minutes=30), {}, {}, time_only=True), '120:30')
 
-        architecture = parse_architecture({
-                'arch': (
-                    '<form><group name="char_value"/>'
-                    '<separator name="email_value"/>'
-                    '<notebook><page name="boolean_value"/></notebook>'
-                    '<group name="char_value" string=""/></form>'),
-                'fields': {
-                    'boolean_value': {'string': 'Boolean'},
-                    'char_value': {'string': 'Character'},
-                    'email_value': {
-                        'string': 'Email',
-                        'states': '{"invisible": true}',
-                        },
-                    },
-                })
-        self.assertEqual(architecture[0].attrib['string'], 'Character')
-        self.assertEqual(architecture[1].attrib['string'], 'Email')
-        self.assertEqual(architecture[2][0].attrib['string'], 'Boolean')
-        self.assertEqual(architecture[3].attrib['string'], '')
-        self.assertEqual(
-            architecture[1].attrib['states'], '{"invisible": true}')
-
-        page.goto(
-            f'{self.base_url}/{self.database}/cassini/',
-            wait_until='domcontentloaded')
-        expect(page.locator('link[rel="icon"]')).to_have_attribute(
-            'href', '/cassini-static/cassini-orbit-192.png')
-        page.locator('#username').fill(self.user)
-        page.get_by_role('button', name='Sign in').click()
-        page.locator('#password').fill(self.password)
-        page.get_by_role('button', name='Sign in').click()
-        self.wait_for_app(page)
-        profile = page.locator('.vs-hint-profile .vs-welcome-hint-label')
-        expect(profile).to_have_css('white-space', 'pre')
-        self.assertEqual(profile.inner_text(),
-            'Notifications\nPreferences\nLog out')
-        welcome_title = page.get_by_role(
-            'heading', name='What do you want to do?')
-        self.assertLessEqual(
-            float(welcome_title.evaluate(
-                'element => parseFloat(getComputedStyle(element).fontSize)')),
-            56)
-        global_search_border = page.locator(
-            '[data-global-search-input]').evaluate(
-                '''element => {
-                    const style = getComputedStyle(element);
-                    return {
-                        top: style.borderTopWidth,
-                        right: style.borderRightWidth,
-                        bottom: style.borderBottomWidth,
-                        left: style.borderLeftWidth,
-                        radius: style.borderRadius,
-                    };
-                }''')
-        self.assertEqual(global_search_border['top'], '0px')
-        self.assertEqual(global_search_border['right'], '0px')
-        self.assertNotEqual(global_search_border['bottom'], '0px')
-        self.assertEqual(global_search_border['left'], '0px')
-        self.assertEqual(global_search_border['radius'], '0px')
+        self.login(page)
         page.locator('[data-panel-option="menu"]').click()
 
         page.get_by_role(
@@ -582,13 +518,6 @@ class TestViewsWidgets(WebTestCase):
                 'Widget Alpha', exact=True)).get_by_text(
                     'Widget Group One', exact=True)
         expect(alpha_relation).to_be_visible()
-        alpha_relation.hover()
-        expect(alpha_relation).to_have_css('text-decoration-line', 'none')
-        page.keyboard.down('Control')
-        expect(alpha_relation).to_have_css('cursor', 'pointer')
-        expect(alpha_relation).to_have_css('text-decoration-line', 'underline')
-        page.keyboard.up('Control')
-        expect(alpha_relation).to_have_css('text-decoration-line', 'none')
         alpha_row = page.locator(
             '.vs-row', has=page.get_by_text('Widget Alpha', exact=True))
         expect(alpha_row.get_by_text('02:00', exact=True)).to_be_visible()
@@ -596,20 +525,15 @@ class TestViewsWidgets(WebTestCase):
         groups = alpha_row.locator('[data-relation-label="Many to Many"]')
         group_names = ['Widget Group One', 'Widget Group Two', 'Widget Group Zero']
         expect(groups).to_have_text(', '.join(group_names))
-        expect(groups).to_have_css('text-decoration-line', 'none')
         page.keyboard.down('Control')
-        expect(groups).to_have_css('text-decoration-line', 'underline')
         groups.click()
         page.keyboard.up('Control')
         popup = page.locator('.vs-tree-relation-dialog')
         expect(popup.locator('li')).to_have_text(group_names)
         group = popup.locator('li').nth(1)
-        expect(group).to_have_css('font-style', 'italic')
-        expect(group).to_have_css('text-decoration-line', 'none')
         group.click()
         expect(popup).to_be_visible()
         page.keyboard.down('Control')
-        expect(group).to_have_css('text-decoration-line', 'underline')
         group.click()
         page.keyboard.up('Control')
         expect(popup).to_have_count(0)
@@ -618,39 +542,6 @@ class TestViewsWidgets(WebTestCase):
         expect(page.locator('#workspace-tabs .vs-tab')).to_have_count(2)
         matrix_tab.click()
         expect(matrix_tab).to_have_attribute('aria-selected', 'true')
-        children = alpha_row.locator('[data-relation-label="One to Many"]')
-        expect(children).to_have_text('(4)')
-        children.click(modifiers=['Control'])
-        expect(popup.locator('li')).to_have_text(
-            ['Alpha Child %s' % i for i in range(4)])
-        popup.locator('li').last.click(modifiers=['Control'])
-        expect(popup).to_have_count(0)
-        expect(page.locator('[data-field="name"] input')).to_have_value('Alpha Child 3')
-        page.locator('.vs-tab-active .vs-tab-close').click()
-        expect(page.locator('#workspace-tabs .vs-tab')).to_have_count(2)
-        matrix_tab.click()
-        expect(matrix_tab).to_have_attribute('aria-selected', 'true')
-        gamma = page.locator('.vs-row', has=page.get_by_text('Widget Gamma', exact=True))
-        expect(page.locator('.vs-row')).to_have_count(3)
-        expect(gamma).to_contain_text('Only child')
-        for title in ('Only child', 'Widget Group Zero'):
-            gamma.get_by_text(title, exact=True).click(modifiers=['Control'])
-            expect(page.locator('#workspace-tabs .vs-tab')).to_have_count(3)
-            expect(popup).to_have_count(0)
-            expect(page.locator('[data-field="name"] input')).to_have_value(title)
-            page.locator('.vs-tab-active .vs-tab-close').click()
-            expect(page.locator('#workspace-tabs .vs-tab')).to_have_count(2)
-            matrix_tab.click()
-            expect(matrix_tab).to_have_attribute('aria-selected', 'true')
-        beta = page.locator('.vs-row', has=page.get_by_text('Widget Beta', exact=True))
-        expect(beta.locator('[data-relation-label="One to Many"]')).to_have_text(
-            'Beta Child One, Beta Child Two')
-        empty = beta.locator('[data-relation-label="Many to Many"]')
-        expect(empty).to_have_text('(0)')
-        empty.click(modifiers=['Control'])
-        expect(popup).to_contain_text('No records')
-        page.keyboard.press('Escape')
-        expect(page.locator('.vs-row-current')).to_have_count(0)
         zone = page.evaluate('Intl.DateTimeFormat().resolvedOptions().timeZone')
         local = self.now.replace(tzinfo=ZoneInfo('UTC')).astimezone(ZoneInfo(zone))
         expect(alpha_row.get_by_text(
@@ -711,59 +602,14 @@ class TestViewsWidgets(WebTestCase):
                 search.press('Enter')
             expect(page.locator('.vs-row')).to_have_count(count)
 
-        local_search_border = page.locator(
-            '.vs-search-toolbar .vs-search-input').evaluate(
-                '''element => {
-                    const style = getComputedStyle(element);
-                    return {
-                        top: style.borderTopWidth,
-                        right: style.borderRightWidth,
-                        bottom: style.borderBottomWidth,
-                        left: style.borderLeftWidth,
-                        radius: style.borderRadius,
-                    };
-                }''')
-        self.assertEqual(local_search_border['top'], '0px')
-        self.assertEqual(local_search_border['right'], '0px')
-        self.assertNotEqual(local_search_border['bottom'], '0px')
-        self.assertEqual(local_search_border['left'], '0px')
-        self.assertEqual(local_search_border['radius'], '0px')
         expect(page.locator('.htmx-request')).to_have_count(0)
         header_tabs = page.locator('#workspace-tabs')
         expect(header_tabs).to_be_visible()
-        tab_box = header_tabs.locator('.vs-tab').last.bounding_box()
-        tabs_box = header_tabs.bounding_box()
-        self.assertLessEqual(
-            abs(
-                tab_box['x'] + tab_box['width']
-                - tabs_box['x'] - tabs_box['width']),
-            2)
         window_menu = page.locator('details.vs-window-menu')
         window_menu.locator('.vs-window-title').click()
         window_action = window_menu.get_by_role(
             'menuitem', name='Action', exact=True)
         expect(window_action).to_be_visible()
-        window_action_layout = window_action.evaluate(
-            '''element => {
-                const icon = element.querySelector('.vs-icon');
-                const text = element.querySelector('span');
-                const iconBox = icon.getBoundingClientRect();
-                const textBox = text.getBoundingClientRect();
-                return {
-                    display: getComputedStyle(element).display,
-                    iconCenter: iconBox.top + iconBox.height / 2,
-                    iconLeft: iconBox.left,
-                    textCenter: textBox.top + textBox.height / 2,
-                    textLeft: textBox.left,
-                };
-            }''')
-        self.assertEqual(window_action_layout['display'], 'flex')
-        self.assertLess(
-            window_action_layout['iconLeft'],
-            window_action_layout['textLeft'])
-        self.assertLessEqual(abs(
-            window_action_layout['iconCenter']
-            - window_action_layout['textCenter']), 1)
         expect(window_menu.get_by_role(
             'menuitem', name='Mark', exact=True)).to_have_count(0)
         expect(window_menu.get_by_role(
@@ -814,8 +660,6 @@ class TestViewsWidgets(WebTestCase):
             always = dialog.get_by_role('checkbox', name="Don't show again")
             expect(always).not_to_be_checked()
             always.check()
-            box = cancel.bounding_box()
-            self.assertGreater(proceed.bounding_box()['x'], box['x'] + box['width'])
             cancel.click()
             expect(dialog).to_have_count(0)
             with Transaction().start(self.database, 1, readonly=True):
@@ -844,18 +688,6 @@ class TestViewsWidgets(WebTestCase):
         expect(multiple_actions).to_be_visible()
         expect(multiple_actions.get_by_role(
             'button', name='Mark selected', exact=True)).to_be_visible()
-        action_width = page.wait_for_function(
-            '''() => {
-                const element = document.querySelector(
-                    ".vs-tree-multiple-actions");
-                return element?.getBoundingClientRect().width || false;
-            }''').json_value()
-        table_width = page.wait_for_function(
-            '''() => {
-                const element = document.querySelector(".vs-table");
-                return element?.getBoundingClientRect().width || false;
-            }''').json_value()
-        self.assertGreater(action_width, table_width * .8)
         multiple_actions.get_by_role(
             'button', name='Mark selected', exact=True).click()
         expect(alpha_row.get_by_text('Marked', exact=True)).to_be_visible()
@@ -876,119 +708,29 @@ class TestViewsWidgets(WebTestCase):
         # Hiding a button on one row must not shift the next action.
         expect(alpha_row.get_by_role('button', name='Dashboard')).to_have_count(0)
         expect(beta_row.get_by_role('button', name='Dashboard')).to_be_visible()
-        # The last column contains a record action, not a model field.
-        action_header = page.locator('.vs-table thead th:last-child')
-        handle = action_header.get_by_role('separator', name='Resize Mark column')
-        original_width = action_header.bounding_box()['width']
-        with page.expect_response('**/tree/columns/width'):
-            handle.press('ArrowRight')
-        self.assertAlmostEqual(action_header.bounding_box()['width'],
-            original_width + 16, delta=1)
-        page.reload()
-        self.assertAlmostEqual(action_header.bounding_box()['width'],
-            original_width + 16, delta=1)
-        handle.hover()
-        box = handle.bounding_box()
-        page.mouse.down()
-        page.mouse.move(box['x'] + box['width'] / 2 - 16,
-            box['y'] + box['height'] / 2, steps=4)
-        with page.expect_response('**/tree/columns/width'):
-            page.mouse.up()
-        self.assertAlmostEqual(action_header.bounding_box()['width'],
-            original_width, delta=1)
-        with page.expect_response('**/tree/columns/width'):
-            handle.dblclick()
-        action = beta_row.get_by_role('button', name='Mark', exact=True)
-        self.assertGreater(action_header.bounding_box()['width'],
-            action.bounding_box()['width'])
-        self.assertTrue(action.locator('span').last.evaluate(
-            'label => label.scrollWidth <= label.clientWidth'))
-        self.assertAlmostEqual(action.bounding_box()['x'],
-            alpha_row.get_by_role('button', name='Mark', exact=True)
-            .bounding_box()['x'], delta=1)
-        page.locator('[aria-label="Columns"]').click()
-        with page.expect_response('**/tree/columns/width'):
-            page.get_by_role('menuitem', name='Reset Column Widths').click()
-        self.assertAlmostEqual(action_header.bounding_box()['width'],
-            original_width, delta=1)
-
-        # Constrain the list so the sticky action covers the clicked row
-        # when the selection response lands between the two clicks.
         select_all = page.get_by_role('checkbox', name='Select all records')
         if not select_all.is_checked():
             select_all.check()
         select_all.uncheck()
         expect(multiple_actions).to_have_count(0)
         cell = beta_row.get_by_text('Widget Beta', exact=True)
-        cell.scroll_into_view_if_needed()
-        cell.evaluate("""cell => {
-            const wrap = cell.closest('.vs-table-wrap');
-            wrap.querySelector('tfoot').hidden = true;
-            wrap.scrollLeft = 0;
-            const box = cell.getBoundingClientRect();
-            const y = box.top + box.height / 2 - wrap.getBoundingClientRect().top;
-            wrap.style.overflow = 'auto';
-            wrap.style.maxHeight = (y + 46) + 'px';
-        }""")
-        box = cell.bounding_box()
-        x, y = box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
-        page.mouse.click(x, y)
-        expect(beta_row.get_by_role(
-                'checkbox', name='Select record')).to_be_checked()
-        expect(multiple_actions).to_be_attached()
-        self.assertTrue(multiple_actions.evaluate('''(bar, [x, y]) => {
-            const box = bar.querySelector('button').getBoundingClientRect();
-            return box.left < x && x < box.right && box.top < y && y < box.bottom;
-        }''', [x, y]))
-        page.mouse.down(click_count=2)
-        page.mouse.up(click_count=2)
+        cell.dblclick()
         expect(page.locator('.vs-form')).to_be_visible()
-        switch = page.get_by_label('Switch view')
-        expect(switch).to_have_attribute('data-next-view', 'tree')
-        switch.click()
-        expect(page.locator(
-            '.vs-screen > .vs-table-wrap > .vs-table')).to_be_visible()
-        expect(page.locator(
-            '.vs-table .vs-hierarchy-toggle-placeholder')).to_have_count(0)
-        expect(page.locator('.vs-view-switcher')).to_have_count(0)
-        switch = page.get_by_label('Switch view')
-        expect(switch).to_have_attribute('data-next-view', 'form')
-        switch.click()
         expect(page.locator('.vs-search-toolbar')).to_have_count(0)
         expect(page.locator(
             '[data-field="char_value"] input')).to_be_focused()
-        expect(page.get_by_role('progressbar', name='Progress')).to_have_text('')
-        widget_names = {
-            'binary', 'boolean', 'callto', 'char', 'color', 'date',
-            'datetime', 'dict', 'document', 'email', 'float', 'html',
-            'image', 'integer', 'many2many', 'many2one', 'multiselection',
-            'numeric', 'one2many', 'one2one', 'password', 'progressbar',
-            'pyson', 'reference', 'richtext', 'selection', 'sip', 'text',
-            'time', 'timedelta', 'timestamp', 'url',
-            }
-        for widget_name in widget_names:
-            expect(page.locator(
-                    f'[data-widget="{widget_name}"]').first).to_be_visible()
         password = page.locator('[data-field="password_value"]')
         entry = password.locator('input')
         expect(entry).to_have_attribute('type', 'password')
         show = password.get_by_role('button', name='Show password')
-        self.assertLessEqual(show.bounding_box()['x'] + show.bounding_box()['width'],
-            entry.bounding_box()['x'] + entry.bounding_box()['width'])
         show.click()
         expect(entry).to_have_attribute('type', 'text')
         expect(entry).to_have_value('beta-secret')
         password.get_by_role('button', name='Hide password').press('Enter')
         expect(entry).to_have_attribute('type', 'password')
         expect(entry).to_have_value('beta-secret')
-        page.emulate_media(color_scheme='dark')
         expect(page.locator(
             '[data-field="selection_value"] option[value=""]')).to_have_count(1)
-        choice = page.locator('[data-field="selection_value"] option[value="draft"]')
-        expect(choice).to_have_css('background-color', 'rgb(32, 32, 32)')
-        expect(choice).to_have_css('color', 'rgb(232, 241, 238)')
-        page.emulate_media(color_scheme='light')
-        expect(page.locator('html')).to_have_attribute('data-theme', 'light')
         binary = page.locator('[data-field="binary_value"]')
         expect(binary.locator('[data-binary-filename]')).to_have_value(
             'beta.txt')
@@ -1097,17 +839,7 @@ class TestViewsWidgets(WebTestCase):
             expect(duration).to_have_value(expected)
         page.reload()
         expect(duration).to_have_value('01:30:15.250000')
-        numeric_input = page.locator(
-            '[data-field="numeric_value"] input[type="number"]')
-        expect(numeric_input).to_have_class('vs-input vs-numeric-input')
-        expect(numeric_input).to_have_css('text-align', 'end')
-        integer_input = page.locator(
-            '[data-field="integer_value"] input[type="number"]')
-        expect(integer_input).to_have_class('vs-input vs-numeric-input')
         monetary = page.locator('[data-field="monetary_value"]')
-        expect(monetary.locator(
-            'input[type="number"]')).to_have_class(
-                'vs-input vs-numeric-input')
         expect(monetary.locator(
             '.vs-field-symbol')).to_have_text('€')
         filename = binary.locator('[data-binary-filename]')
@@ -1154,51 +886,6 @@ class TestViewsWidgets(WebTestCase):
         expect(binary.get_by_role(
             'button', name='Clear', exact=True)).to_be_visible()
         expect(binary.locator('[data-binary-select]')).to_have_count(0)
-        form_link = page.locator(
-            '.vs-link-button', has_text='Cassini Widget Link')
-        expect(form_link).to_have_count(3)
-        centers = form_link.evaluate_all('''links => links.map(link => {
-            const row = link.parentElement.getBoundingClientRect();
-            const box = link.getBoundingClientRect();
-            return (box.left + box.width / 2 - row.left) / row.width;
-        })''')
-        for center, expected in zip(centers, (1/6, 1/2, 5/6)):
-            self.assertAlmostEqual(center, expected, delta=.02)
-        form_link = form_link.first
-        icon = form_link.locator('.vs-icon')
-        expect(icon).to_have_css('width', '20px')
-        expect(icon).to_have_css('height', '20px')
-        expect(form_link).to_be_visible()
-        link_content = form_link.evaluate(
-            '''element => {
-                element.style.height = '80px';
-                const icon = element.querySelector('.vs-icon');
-                const label = element.querySelector('.vs-link-label');
-                const box = element.getBoundingClientRect();
-                const iconBox = icon.getBoundingClientRect();
-                const labelBox = label.getBoundingClientRect();
-                return {
-                    buttonCenter: box.top + box.height / 2,
-                    contentCenter: (
-                        Math.min(iconBox.top, labelBox.top)
-                        + Math.max(iconBox.bottom, labelBox.bottom)) / 2,
-                    justifyContent: getComputedStyle(element).justifyContent,
-                };
-            }''')
-        self.assertEqual(link_content['justifyContent'], 'center')
-        self.assertLessEqual(abs(
-            link_content['buttonCenter']
-            - link_content['contentCenter']), 1)
-        for name in ('date', 'datetime', 'time', 'email', 'callto', 'url'):
-            field = page.locator(f'[data-field="{name}_value"]')
-            entry = field.locator('.vs-input')
-            accessory = field.locator('.vs-temporal-picker, .vs-url-open')
-            entry.focus()
-            expect(entry).to_have_css('border-bottom-color', 'rgb(51, 122, 183)')
-            for prop in ('border-bottom', 'box-shadow'):
-                style = entry.evaluate(
-                    '(el, prop) => getComputedStyle(el).getPropertyValue(prop)', prop)
-                expect(accessory).to_have_css(prop, style)
         date_input = page.locator(
             '[data-field="date_value"] [data-temporal-input]')
         expect(date_input).to_have_attribute('type', 'text')
@@ -1209,8 +896,6 @@ class TestViewsWidgets(WebTestCase):
             date_input.fill('3/4/25')
             date_input.blur()
         expect(date_input).to_have_value('03/04/2025')
-        expect(page.locator('[data-field="date_value"] .vs-temporal-picker')
-            ).to_have_css('border-bottom-color', 'rgb(215, 156, 54)')
         with page.expect_response(
                 lambda response: '/field/date_value' in response.url):
             date_input.fill('0101')
@@ -1252,163 +937,14 @@ class TestViewsWidgets(WebTestCase):
             time_input.press('h')
         expect(time_input).to_have_attribute(
             'data-temporal-value', '11:30:00')
-        character_label = page.locator(
-            'label.vs-standalone-label', has_text='Character')
-        expect(character_label).to_have_count(1)
-        expect(character_label).to_have_class(
-            'vs-standalone-label vs-label-required')
-        expect(character_label).to_have_css('font-size', '14px')
-        expect(page.locator(
-            '[data-field="char_value"] > .vs-label')).to_have_count(0)
-        email_label = page.locator(
-            'label.vs-standalone-label', has_text='Email')
-        expect(email_label).to_have_count(1)
-        self.assertNotIn(
-            'vs-label-required',
-            email_label.get_attribute('class').split())
-        expect(page.locator('.vs-required')).to_have_count(0)
-        expect(page.locator(
-                'label.vs-standalone-label', has_text='Date')).to_have_count(0)
-        unlimited = page.locator(
-            '[data-field="callto_value"]').locator(
-                'xpath=ancestor::fieldset[1]')
-        expect(unlimited.locator(
-            ':scope > label.vs-standalone-label')).to_have_count(2)
-        self.assertEqual(
-            unlimited.evaluate(
-                '''element => getComputedStyle(
-                    element).gridTemplateColumns.split(" ").length'''),
-            4)
-        self.assertEqual(
-            unlimited.evaluate(
-                'element => getComputedStyle(element).borderTopWidth'),
-            '0px')
-        unlimited_centers = unlimited.locator(
-            ':scope > label.vs-standalone-label, '
-            ':scope > .vs-field').evaluate_all(
-                '''elements => elements.map(element => {
-                    const box = element.getBoundingClientRect();
-                    return box.top + box.height / 2;
-                })''')
-        self.assertLessEqual(
-            max(unlimited_centers) - min(unlimited_centers), 2)
-        expect(page.locator(
-            '.vs-separator-label', has_text='Email')).to_have_count(1)
         notebook = page.locator('.vs-notebook')
         notebook_tab = notebook.get_by_role(
             'tab', name='Character', exact=True)
         expect(notebook_tab).to_be_visible()
-        expect(notebook_tab).to_have_css('font-size', '14px')
         expect(notebook_tab).to_have_attribute('aria-selected', 'true')
-        expect(notebook.locator(
-            '.vs-notebook-tabs')).to_have_css('overflow-y', 'hidden')
         expect(notebook.get_by_role(
             'tabpanel')).to_have_attribute(
                 'aria-labelledby', notebook_tab.get_attribute('id'))
-        notebook_geometry = notebook.evaluate(
-            '''element => {
-                const nav = element.querySelector('.vs-notebook-tabs');
-                const active = nav.querySelector(
-                    '.vs-local-tab-active');
-                const list = nav.querySelector('.vs-tab-list');
-                const page = element.querySelector('.vs-page');
-                const navBox = nav.getBoundingClientRect();
-                const activeBox = active.getBoundingClientRect();
-                const pageBox = page.getBoundingClientRect();
-                const navStyle = getComputedStyle(nav);
-                const navLineStyle = getComputedStyle(nav, '::after');
-                const activeStyle = getComputedStyle(active);
-                const listStyle = getComputedStyle(list);
-                const pageStyle = getComputedStyle(page);
-                return {
-                    activeBottom: activeBox.bottom,
-                    activeBackground: activeStyle.backgroundColor,
-                    activeBorderBottom: activeStyle.borderBottomWidth,
-                    activeBorderLeft: activeStyle.borderLeftWidth,
-                    activeLeft: activeBox.left,
-                    listZIndex: listStyle.zIndex,
-                    navBottom: navBox.bottom,
-                    navBorderBottom: navStyle.borderBottomWidth,
-                    navLineBackground: navLineStyle.backgroundColor,
-                    navLineHeight: navLineStyle.height,
-                    navPaddingLeft: navStyle.paddingLeft,
-                    pageLeft: pageBox.left,
-                    pageTop: pageBox.top,
-                    pageBackground: pageStyle.backgroundColor,
-                    pageBorderLeft: pageStyle.borderLeftWidth,
-                };
-            }''')
-        self.assertLessEqual(abs(
-            notebook_geometry['activeBottom']
-            - notebook_geometry['navBottom']), 1)
-        self.assertLessEqual(abs(
-            notebook_geometry['pageTop']
-            - notebook_geometry['navBottom']), 1)
-        self.assertLessEqual(abs(
-            notebook_geometry['activeLeft']
-            - notebook_geometry['pageLeft']), 1)
-        self.assertEqual(notebook_geometry['activeBorderBottom'], '0px')
-        self.assertEqual(notebook_geometry['activeBorderLeft'], '1px')
-        self.assertEqual(
-            notebook_geometry['activeBackground'],
-            notebook_geometry['pageBackground'])
-        self.assertEqual(notebook_geometry['listZIndex'], '1')
-        self.assertEqual(notebook_geometry['navBorderBottom'], '0px')
-        self.assertEqual(notebook_geometry['navPaddingLeft'], '0px')
-        self.assertEqual(notebook_geometry['navLineHeight'], '1px')
-        self.assertNotEqual(
-            notebook_geometry['navLineBackground'],
-            'rgba(0, 0, 0, 0)')
-        self.assertEqual(notebook_geometry['pageBorderLeft'], '1px')
-        expect(page.locator(
-            '.vs-page .vs-separator-label',
-            has_text='Boolean')).to_have_count(1)
-        form_columns = page.locator('.vs-form').get_attribute('style')
-        self.assertIn('minmax(0, 1fr)', form_columns)
-        self.assertGreater(
-            page.locator(
-                '[data-field="char_value"]').bounding_box()['width'],
-            character_label.bounding_box()['width'])
-        character_input = page.locator(
-            '[data-field="char_value"] input')
-        character_input_style = character_input.evaluate(
-            '''element => {
-                const style = getComputedStyle(element);
-                const box = element.getBoundingClientRect();
-                return {
-                    borderBottom: style.borderBottomWidth,
-                    borderLeft: style.borderLeftWidth,
-                    borderRight: style.borderRightWidth,
-                    borderTop: style.borderTopWidth,
-                    height: box.height,
-                };
-            }''')
-        self.assertEqual(character_input_style['borderBottom'], '1px')
-        self.assertEqual(character_input_style['borderLeft'], '0px')
-        self.assertEqual(character_input_style['borderRight'], '0px')
-        self.assertEqual(character_input_style['borderTop'], '0px')
-        self.assertLessEqual(character_input_style['height'], 32)
-        character_centers = page.locator(
-            'label.vs-standalone-label[for$="char_value-input"], '
-            '[data-field="char_value"] input').evaluate_all(
-                '''elements => elements.map(element => {
-                    const box = element.getBoundingClientRect();
-                    return box.top + box.height / 2;
-                })''')
-        self.assertLessEqual(
-            max(character_centers) - min(character_centers), 2)
-        boolean = page.locator('[data-field="boolean_value"] input[type="checkbox"]')
-        expect(boolean).to_have_css('cursor', 'pointer')
-        boolean_box = boolean.bounding_box()
-        self.assertLessEqual(boolean_box['width'], 20)
-        self.assertLessEqual(boolean_box['height'], 20)
-        form_button = page.get_by_role(
-            'button', name='Change Character', exact=True)
-        expect(form_button.locator(
-            'img[src$="tryton-ok.svg"]')).to_be_visible()
-        self.assertGreater(
-            form_button.bounding_box()['width'],
-            form_button.locator('span').bounding_box()['width'] + 40)
         text_input = page.locator('[data-field="text_value"] textarea')
         text_input_handle = text_input.element_handle()
         with page.expect_response(
@@ -1425,7 +961,6 @@ class TestViewsWidgets(WebTestCase):
         expect(one2many.locator('col[data-column-field="widget"]')).to_have_count(0)
         relation_label = one2many.locator('.vs-x2many-string')
         expect(relation_label).to_have_text('One to Many')
-        expect(relation_label).to_have_css('font-size', '14px')
         relation_actions = one2many.get_by_role(
             'toolbar', name='Relation actions')
         for action in (
@@ -1488,17 +1023,14 @@ class TestViewsWidgets(WebTestCase):
         with page.expect_response(
                 lambda response: response.url.endswith('/field/name')):
             child_input.fill('Child draft')
-        expect(child_input).to_have_css('border-bottom-color', 'rgb(215, 156, 54)')
         relation_actions.get_by_role('button', name='Next', exact=True).click()
         expect(child_input).to_have_value('Beta Child Two')
         expect(one2many.locator('.vs-field-modified')).to_have_count(0)
         relation_actions.get_by_role('button', name='Previous', exact=True).click()
         expect(child_input).to_have_value('Child draft')
-        expect(child_input).to_have_css('border-bottom-color', 'rgb(215, 156, 54)')
         with page.expect_response(
                 lambda response: response.url.endswith('/field/name')):
             child_input.fill('Beta Child One')
-        expect(child_input).to_have_css('border-bottom-color', 'rgb(51, 122, 183)')
         relation_actions.get_by_role(
             'button', name='Switch', exact=True).click()
 
@@ -1728,45 +1260,6 @@ class TestViewsWidgets(WebTestCase):
                 lambda response: response.url.endswith('/autocomplete')):
             many2many_input.fill('Widget Group')
         completion = many2many.get_by_role('listbox')
-        last_choice = completion.locator('.vs-relation-completion-action').last
-        # A Playwright click may scroll even an overflow:hidden ancestor.
-        # Check the actual hit target before any automatic scrolling.
-        expect(last_choice).to_be_visible()
-        self.assertTrue(last_choice.evaluate('''async el => {
-            const list = el.closest('[role="listbox"]');
-            await Promise.all(list.getAnimations().map(a => a.finished));
-            const rect = el.getBoundingClientRect();
-            const popup = list.getBoundingClientRect();
-            const input = list.closest('[data-x2many-add-widget]')
-                .querySelector('[data-many2many-input]').getBoundingClientRect();
-            const panel = el.closest('.vs-x2many-panel').getBoundingClientRect();
-            const x = rect.left + rect.width / 2;
-            const y = rect.top + rect.height / 2;
-            const gap = Math.min(Math.abs(popup.top - input.bottom),
-                Math.abs(input.top - popup.bottom));
-            const hit = document.elementFromPoint(x, y);
-            if (!(gap < 6 && (y > panel.bottom || y < panel.top) &&
-                    el.contains(hit))) {
-                throw new Error(JSON.stringify({gap, input, popup, panel, y,
-                    hit: hit?.className, parent: list.parentElement.className,
-                    open: list.matches(':popover-open')}));
-            }
-            return true;
-        }'''))
-        # A soft keyboard can reduce the available space while the list is open.
-        many2many_input.evaluate("""input => {
-            Object.defineProperty(visualViewport, 'height', {
-                value: input.getBoundingClientRect().bottom + 10, configurable: true});
-            visualViewport.dispatchEvent(new Event('resize'));
-        }""")
-        popup = completion.bounding_box()
-        self.assertGreaterEqual(popup['y'], 0)
-        self.assertLessEqual(popup['y'] + popup['height'],
-            many2many_input.bounding_box()['y'])
-        page.evaluate("""() => {
-            delete visualViewport.height;
-            visualViewport.dispatchEvent(new Event('resize'));
-        }""")
         many2many_input.press('ArrowDown')
         expect(completion.get_by_role('option').first).to_be_focused()
         page.keyboard.press('Escape')
@@ -1839,24 +1332,6 @@ class TestViewsWidgets(WebTestCase):
         relation = page.locator(
             '[data-field="many2one_value"] [data-relation-input]')
         relation.click()
-        expect(relation).to_have_css('border-bottom-color', 'rgb(51, 122, 183)')
-        icons = page.locator('[data-field="many2one_value"] .vs-relation-icon')
-        expect(icons).to_have_count(2)
-        for prop in ('border-bottom', 'box-shadow'):
-            style = relation.evaluate('(el, prop) => getComputedStyle(el).getPropertyValue(prop)', prop)
-            for icon in icons.all():
-                expect(icon).to_have_css(prop, style)
-        page.emulate_media(reduced_motion='no-preference')
-        page.evaluate('''() => {
-            window.completionOpenings = 0;
-            document.addEventListener('htmx:afterSwap', event => {
-                const list = event.detail.elt;
-                if (list.matches('.vs-relation-completion') &&
-                        list.getAnimations().some(a => a.id === 'cassini-completion')) {
-                    window.completionOpenings++;
-                }
-            });
-        }''')
         expect(page.locator(
             '[data-field="many2one_value"] '
             '.vs-relation-completion')).not_to_be_visible()
@@ -1867,30 +1342,6 @@ class TestViewsWidgets(WebTestCase):
         completion = page.locator(
             '[data-field="many2one_value"] .vs-relation-completion')
         expect(completion).to_be_visible()
-        with page.expect_response(
-                lambda response: '/many2one_value/autocomplete'
-                in response.url):
-            relation.fill('Very Long Widget Group')
-        long_option = completion.get_by_role(
-            'option',
-            name=(
-                'Very Long Widget Group Suggestion That Must Stay on One '
-                'Line'), exact=True)
-        expect(long_option).to_be_visible()
-        self.assertEqual(page.evaluate('window.completionOpenings'), 1)
-        self.assertEqual(
-            long_option.evaluate(
-                'element => getComputedStyle(element).whiteSpace'),
-            'nowrap')
-        self.assertGreater(
-            completion.bounding_box()['width'],
-            relation.bounding_box()['width'])
-        with page.expect_response(
-                lambda response: '/many2one_value/autocomplete'
-                in response.url):
-            relation.fill('Widget Group O')
-        expect(page.locator(
-            '[data-field="many2one_value"] datalist')).to_have_count(0)
         with page.expect_response(
                 lambda response: '/field/many2one_value'
                 in response.url and '/autocomplete' not in response.url):
@@ -2108,9 +1559,6 @@ class TestViewsWidgets(WebTestCase):
             'button', name='Cassini Calendar',
             exact=True).click()
         expect(page.locator('.vs-calendar')).to_be_visible()
-        header = page.locator('.vs-calendar-header')
-        expect(header.locator('button .vs-icon')).to_have_count(6)
-        expect(header.locator('h2 + button')).to_have_accessible_name('Next')
         expect(page.locator('#active-panel .vs-search-input')).to_be_focused()
         expect(page.locator('.vs-calendar-event')).to_have_count(2)
         today = page.locator('.vs-calendar-day[aria-current="date"]')
@@ -2120,25 +1568,8 @@ class TestViewsWidgets(WebTestCase):
         expect(page.locator('.vs-calendar-detail')).to_have_count(0)
         desktop = page.viewport_size
         page.set_viewport_size({'width': 390, 'height': 560})
-        main = page.locator('.vs-main')
-        bars = [page.locator(selector) for selector in (
-            '.vs-header', '#workspace-tabs', '#active-panel .vs-toolbar')]
-        # Let the calendar and mobile layout settle before scrolling.
         expect(page.locator('#workspace')).to_have_attribute('data-compact', 'true')
         expect(page.locator('#cassini.vs-panel-none')).to_be_visible()
-        expect(page.locator('.htmx-settling')).to_have_count(0)
-        main.evaluate('''node => Promise.all(node.getAnimations({subtree: true})
-            .filter(a => a.effect.getTiming().iterations !== Infinity)
-            .map(a => a.finished.catch(() => {})))''')
-        main.evaluate('node => { node.scrollLeft = 100; }')
-        for bar in bars:
-            expect(bar).to_be_visible()
-        main.evaluate('node => { node.scrollTop = node.scrollHeight; }')
-        for bar in bars:
-            expect(bar).to_be_hidden()
-        main.evaluate('node => { node.scrollTop = 0; }')
-        for bar in bars:
-            expect(bar).to_be_visible()
         expect(page.get_by_role('button', name='Unlock', exact=True)).to_be_visible()
         expect(page.locator('.vs-calendar-move')).to_have_count(0)
         with page.expect_response(

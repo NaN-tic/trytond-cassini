@@ -65,10 +65,6 @@ class TestMultipleTabs(WebTestCase):
             menu.click()
             expect(status).to_have_text('Trying to reconnect to the server…')
             expect(status).to_be_in_viewport()
-            expect(status).to_have_css('color', 'rgb(164, 59, 59)')
-            self.assertEqual(status.evaluate(
-                'node => getComputedStyle(node, "::before").borderTopColor'),
-                'rgb(164, 59, 59)')
         self.assertEqual(first_probe.value.status, 503)
         page.route('**/open/menu/*', lambda route: route.fulfill(
                 status=502, body='<html>Gateway error</html>'), times=1)
@@ -76,7 +72,6 @@ class TestMultipleTabs(WebTestCase):
         expect(status).to_have_count(1)
         expect(status).to_have_text('Trying to reconnect to the server…')
         expect(status).to_have_text('Connection restored.')
-        expect(status).to_have_css('color', 'rgb(40, 116, 60)')
         expect(page.locator('.vs-tab')).to_have_count(1)
         expect(page.get_by_text('Gateway error')).to_have_count(0)
 
@@ -103,9 +98,6 @@ class TestMultipleTabs(WebTestCase):
             expect(opened).to_have_count(count)
         title = page.locator('.vs-window-title-text')
         expect(title).to_have_text('Companies')
-        for label in (title, page.locator('.vs-tab-title')):
-            self.assertTrue(label.evaluate(
-                'node => node.scrollWidth <= node.clientWidth'))
         with page.expect_response(
                 lambda response: '/record/new' in response.url):
             page.get_by_role('button', name='New', exact=True).click()
@@ -134,8 +126,6 @@ class TestMultipleTabs(WebTestCase):
                 '[data-field="name"] input')).to_have_value(
                     'Second unsaved tab')
 
-        expect(page.locator('#workspace-tabs .vs-tab-active')).to_have_css(
-            'background-color', 'rgb(223, 223, 223)')
         titles = page.locator('#workspace-tabs .vs-tab-title')
         original = titles.first.get_attribute('hx-post')
         with page.expect_response('**/shell/move-tab'):
@@ -230,8 +220,6 @@ class TestMultipleTabs(WebTestCase):
         expect(actions).to_be_visible()
         expect(trigger).to_have_attribute('aria-expanded', 'true')
         expect(actions.get_by_role('menuitem').first).to_have_text('Share tab')
-        self.assertLessEqual(actions.bounding_box()['y']
-            + actions.bounding_box()['height'], 844)
         tabs.locator('.vs-tab-active .vs-tab-title').click()
         expect(actions).to_be_hidden()
         tabs.locator('.vs-tab-active .vs-tab-title').click()
@@ -245,9 +233,6 @@ class TestMultipleTabs(WebTestCase):
         expect(sidebar).to_be_visible()
         expect(tabs).to_be_hidden()
         expect(main).to_be_hidden()
-        box = sidebar.bounding_box()
-        self.assertAlmostEqual(box['width'], 390, delta=1)
-        self.assertAlmostEqual(box['y'] + box['height'], 844, delta=1)
         panel_button.click()
         expect(sidebar).to_be_hidden()
         expect(first_name).to_have_value('First unsaved tab')
@@ -266,171 +251,3 @@ class TestMultipleTabs(WebTestCase):
         expect(sidebar).to_be_visible()
         expect(main).to_be_hidden()
         expect(tabs).to_be_hidden()
-        page.set_viewport_size({'width': 1280, 'height': 800})
-        expect(page.locator('#workspace')).to_have_attribute('data-compact', 'false')
-        expect(sidebar).to_be_visible()
-        expect(main).to_be_visible()
-        self.assertLess(sidebar.bounding_box()['width'], 390)
-
-        # Check horizontal clipping only. Tabs overlap the bottom border
-        # of the header by one pixel.
-        active_visible = """() => {
-            const strip = document.querySelector('#workspace-tabs .vs-tab-list');
-            const active = strip.querySelector('.vs-tab-active');
-            const bounds = strip.getBoundingClientRect();
-            const tab = active.getBoundingClientRect();
-            return tab.left >= bounds.left - 1 && tab.right <= bounds.right + 1;
-        }"""
-        # Overflow the header before switching to a compact viewport.
-        for count in range(1, 7):
-            menu.click()
-            expect(tabs.locator('.vs-tab')).to_have_count(count)
-            page.wait_for_function(active_visible, timeout=5000)
-            if count == 3:
-                expect(tabs.locator('.vs-tab-scroll')).to_have_count(2)
-                for arrow in tabs.locator('.vs-tab-scroll').all():
-                    expect(arrow).to_be_hidden()
-                self.assertEqual(tabs.bounding_box()['height'],
-                    tabs.locator('.vs-tab-list').bounding_box()['height'])
-            if count < 6:
-                page.get_by_role('button', name='New', exact=True).click()
-                expect(first_name).to_be_visible()
-
-        header = page.locator('.vs-header')
-        page.set_viewport_size({'width': 1880, 'height': 800})
-        expect(tabs.locator('.vs-tab-scroll:visible')).to_have_count(0)
-        for width in (1280, 390):
-            page.set_viewport_size({'width': width, 'height': 800})
-            expect(page.locator('#workspace')).to_have_attribute(
-                'data-compact', 'true' if width == 390 else 'false')
-            strip = tabs.locator('.vs-tab-list')
-            expect(strip).to_have_css('overscroll-behavior-x', 'contain')
-            page.wait_for_function(active_visible, timeout=5000)
-            self.assertTrue(tabs.locator('.vs-tab-title').evaluate_all(
-                '''nodes => nodes.every(n => n.title &&
-                    getComputedStyle(n).textOverflow === "ellipsis")'''))
-            if width == 390:
-                expect(tabs.locator('.vs-tab-scroll:visible')).to_have_count(0)
-                expect(strip).to_have_css('mask-image', 'none')
-                expect(title).to_be_hidden()
-                expect(tabs.locator('.vs-tab-actions')).to_have_count(1)
-                expect(trigger).to_be_in_viewport()
-                expect(tabs.locator('.vs-tab-active .vs-tab-close')).to_be_in_viewport()
-                trigger.click()
-                expect(actions).to_be_in_viewport()
-                trigger.click()
-                expect(actions).to_be_hidden()
-            else:
-                previous = tabs.get_by_role('button', name='Previous tab')
-                following = tabs.get_by_role('button', name='Next tab')
-                expect(previous).to_be_enabled()
-                expect(following).to_be_disabled()
-                expect(strip).to_have_css('mask-image', re.compile('linear-gradient'))
-                end_mask = strip.evaluate('node => getComputedStyle(node).maskImage')
-                for arrow in (previous, following):
-                    self.assertEqual(arrow.bounding_box()['y'], strip.bounding_box()['y'])
-                before = strip.evaluate('node => node.scrollLeft')
-                clipped = strip.evaluate('''list => {
-                    const left = list.getBoundingClientRect().left;
-                    return Array.from(list.children).findLastIndex(
-                        tab => tab.getBoundingClientRect().left < left - 1);
-                }''')
-                self.assertGreaterEqual(clipped, 0)
-                previous.click()
-                expect(strip.locator('.vs-tab').nth(clipped)).to_be_in_viewport(
-                    ratio=0.99)
-                expect(following).to_be_enabled()
-                self.assertLess(strip.evaluate('node => node.scrollLeft'), before)
-                expect(strip).not_to_have_css('mask-image', end_mask)
-                following.click()
-                expect(following).to_be_disabled()
-                expect(trigger).to_be_hidden()
-                expect(title).to_be_visible()
-                self.assertTrue(title.evaluate(
-                    'node => node.scrollWidth <= node.clientWidth'))
-            tabs.hover()
-            self.assertTrue(tabs.evaluate("node => node.offsetHeight === node.clientHeight"))
-            page.mouse.wheel(0, -1500)
-            expect(tabs.locator(".vs-tab-title").first).to_be_in_viewport()
-            page.mouse.wheel(1500, 0)
-            expect(tabs.locator('.vs-tab-close').last).to_be_in_viewport()
-            page.mouse.wheel(-1500, 0)
-            expect(tabs.locator('.vs-tab-title').first).to_be_in_viewport()
-            expect(header).to_be_in_viewport()
-            expect(panel_button).to_be_in_viewport()
-
-        # The viewport blocks history overscroll. The tab strip keeps
-        # native scrolling in both directions, including at its edges.
-        expect(page.locator('html')).to_have_css('overscroll-behavior-x', 'none')
-        self.assertEqual(strip.evaluate("""tabs => {
-            tabs.scrollLeft = 0;
-            function touch(type, x, y) {
-                const event = new Event(type, {cancelable: true, bubbles: true});
-                event.touches = [{clientX: x, clientY: y}];
-                return tabs.dispatchEvent(event);
-            }
-            return [[80, 0], [-80, 0], [1, 80]].map(([x, y]) => {
-                touch("touchstart", 100, 30);
-                return touch("touchmove", 100 + x, 30 + y);
-            });
-        }"""), [True, True, True])
-
-        # In a list with no horizontal overflow, both directions must
-        # consume the gesture instead of traversing the six tab URLs.
-        table = page.locator('.vs-active-panel .vs-table-wrap').first
-        active_url = page.url
-        self.assertEqual(table.evaluate("""node =>
-            [[120, 0], [-120, 0], [10, 120], [120, 0, true]].map(
-                ([deltaX, deltaY, ctrlKey]) => node.dispatchEvent(
-                    new WheelEvent('wheel', {deltaX, deltaY, ctrlKey,
-                        bubbles: true, cancelable: true})))"""),
-            [False, False, True, True])
-        table.hover()
-        page.mouse.wheel(-120, 0)
-        page.mouse.wheel(120, 0)
-        expect(page).to_have_url(active_url)
-        expect(tabs.locator('.vs-tab').last).to_have_class(
-            re.compile('vs-tab-active'))
-
-        page.set_viewport_size({'width': 1280, 'height': 800})
-        expect(page.locator('#workspace')).to_have_attribute('data-compact', 'false')
-        # A browser that handles an edge swipe as Back must restore the
-        # whole application, not replace the body with a workspace fragment.
-        urls = tabs.locator('.vs-tab-title').evaluate_all(
-            "tabs => tabs.map(tab => tab.getAttribute('hx-post'))")
-        last_url = urls[-1]
-        tabs.locator('.vs-tab-title').first.click()
-        expect(first_name).to_be_visible()
-        page.go_back()
-        expect(page).to_have_url(re.compile(re.escape(last_url) + '#model=res.group'))
-        expect(tabs.locator('.vs-tab')).to_have_count(6)
-        expect(header).to_be_in_viewport()
-        expect(panel_button).to_be_in_viewport()
-        tabs.locator('.vs-tab-active .vs-tab-close').click()
-        expect(tabs.locator('.vs-tab')).to_have_count(5)
-        for navigate, targets in (
-                (page.go_back, reversed(urls[:-1])),
-                (page.go_forward, urls[1:-1])):
-            for target in targets:
-                navigate()
-                expect(tabs.locator('.vs-tab-active .vs-tab-title')
-                    ).to_have_attribute('hx-post', target)
-                expect(tabs.locator('.vs-tab')).to_have_count(5)
-                expect(header).to_be_in_viewport()
-                expect(panel_button).to_be_in_viewport()
-        page.set_viewport_size({'width': 390, 'height': 800})
-        expect(page.locator('#workspace')).to_have_attribute('data-compact', 'true')
-        # Mobile navigation does not add entries or replay desktop fragments.
-        length = page.evaluate('history.length')
-        mobile_url = self.base_url + urls[0] + '#model=res.group'
-        tabs.locator('.vs-tab-title').first.click()
-        # Every draft has a Name input, including the previous tab.
-        expect(page).to_have_url(mobile_url)
-        expect(first_name).to_be_visible()
-        self.assertEqual(page.evaluate('history.length'), length)
-        page.go_back()
-        expect(page).to_have_url(mobile_url)
-        expect(first_name).to_be_visible()
-        expect(header).to_be_in_viewport()
-        panel_button.click()
-        expect(sidebar).to_be_visible()

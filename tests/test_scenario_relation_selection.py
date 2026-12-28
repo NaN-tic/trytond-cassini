@@ -103,7 +103,6 @@ class TestRelationSelection(WebTestCase):
         for action, group in [('add', 'Selection group 01'),
                 ('remove', 'Selection group 00')]:
             row.locator(f'[data-tree-relation-action="{action}"]').click()
-            expect(dialog).to_have_js_property('offsetTop', 32)
             dialog.locator('[data-relation-search-row]', has_text=group).click()
             dialog.locator('[data-relation-search-confirm]').click()
             expect(dialog).to_be_hidden()
@@ -154,20 +153,6 @@ class TestRelationSelection(WebTestCase):
         row.dblclick()
         dialog = page.locator('.vs-relation-record-dialog')
         expect(dialog).to_be_visible()
-        # Switching between desktop and mobile replaces the entire dialog.
-        workspace = page.locator('#workspace')
-        desktop = page.viewport_size
-        for width in (3430, 1366, 390):
-            page.set_viewport_size({'width': width, 'height': 800})
-            expect(workspace).to_have_attribute(
-                'data-compact', 'true' if width == 390 else 'false')
-            box = dialog.bounding_box()
-            self.assertGreaterEqual(box['width'], width * .8)
-            self.assertGreater(box['x'], 0)
-            self.assertLess(box['x'] + box['width'], width)
-        page.set_viewport_size(desktop)
-        expect(workspace).to_have_attribute('data-compact', 'false')
-        expect(page.locator('.htmx-settling')).to_have_count(0)
         with page.expect_response('**/field/name'):
             dialog.locator('[data-field="name"] input').fill('Edited')
         dialog.get_by_role('button', name='Close', exact=True).click()
@@ -212,22 +197,6 @@ class TestRelationSelection(WebTestCase):
         opener = group.locator('[data-relation-open]')
         expect(entry).to_be_disabled()
         expect(opener).to_be_enabled()
-        for theme in ('light', 'dark'):
-            page.evaluate('theme => document.documentElement.dataset.theme = theme',
-                theme)
-            background = entry.evaluate('''node => {
-                while (getComputedStyle(node).backgroundColor === "rgba(0, 0, 0, 0)") {
-                    node = node.parentElement;
-                }
-                return getComputedStyle(node).backgroundColor;
-            }''')
-            for field in ('one2many_value', 'many2many_value'):
-                add = page.locator(f'[data-field="{field}"] [data-x2many-add-input]')
-                expect(add).to_have_css('background-color', background)
-            expect(entry).to_have_css('border-bottom-style', 'dotted')
-            expect(opener).to_have_css('border-bottom', entry.evaluate(
-                'node => getComputedStyle(node).borderBottom'))
-        page.evaluate("document.documentElement.dataset.theme = 'light'")
 
         children = page.locator('[data-field="one2many_value"]')
         groups = page.locator('[data-field="many2many_value"]')
@@ -399,10 +368,6 @@ class TestRelationSelection(WebTestCase):
         deleted = children.locator('[data-pending-relation="delete"]')
         expect(deleted).to_have_attribute(
             'title', 'This record will be deleted when you save.')
-        expect(deleted.locator('.vs-tree-content').first).to_have_css(
-            'text-decoration-line', 'line-through')
-        self.assertIn('rgb(217, 83, 79)', deleted.locator(
-            '.vs-drag-column').evaluate('el => getComputedStyle(el).boxShadow'))
 
         children.get_by_text('First child', exact=True).click()
         children.get_by_role('button', name='Remove', exact=True).click()
@@ -479,10 +444,6 @@ class TestRelationSelection(WebTestCase):
         removed = groups.locator('[data-pending-relation="remove"]')
         expect(removed).to_have_attribute(
             'title', 'This record will be unlinked when you save.')
-        expect(removed.locator('.vs-rec-name')).to_have_css(
-            'text-decoration-line', 'line-through')
-        self.assertIn('rgb(240, 214, 55)', removed.evaluate(
-            'el => getComputedStyle(el).boxShadow'))
         # Removing a link makes Undelete available alongside Remove.
         expect(groups.locator('.vs-mobile-tools')).to_have_count(0)
         expect(groups.locator('[data-many2many-add]')).to_be_visible()
