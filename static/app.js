@@ -4721,6 +4721,17 @@
                     target: row.dataset.rowSelectTarget,
                     swap: row.dataset.rowSelectSwap,
                     values,
+                }).then(() => {
+                    // The sticky actions can land under the pointer between
+                    // clicks. Keep the row reachable for the double-click.
+                    if (selectionKind !== "screen" || event.type !== "click" ||
+                            !row.dataset.rowOpenUrl || !row.isConnected) return;
+                    const actions = row.closest(".vs-table-wrap")?.querySelector(
+                        ":scope > .vs-tree-multiple-actions");
+                    if (!actions || !actions.contains(
+                            document.elementFromPoint(event.clientX, event.clientY))) return;
+                    actions.style.visibility = "hidden";
+                    window.setTimeout(() => actions.style.removeProperty("visibility"), 400);
                 });
             }
             rowClickTimer = null;
