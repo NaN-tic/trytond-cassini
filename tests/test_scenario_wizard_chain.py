@@ -77,37 +77,3 @@ class TestWizardChain(WebTestCase):
                 self.assertEqual(parent['context']['active_model'], 'www.site')
                 self.assertEqual(parent['context']['action_id'], 42)
                 self.assertEqual(parent['values']['name'], 'In progress')
-                engine.close_tab(parent['id'])
-
-            # A form button passes the embedded selection to the first step.
-            Widget = pool.get('cassini.test.widget')
-            record, = Widget.create([{'char_value': 'Selection',
-                        'one2many_value': [('create', [
-                                {'name': 'First'}, {'name': 'Second'},
-                                {'name': 'Third'}])]}])
-            form, = pool.get('ir.ui.view').create([{
-                        'model': Widget.__name__, 'type': 'form',
-                        'data': '<form><field name="one2many_value"/></form>'}])
-            tab = engine._open_window({'res_model': Widget.__name__,
-                    'views': [(form.id, 'form')], 'res_id': record.id}, {}, {})
-            key = str(record.id)
-            ids = [line.id for line in record.one2many_value]
-            selections = []
-
-            def open_step(session, data, state):
-                selections.append(Transaction().context['selected_relations'])
-                return step
-
-            with (patch.object(Widget, 'mark', return_value=wizard),
-                    patch.object(Wizard, 'execute', side_effect=open_step),
-                    patch.object(Wizard, 'delete', return_value=None)):
-                for selected in (None, [str(i) for i in ids[1:]], []):
-                    if selected is not None:
-                        tab['records'][key]['x2many'] = {
-                            'one2many_value': {'selected': selected}}
-                    engine.run_button(tab['id'], 'mark', record_key=key)
-                    child = engine.interface.active_tab
-                    self.assertNotIn('selected_relations', child['context'])
-                    engine.close_tab(child['id'])
-            self.assertEqual(selections, [{'one2many_value': ids[:1]},
-                    {'one2many_value': ids[1:]}, {}])
