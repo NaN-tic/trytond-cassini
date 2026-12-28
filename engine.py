@@ -1394,6 +1394,10 @@ class CassiniEngine:
         Wizard = self.pool.get(action['wiz_name'], type='wizard')
         context = self.context(extra_context, data)
         context['action_id'] = action.get('id')
+        # The selection seeds the first wizard view, not later transitions.
+        if 'selected_relations' in data:
+            data = data.copy()
+            context['selected_relations'] = data.pop('selected_relations')
         active_tab = self.interface.active_tab
         return_tab = active_tab['id'] if active_tab else None
         if (active_tab and active_tab.get('kind') == 'wizard'
@@ -4542,6 +4546,9 @@ class CassiniEngine:
                 record.get('dirty') for record in tab['records'].values())
             self.save()
             return tab
+        # Saving a dirty form can replace its record and relation selections.
+        source = (tab['records'].get(tab.get('current_record'))
+            if tab.get('view_type') == 'form' else None)
         # A row's Open button targets that conversation even when other
         # rows are selected. Keep the clean source list and its scroll intact.
         record_ids = ([tab['records'][record_key]['id']] if open_conversation
@@ -4560,8 +4567,31 @@ class CassiniEngine:
             self.client_action(tab, result)
         elif result:
             active = tab['records'].get(tab.get('current_record'), {}).get('id')
-            self.follow_action(result, {'model': tab['model'], 'ids': record_ids,
-                    'id': active if active in record_ids else record_ids[0]}, context)
+            data = {'model': tab['model'], 'ids': record_ids,
+                'id': active if active in record_ids else record_ids[0]}
+            action = self.action_value(result)
+            if source and len(record_ids) == 1 and action['type'] == 'ir.action.wizard':
+                selections = {}
+                for name, items in source['values'].items():
+                    field = Model._fields.get(name)
+                    if not field or field._type not in {'one2many', 'many2many'}:
+                        continue
+                    state = source.get('x2many', {}).get(name, {})
+                    rows = {WidgetRenderer.x2many_item_key(item, index):
+                            item.get('id') if isinstance(item, dict) else item
+                        for index, item in enumerate(decode_value(items) or [])}
+                    selected = state.get('selected')
+                    if selected is None:
+                        # Match the widget's implicit selection before its first
+                        # interaction, but respect an explicit empty selection.
+                        current = state.get('current')
+                        selected = [current if current in rows else next(iter(rows), None)]
+                    ids = [int(rows[key]) for key in selected
+                        if key in rows and str(rows[key]).isdigit()]
+                    if ids:
+                        selections[name] = ids
+                data['selected_relations'] = selections
+            self.follow_action(action, data, context)
             if open_conversation and self.opened_conversation:
                 return None
         if tab.get('view_type') == 'tree':
