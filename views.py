@@ -212,6 +212,14 @@ class ViewRenderer:
                     else:
                         img(src=url, alt=tab['title'])
             return screen
+        if tab.get('document_tree'):
+            view = decode_value(tab['view'])
+            with section(id='screen-' + tab['id'], cls='vs-screen',
+                    data_tab=tab['id'], data_view='tree',
+                    hx_sync='body:queue all') as screen:
+                screen.add(self.toolbar(tab, view=view))
+                screen.add(self.tree(tab, view))
+            return screen
         if tab.get('kind') in {'board', 'dashboard'}:
             return self.dashboard(tab)
         tab = dict(tab)
@@ -652,7 +660,33 @@ class ViewRenderer:
             return len(set(scope['page']).intersection(selected))
         return len(selected)
 
+    def document_selection(self, tab):
+        # The selection and clipboard handlers also count unloaded rows.
+        size = len(tab.get('record_order', [])) + max(0,
+            tab.get('tree_end_offset', 0) - tab.get('tree_next_offset', 0))
+        selected = len(tab.get('selected', []))
+        page_selected = self.page_selection_count(tab)
+        count = tab.get('count', 0)
+        with div(id='toolbar-heading-state-' + tab['id'],
+                cls='vs-window-heading', data_selected_count=selected,
+                data_page_selected=page_selected, data_selection_size=size) as heading:
+            if (not tab.get('count_limited') and not tab['view'].get('field_childs')
+                    and 0 < size == page_selected < count and selected < count):
+                SelectAll = self.pool.get('cassini.select.all.records')
+                label = self.pool.get('ir.lang').get().format_number(
+                    count, digits=0, grouping=True)
+                button(_('Select all %(count)s records') % {'count': label},
+                    type='button', cls='vs-count-link vs-select-matching',
+                    hx_post=SelectAll.url(tab=tab['id'], selected=True, all_pages=True),
+                    hx_target='#screen-' + tab['id'], hx_swap='outerHTML')
+        return heading
+
     def toolbar(self, tab, state_only=False, view=None, root=None):
+        if tab.get('document_tree'):
+            with div(id='toolbar-' + tab['id']) as toolbar:
+                toolbar.add(self.search_toolbar(tab, view or decode_value(tab['view'])))
+                toolbar.add(self.document_selection(tab))
+            return toolbar
         NewRecord = self.pool.get('cassini.new.record')
         CloseTab = self.pool.get('cassini.close.tab')
         DeleteRecords = self.pool.get('cassini.delete.records')
@@ -1908,9 +1942,11 @@ class ViewRenderer:
         if tab.get('log_info'):
             # The dialog title already identifies the single resource.
             excluded.update(('resource', 'record', 'record_name'))
+        if tab.get('document_tree'):
+            nodes = [node for node in nodes if node.tag == 'field']
         multiple_buttons = [
             node for node in root
-            if node.tag == 'button'
+            if node.tag == 'button' and not tab.get('document_tree')
             and visible_in_tree(node)
             and str(node.attrib.get('multiple', '0')).lower() in {
                 '1', 'true', 'yes'}
@@ -2549,7 +2585,7 @@ class ViewRenderer:
                         elif picker:
                             row_open_url = self.pool.get('cassini.switch.view').url(
                                 tab=picker, view='form', item=key)
-                        elif not selectable:
+                        elif not selectable or tab.get('document_tree'):
                             row_open_url = None
                         elif not relation_origin:
                             row_open_url = open_url.replace('__record__', segment)

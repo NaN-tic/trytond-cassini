@@ -3796,7 +3796,8 @@
                         text.length > 65536) return;
                 await window.htmx.ajax("POST", cassiniDatabasePrefix() + "/cassini/document/screen", {
                     source, target: source, swap: "outerHTML",
-                    values: {definition: text},
+                    values: {definition: text, owner: source.dataset.owner,
+                        slot: source.dataset.slot},
                 });
                 return;
             }
@@ -5303,7 +5304,8 @@
     // the whole relation panel. Keep its stable ID across that swap.
     let copyPanelId;
     listen(document, "pointerdown", event => {
-        copyPanelId = event.target.closest(".vs-x2many-panel")?.id;
+        copyPanelId = event.target.closest(
+            ".vs-x2many-panel, .vs-document-preview .vs-screen")?.id;
     }, true);
 
     let copyingTreeRecords = false;
