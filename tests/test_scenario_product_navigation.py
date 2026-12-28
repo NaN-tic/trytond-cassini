@@ -103,6 +103,7 @@ class TestProductNavigation(WebTestCase):
         translate = description.locator('.vs-translate')
         translate.click()
         dialog = page.get_by_role('dialog', name='Translate', exact=True)
+        expect(dialog).to_have_js_property('offsetTop', 32)
         key = f'translation-{self.catalan}'
         entry = dialog.locator(f'textarea#{key}')
         expect(entry).to_be_disabled()
