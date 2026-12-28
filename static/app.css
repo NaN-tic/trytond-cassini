@@ -6329,6 +6329,7 @@ td > .vs-tree-content {
 /* Keep headers stationary as records, results or wizard steps change height. */
 .vs-relation-record-dialog,
 .vs-relation-search-dialog,
+.vs-preferences-dialog,
 .vs-wizard-dialog,
 .vs-translation-dialog,
 .vs-dict-picker {
