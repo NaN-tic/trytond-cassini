@@ -4692,8 +4692,12 @@ class WorkspaceRenderer:
                     self.welcome_hint(_('Help and Updates'), 'vs-hint-help')
                 self.welcome_hint(_('Favorites'), 'vs-hint-favorites')
             self.welcome_hint(
-                _('Notifications\nPreferences and company\nLog out'),
+                _('Notifications\nPreferences\nLog out'),
                 'vs-hint-profile')
+            User = self.pool.get('res.user')
+            if ('companies' in User._fields
+                    and len(User(Transaction().user).companies) > 1):
+                self.welcome_hint(_('Company'), 'vs-hint-company')
             if panel in {'menu', 'help'}:
                 self.welcome_hint(_('Resize'), 'vs-hint-resize')
         return hints

@@ -534,7 +534,7 @@ class TestViewsWidgets(WebTestCase):
         profile = page.locator('.vs-hint-profile .vs-welcome-hint-label')
         expect(profile).to_have_css('white-space', 'pre')
         self.assertEqual(profile.inner_text(),
-            'Notifications\nPreferences and company\nLog out')
+            'Notifications\nPreferences\nLog out')
         welcome_title = page.get_by_role(
             'heading', name='What do you want to do?')
         self.assertLessEqual(

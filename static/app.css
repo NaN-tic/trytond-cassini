@@ -1407,7 +1407,12 @@ button.vs-menu-group:focus-visible {
 }
 
 .vs-hint-profile {
-    right: 1.5rem;
+    right: .25rem;
+}
+
+.vs-hint-company {
+    right: 10rem;
+    transform: translateX(50%);
 }
 
 .vs-hint-profile .vs-welcome-hint-label {
@@ -1416,7 +1421,11 @@ button.vs-menu-group:focus-visible {
 }
 
 .vs-hint-profile .vs-welcome-arrow {
-    transform: rotate(15deg);
+    transform: translateX(20px) rotate(15deg);
+}
+
+.vs-hint-company .vs-welcome-arrow {
+    transform: translateX(40px) rotate(35deg);
 }
 
 .vs-hint-resize {
@@ -1429,6 +1438,12 @@ button.vs-menu-group:focus-visible {
 
 .vs-hint-resize .vs-welcome-arrow {
     transform: rotate(-115deg);
+}
+
+.vs-hint-resize .vs-welcome-hint-label {
+    margin-top: 0;
+    right: 30px;
+    bottom: calc(1.2rem + 25px);
 }
 
 .vs-panel-menu .vs-hint-menu,
