@@ -678,12 +678,12 @@
     }
 
     function focusInitialForm(forceModal=false) {
-        const modalScreen = Array.from(document.querySelectorAll(
-            forceModal ? ".vs-modal-backdrop .vs-screen" :
-                ".vs-modal-backdrop " +
-                ".vs-screen[data-initial-focus='true']"))
-            .filter(isVisible).pop();
-        if (forceModal && !modalScreen) {
+        // A search dialog has no screen. Never refocus a form behind it.
+        const modal = Array.from(document.querySelectorAll(".vs-modal-backdrop"))
+            .filter(isVisible).at(-1);
+        const modalScreen = modal?.querySelector(forceModal ?
+            ".vs-screen" : ".vs-screen[data-initial-focus='true']");
+        if ((modal || forceModal) && !modalScreen) {
             return;
         }
         const screen = modalScreen || document.querySelector(
