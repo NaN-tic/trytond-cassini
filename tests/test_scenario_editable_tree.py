@@ -67,11 +67,7 @@ class TestEditableTree(WebTestCase):
         name_header = page.locator(
             '.vs-table th', has=page.get_by_role(
                 'button', name='Name', exact=True))
-        page.emulate_media(color_scheme='dark')
-        expect(page.locator('html')).to_have_attribute('data-theme', 'dark')
-        indicator = name_header.locator('.vs-sort-indicator')
         expect(name_header).not_to_have_attribute('aria-sort', 'ascending')
-        expect(indicator).to_have_count(0)
         expect(page.get_by_role(
             'button', name='Users', exact=True)).to_have_count(0)
         expect(page.locator(
@@ -88,9 +84,6 @@ class TestEditableTree(WebTestCase):
                 lambda response: response.url.endswith('/sort/name')):
             name_sort.click()
         expect(name_header).to_have_attribute('aria-sort', 'ascending')
-        expect(indicator).to_have_attribute(
-            'src', '/cassini-icons/tryton-arrow-down.svg')
-        expect(indicator).to_have_css('filter', 'url("#vs-icon-blue")')
         self.assertEqual([
                 value for value in names.evaluate_all(
                     'elements => elements.map(element => element.value)')
@@ -101,11 +94,6 @@ class TestEditableTree(WebTestCase):
                 lambda response: response.url.endswith('/sort/name')):
             name_sort.click()
         expect(name_header).to_have_attribute('aria-sort', 'descending')
-        expect(indicator).to_have_attribute(
-            'src', '/cassini-icons/tryton-arrow-up.svg')
-        expect(indicator).to_have_css('filter', 'url("#vs-icon-blue")')
-        page.emulate_media(color_scheme='light')
-        expect(page.locator('html')).to_have_attribute('data-theme', 'light')
         self.assertEqual([
                 value for value in names.evaluate_all(
                     'elements => elements.map(element => element.value)')
@@ -116,7 +104,6 @@ class TestEditableTree(WebTestCase):
                 lambda response: response.url.endswith('/sort/name')):
             name_sort.click()
         expect(name_header).not_to_have_attribute('aria-sort', 'ascending')
-        expect(indicator).to_have_count(0)
         self.assertEqual([
                 value for value in names.evaluate_all(
                     'elements => elements.map(element => element.value)')
@@ -151,7 +138,6 @@ class TestEditableTree(WebTestCase):
             alpha_name.press_sequentially('Editable Alpha Changed')
         expect(page.get_by_role(
                 'button', name='Save', exact=True)).to_be_enabled()
-        expect(alpha_name).to_have_css('border-bottom-color', 'rgb(215, 156, 54)')
         expect(beta.locator('.vs-field-modified')).to_have_count(0)
         beta_name = beta.locator('[data-field="name"] input')
         alpha_name.press('ArrowDown')

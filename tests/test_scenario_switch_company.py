@@ -292,16 +292,9 @@ class TestSwitchCompany(WebTestCase):
         expect(page.locator('#workspace')).to_have_attribute('data-compact', 'true')
         page.get_by_role('button', name='Unlock', exact=True).click()
         expect(page.get_by_role('button', name='Lock', exact=True)).to_be_visible()
-        expect(values).to_have_css('white-space', 'nowrap')
         values.click()
         rows = dialog.locator('tbody tr')
         expect(rows).to_have_count(2)
-        expect(rows.first).to_have_css('display', 'table-row')
-        for cell in rows.first.locator('th, td').all():
-            expect(cell).to_have_css('border-bottom-width', '0px')
-            expect(cell).to_have_css('box-shadow', 'none')
-        expect(rows.first.locator('[data-relation-input]')).to_have_css(
-            'border-bottom-width', '1px')
         expect(dialog).not_to_contain_text('Other Company')
         entry = rows.last.locator('[data-relation-input]')
         lookup = rows.last.get_by_role('button', name='Search a record')

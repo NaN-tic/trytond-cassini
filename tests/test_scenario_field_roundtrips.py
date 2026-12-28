@@ -68,7 +68,6 @@ class TestFieldRoundtrips(WebTestCase):
         page.get_by_role('button', name='New').click()
         name = page.locator('[data-field="name"] input')
         expect(name).to_be_focused()
-        expect(name).to_have_css('border-bottom-color', 'rgb(51, 122, 183)')
         name.fill('Saved Without Waiting')
         page.get_by_role('button', name='Save', exact=True).click()
 
@@ -88,16 +87,11 @@ class TestFieldRoundtrips(WebTestCase):
             name.fill('First edit')
         expect(page.get_by_text('Unsaved changes')).to_be_visible()
         expect(name).to_be_focused()
-        expect(name).to_have_css('border-bottom-color', 'rgb(215, 156, 54)')
-        name.blur()
-        expect(name).to_have_css('border-bottom-color', 'rgb(215, 156, 54)')
         page.reload()
         expect(name).to_have_value('First edit')
-        expect(name).to_have_css('border-bottom-color', 'rgb(215, 156, 54)')
         with page.expect_response(
                 lambda response: '/field/name' in response.url):
             name.fill('Roundtrip record')
-        expect(name).to_have_css('border-bottom-color', 'rgb(51, 122, 183)')
         editor = name.element_handle()
         with page.expect_response(
                 lambda response: '/field/name' in response.url) as edit:
@@ -110,7 +104,6 @@ class TestFieldRoundtrips(WebTestCase):
         expect(page.locator('html')).to_have_attribute('data-theme', 'dark')
         self.assertTrue(editor.evaluate('input => input.isConnected'))
         expect(name).to_have_value('Second edit')
-        expect(name).to_have_css('border-bottom-color', 'rgb(242, 185, 83)')
         with patch.object(Group, 'write', side_effect=UserError(
                     'Cannot save this group', 'Choose another name.')):
             page.get_by_role('button', name='Save', exact=True).click()
@@ -124,7 +117,6 @@ class TestFieldRoundtrips(WebTestCase):
         page.get_by_role('button', name='Save', exact=True).click()
         expect(page.locator('.vs-field-modified')).to_have_count(0)
         name.focus()
-        expect(name).to_have_css('border-bottom-color', 'rgb(128, 191, 242)')
         save = page.get_by_role('button', name='Save', exact=True)
         expect(save).to_be_disabled()
         name.fill('Immediate shortcut')

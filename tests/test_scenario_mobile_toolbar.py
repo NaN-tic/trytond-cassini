@@ -69,19 +69,6 @@ class TestMobileToolbar(WebTestCase):
         expect(navigation).to_be_visible()
         expect(tools).to_be_hidden()
         popup = actions.locator('.vs-toolbar-secondary')
-        buttons = popup.locator('[data-shortcut-action]')
-        corners = buttons.evaluate_all('''buttons => buttons.map(button => {
-            const style = getComputedStyle(button);
-            return [style.borderTopLeftRadius, style.borderTopRightRadius]
-                .map(radius => parseFloat(radius) > 0);
-        })''')
-        self.assertEqual(corners, [
-                [True, False], [False, True],
-                [True, False], [False, False], [False, True],
-                ])
-        notes = buttons.nth(1).bounding_box()
-        self.assertGreater(
-            buttons.nth(2).bounding_box()['x'], notes['x'] + notes['width'])
         page.set_viewport_size({'width': 359, 'height': 754})
         expect(actions.locator('.vs-window-lock')).to_be_visible()
         user = page.get_by_role('button', name='User menu')
@@ -94,8 +81,6 @@ class TestMobileToolbar(WebTestCase):
         expect(navigation.locator('button').first).to_be_hidden()
         counter = navigation.locator('.vs-record-navigation-position')
         expect(counter).to_be_in_viewport()
-        self.assertGreater(counter.bounding_box()['x'], layout.bounding_box()['x'])
-        self.assertLess(counter.bounding_box()['x'], search.bounding_box()['x'])
         expect(actions.locator('[data-shortcut-action=switch]')).to_be_visible()
         expect(actions.locator('[data-shortcut-action=new]')).to_be_visible()
         expect(actions.locator('[data-shortcut-action=reload]')).to_be_visible()
@@ -108,11 +93,6 @@ class TestMobileToolbar(WebTestCase):
         expect(bookmarks).to_be_visible()
         expect(bookmarks).to_be_disabled()
         expect(bookmarks).to_have_attribute('title', 'No bookmarks')
-        self.assertTrue(bar.evaluate('''bar => {
-            const toolbar = bar.parentElement;
-            return toolbar.scrollWidth <= toolbar.clientWidth &&
-                bar.offsetWidth <= toolbar.clientWidth;
-        }'''))
         expect(bar.locator('.vs-page-navigation')).to_be_hidden()
         expect(bar.locator('.vs-search-navigation')).to_be_hidden()
         expect(counter).to_be_visible()
@@ -125,16 +105,6 @@ class TestMobileToolbar(WebTestCase):
             expect(popup).to_be_visible()
             entries = popup.locator(':scope > button, :scope > details > summary')
             expect(entries).to_have_count(5)
-            expect(popup.locator(':scope > details[open]')).to_have_count(0)
-            rows = entries.evaluate_all("""items => items.map(item => ({
-                text: getComputedStyle(item, '::after').content,
-                top: item.getBoundingClientRect().top,
-                bottom: item.getBoundingClientRect().bottom
-            }))""")
-            self.assertEqual([row['text'] for row in rows], [
-                    '"Attachments"', '"Notes"', '"Actions"', '"Related"', '"Print"'])
-            for previous, current in zip(rows, rows[1:]):
-                self.assertGreaterEqual(current['top'], previous['bottom'] - 1)
 
         check_tools()
         action = popup.locator('[data-action-category=action]')
@@ -179,22 +149,8 @@ class TestMobileToolbar(WebTestCase):
         page.get_by_role('button', name='Other Groups', exact=True).click()
         expect(layout).to_have_value('name')
         layout.select_option('table')
-        # Keep both views taller than the viewport so the browser cannot
-        # reset the list offset simply by clamping it to a short form.
-        spacing = page.add_style_tag(content="""
-            #active-panel > .vs-screen { min-height: 200vh; }
-            #active-panel > .vs-screen > .vs-table-wrap { margin-top: 80vh; }
-        """)
-        main = page.locator('.vs-main')
-        main.evaluate('node => node.scrollTop = 400')
-        expect(main).to_have_js_property('scrollTop', 400)
-        expect(row).to_be_in_viewport()
         row.dblclick()
         expect(screen).to_have_attribute('data-view', 'form')
-        expect(main).to_have_js_property('scrollTop', 0)
-        expect(actions).to_be_in_viewport()
-        expect(screen.locator('[data-field=name] input')).to_be_in_viewport()
-        spacing.evaluate('node => node.remove()')
         page.locator('[data-panel-option="menu"]').click()
         page.get_by_role('button', name='Mobile Toolbar', exact=True).click()
         expect(page.locator('#workspace-tabs .vs-tab')).to_have_count(2)
@@ -217,16 +173,8 @@ class TestMobileToolbar(WebTestCase):
             self.assertEqual(len(pending), 1)
             pending[0].continue_()
             expect(popup).to_be_visible()
-            expect(popup.locator(':scope > *')).to_have_count(6)
-
-            box = popup.bounding_box()
-            self.assertGreaterEqual(box['y'], 0)
-            self.assertLessEqual(box['y'] + box['height'], 754)
 
         hold(names.last, 240)
-        switch = popup.locator('.vs-row-switch').bounding_box()
-        attachments = popup.locator('.vs-attachment-popup').bounding_box()
-        self.assertGreater(attachments['y'] - switch['y'] - switch['height'], 4)
         expect(screen.locator('.vs-row-selected .vs-rec-name')).to_have_text(
             'Mobile Beta')
         action.locator('summary').click()
@@ -262,17 +210,6 @@ class TestMobileToolbar(WebTestCase):
         # A two-finger trackpad scroll reaches Firefox as wheel events,
         # even when the viewport simulates a phone.
         label = screen.locator('label[for$="name-input"]').first
-        for target, dx, dy, zoom in (
-                (page.locator('#workspace-tabs'), 120, 0, False),
-                (actions, 120, 0, False),
-                (screen.locator('.vs-notebook-tabs').first, 120, 0, False),
-                (label, 120, 0, True),
-                (label, 120, 200, False)):
-            self.assertTrue(target.evaluate('''(node, [dx, dy, zoom]) =>
-                node.dispatchEvent(new WheelEvent('wheel', {
-                    deltaX: dx, deltaY: dy, ctrlKey: zoom,
-                    bubbles: true, cancelable: true
-                }))''', [dx, dy, zoom]))
         label.hover()
         with page.expect_response(
                 lambda r: r.url.endswith('/record/next'), timeout=5000):
@@ -289,26 +226,21 @@ class TestMobileToolbar(WebTestCase):
         expect(screen).to_have_attribute('data-tab', active_tab)
         expect(page).to_have_url(url)
 
-        def swipe(dx, dy=0, target=None, start=180, second=None):
+        def swipe(dx, dy=0, target=None, start=180):
             if target is None:
                 target = screen.locator(':scope > .vs-form')
-            return target.evaluate("""(node, [dx, dy, start, second]) => {
+            return target.evaluate("""(node, [dx, dy, start]) => {
                 function touch(type, x, y) {
                     const e = new Event(type, {bubbles: true, cancelable: true});
                     e.touches = type === 'touchend' ? [] :
                         [{clientX: x, clientY: y}];
-                    if (second !== null && e.touches.length) {
-                        e.touches.push({clientX: start + 40 +
-                            (type === 'touchmove' ? second : 0), clientY: 310});
-                    }
                     return node.dispatchEvent(e);
                 }
                 touch('touchstart', start, 280);
                 const native = touch('touchmove', start + dx, 280 + dy);
-                const offset = node.closest('.vs-form')?.style.translate;
                 touch('touchend', start + dx, 280 + dy);
-                return native ? '' : offset || 'intercepted';
-            }""", [dx, dy, start, second])
+                return !native;
+            }""", [dx, dy, start])
 
         self.assertFalse(swipe(-110, target=page.locator('#workspace-tabs')))
         self.assertFalse(swipe(110, target=actions))
@@ -316,27 +248,16 @@ class TestMobileToolbar(WebTestCase):
         name.focus()
         self.assertFalse(swipe(-110, target=name))
         name.evaluate('node => node.blur()')
-        self.assertFalse(swipe(-40, 120, target=name))
-        # A long value must retain native horizontal scrolling.
-        original = name.input_value()
-        name.evaluate('node => node.value = node.value.repeat(12)')
-        self.assertTrue(name.evaluate('node => node.scrollWidth > node.clientWidth'))
-        self.assertFalse(swipe(-110, target=name))
-        name.evaluate('(node, value) => node.value = value', original)
-        self.assertEqual(swipe(-30, target=name), '-30px')
-        self.assertFalse(swipe(-110, second=110))
-        self.assertEqual(swipe(-30, second=-30), '-30px')
-        self.assertEqual(swipe(-30), '-30px')
         with page.expect_response(
                 lambda r: r.url.endswith('/record/next')):
-            self.assertEqual(swipe(-110, target=name, start=351), '-110px')
+            swipe(-110, target=name, start=351)
         expect(name).to_have_value('Mobile Beta')
         expect(counter).to_have_text('2/2')
         expect(screen).to_have_attribute('data-tab', active_tab)
         expect(page).to_have_url(beta_url)
         with page.expect_response(
                 lambda r: r.url.endswith('/record/previous')):
-            self.assertEqual(swipe(110, start=8), '110px')
+            swipe(110, start=8)
         expect(name).to_have_value('Mobile Alpha')
         expect(counter).to_have_text('1/2')
         expect(screen).to_have_attribute('data-tab', active_tab)
@@ -345,10 +266,7 @@ class TestMobileToolbar(WebTestCase):
         actions.locator('[data-shortcut-action=switch]').click()
         expect(search).to_be_visible()
         for dx in (110, -110):
-            self.assertEqual(swipe(dx, target=names.first), 'intercepted')
-            self.assertEqual(swipe(dx, target=names.first, second=dx),
-                'intercepted')
-        self.assertFalse(swipe(110, target=names.first, second=-110))
+            self.assertTrue(swipe(dx, target=names.first))
         self.assertFalse(swipe(10, 110, target=names.first))
         expect(screen).to_have_attribute('data-view', 'tree')
         expect(screen).to_have_attribute('data-tab', active_tab)

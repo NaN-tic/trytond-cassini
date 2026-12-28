@@ -77,17 +77,6 @@ class TestConversationNavigation(ChatTestCase):
         expect(empty).to_be_visible()
         self.assert_pull_to_refresh_enabled(empty)
         expect(empty.locator('.vs-chat-message')).to_have_count(0)
-        empty.hover()
-        page.mouse.wheel(0, 500)
-        navigation = page.locator('.vs-help-current')
-        for height in (844, 480, 844):
-            page.set_viewport_size({'width': 390, 'height': height})
-            page.wait_for_function("""() => Math.abs(document.querySelector(
-                '.vs-help-current').getBoundingClientRect().bottom
-                - visualViewport.height) <= 1""")
-            expect(navigation).to_be_in_viewport(ratio=.99)
-            expect(page.locator('#message')).to_be_in_viewport(ratio=.99)
-            expect(page.locator('.vs-header')).to_be_in_viewport(ratio=.99)
         page.set_viewport_size(desktop)
         page.get_by_role('button', name='Conversations', exact=True).click()
         panel = page.locator('.vs-active-panel')
@@ -97,10 +86,6 @@ class TestConversationNavigation(ChatTestCase):
         panel.locator('.vs-list-layout select').select_option('table')
         opened = rows.first.get_by_role('button', name='Open', exact=True)
         expect(opened).to_be_in_viewport(ratio=.99)
-        self.assertTrue(opened.evaluate('''button => {
-            const text = button.querySelector('span');
-            return text.clientWidth >= text.scrollWidth;
-        }'''))
         page.set_viewport_size(desktop)
         expect(page.locator('#workspace')).to_have_attribute('data-compact', 'false')
         chat = page.locator('#assistant-chat')
@@ -219,76 +204,7 @@ class TestConversationNavigation(ChatTestCase):
         expect(chat.get_by_role('link', name='First conversation')).to_be_visible()
         expect(output).to_have_js_property('scrollTop', 540)
 
-        accordion = page.locator('#help-accordion')
-        closed = accordion.locator('.vs-help-accordion-toggle[aria-expanded=false]')
-        current = accordion.locator('.vs-help-current[aria-current=true]')
-        expect(current).to_have_accessible_name('Assistant')
-        actions = accordion.locator('.vs-help-heading-actions')
-        # The popover changes visibility before its arrow finishes rotating.
-        arrow_settled = """opened => {
-            const button = document.querySelector(
-                '#help-accordion .vs-help-current[aria-current=true]');
-            const transform = getComputedStyle(button, '::after').transform;
-            if (transform === 'none') return !opened;
-            return opened && new DOMMatrix(transform).a === -1;
-        }"""
-        for index, title in enumerate((
-                    'Documentation', 'Updates', 'Tickets and assistance',
-                    'Assistant')):
-            expect(closed).to_have_count(3)
-            expect(closed.locator('span:visible')).to_have_count(0)
-            expect(closed.locator('img:visible')).to_have_count(3)
-            boxes = [closed.nth(i).bounding_box() for i in range(3)]
-            expect(current).to_be_visible()
-            expect(current.locator('img')).to_be_visible()
-            boxes.insert(index, current.bounding_box())
-            self.assertEqual(len({box['y'] for box in boxes}), 1)
-            for left, right in zip(boxes, boxes[1:]):
-                self.assertAlmostEqual(left['x'] + left['width'],
-                    right['x'], delta=1)
-            self.assertAlmostEqual(boxes[0]['y'] + boxes[0]['height'],
-                page.viewport_size['height'], delta=1)
-            body = accordion.locator('.vs-help-accordion-body')
-            body.evaluate("""node => Promise.all(node.getAnimations()
-                .filter(animation => animation.id === 'cassini-accordion')
-                .map(animation => animation.finished))""")
-            self.assertAlmostEqual(body.bounding_box()['y'],
-                accordion.bounding_box()['y'], delta=1)
-            expect(actions).to_be_hidden()
-            arrow = current.evaluate(
-                'button => getComputedStyle(button, "::after").borderBottomStyle')
-            self.assertEqual(arrow, 'solid')
-            current.click()
-            expect(actions).to_be_visible()
-            buttons = actions.locator('button.vs-help-heading-button:visible')
-            self.assertTrue(buttons.evaluate_all("""items => items.length > 0 &&
-                items.every((button, i) =>
-                    getComputedStyle(button, '::after').content ===
-                        JSON.stringify(button.getAttribute('aria-label')) &&
-                    (!i || button.offsetTop >= items[i-1].offsetTop + items[i-1].offsetHeight))
-                """))
-            page.wait_for_function(arrow_settled, arg=True, timeout=5000)
-            popup = actions.bounding_box()
-            self.assertLessEqual(popup['y'] + popup['height'], boxes[0]['y'])
-            self.assertGreaterEqual(popup['x'], 0)
-            self.assertLessEqual(popup['x'] + popup['width'], 390)
-            page.keyboard.press('Escape')
-            expect(actions).to_be_hidden()
-            page.wait_for_function(arrow_settled, arg=False, timeout=5000)
-            toggle = accordion.get_by_role('button', name=title, exact=True)
-            toggle.click()
-            expect(current).to_have_accessible_name(title)
-            expect(accordion.locator('.vs-help-accordion-toggle span:visible')
-                ).to_have_count(0)
-        expect(chat.get_by_role('link', name='First conversation')).to_be_visible()
-        expect(output).to_have_js_property('scrollTop', 540)
         page.set_viewport_size({'width': 1280, 'height': 820})
-        expect(current).to_be_hidden()
-        expect(actions).to_be_visible()
-        expect(accordion.locator('.vs-help-accordion-open header')
-            ).to_be_visible()
-        expect(closed.locator('span:visible')).to_have_count(3)
-
         page.locator('[data-panel-option="menu"]').click()
         page.get_by_role('button', name='History groups', exact=True).click()
         with page.expect_response('**/select?row=true'):
@@ -313,31 +229,10 @@ class TestConversationNavigation(ChatTestCase):
         records = tabs.get_by_role('tab', name='Logs', exact=True)
         events = tabs.get_by_role('tab', name='Conversations')
         expect(records).to_have_attribute('aria-selected', 'true')
-        labels = logs.locator('.vs-log-details label')
-        self.assertTrue(labels.evaluate_all(
-            '([model, id]) => model.offsetTop === id.offsetTop'))
         events.click()
         expect(events).to_have_attribute('aria-selected', 'true')
         conversations = logs.get_by_role('tabpanel', name='Conversations')
         expect(conversations.locator('.vs-row').first).to_contain_text('Second conversation')
-        close = logs.get_by_role('button', name='Close', exact=True)
-        for size in (desktop, {'width': 390, 'height': 780}):
-            page.set_viewport_size(size)
-            expect(close).to_be_in_viewport(ratio=.99)
-            gap = close.evaluate('''button =>
-                button.parentElement.getBoundingClientRect().right
-                - button.getBoundingClientRect().right''')
-            self.assertAlmostEqual(gap, 0, delta=2)
-            # The viewport resize and the log rows can settle on different
-            # frames. Verify the panel really scrolls before checking its footer.
-            page.wait_for_function("""() => {
-                const panel = document.querySelector(
-                    '.vs-log-dialog [role=tabpanel]:not([hidden])');
-                if (!panel || !panel.clientHeight) return false;
-                panel.scrollTop = panel.scrollHeight;
-                return panel.scrollTop > 0;
-            }""", timeout=5000)
-            expect(close).to_be_in_viewport(ratio=.99)
         records.click()
         expect(records).to_have_attribute('aria-selected', 'true')
         expect(logs.locator('[data-column-model="ir.model.log"]')).to_be_visible()

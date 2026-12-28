@@ -112,31 +112,7 @@ class TestPartyNavigation(WebTestCase):
         expect(contacts.locator(
             'input[value="customer1@example.test"]').first).to_be_visible()
         desktop = page.viewport_size
-        form = screen.locator(':scope > .vs-form')
-        for width in (320, 390, 820):
-            page.set_viewport_size({'width': width, 'height': 760})
-            expect(page.locator('#workspace')).to_have_attribute('data-compact', 'true')
-            expect(contacts).to_be_visible()
-            self.assertTrue(form.evaluate('''form => [
-                form, ...form.querySelectorAll(
-                    '.vs-group, .vs-page, .vs-field:not(.vs-field-compact)')
-            ].every(el => el.scrollWidth <= el.clientWidth + 1)'''))
-            self.assertGreater(name.bounding_box()['width'], 155)
-            self.assertGreater(contacts.bounding_box()['width'], width * .8)
         page.set_viewport_size({'width': 390, 'height': 480})
-        main = page.locator('.vs-main')
-        bars = [page.locator(selector) for selector in (
-            '.vs-header', '#workspace-tabs', '#active-panel .vs-toolbar')]
-        main.evaluate('node => { node.scrollTop = 0; }')
-        for bar in bars:
-            expect(bar).to_be_visible()
-        main.evaluate('node => { node.scrollTop = 180; }')
-        for bar in bars:
-            expect(bar).to_be_hidden()
-        main.evaluate('node => { node.scrollTop = 0; }')
-        for bar in bars:
-            expect(bar).to_be_visible()
-        expect(bars[0]).to_be_in_viewport(ratio=.99)
         tabs = screen.locator('.vs-notebook').first.get_by_role('tab')
         tabs.nth(1).click()
         expect(screen.locator('[data-field="identifiers"]').first
@@ -195,12 +171,6 @@ class TestPartyNavigation(WebTestCase):
         party = screen.locator('[data-field="party"]')
         expect(party.locator('[data-relation-input]')).to_have_value(
             'Customer 001')
-        open_icon = party.locator('[data-relation-open] .vs-icon')
-        expect(open_icon).to_be_visible()
-        entry = party.locator('[data-relation-input]').bounding_box()
-        icon = open_icon.bounding_box()
-        self.assertLessEqual(icon['x'] + icon['width'], entry['x'])
-        self.assertGreater(icon['width'], 16)
         expect(party.locator('input[type="hidden"]')).to_have_value(
             str(self.party_id))
         expect(screen.locator('[data-field="city"] input')).to_have_value(

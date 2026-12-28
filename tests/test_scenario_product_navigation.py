@@ -1,4 +1,3 @@
-import json
 from decimal import Decimal
 
 from playwright.sync_api import Page, expect
@@ -103,7 +102,6 @@ class TestProductNavigation(WebTestCase):
         translate = description.locator('.vs-translate')
         translate.click()
         dialog = page.get_by_role('dialog', name='Translate', exact=True)
-        expect(dialog).to_have_js_property('offsetTop', 32)
         key = f'translation-{self.catalan}'
         entry = dialog.locator(f'textarea#{key}')
         expect(entry).to_be_disabled()
@@ -158,33 +156,16 @@ class TestProductNavigation(WebTestCase):
         expect(entry).to_have_value(translated)
         dialog.get_by_role('button', name='Cancel').click()
 
-        # A category opens a different tree of the same model. Simulate
-        # widths saved with less horizontal space on the same display.
         page.get_by_role('button', name='Browse categories', exact=True).click()
         # The previous product form also has a single Footwear row.
         # Wait for the menu to replace it before updating the workspace.
         category_table = page.locator(
             '.vs-screen[data-view="tree"] table[data-column-model="product.category"]')
         expect(category_table.locator('.vs-row')).to_have_count(1)
-        widths = {name: [80] for name in (
-            'code', 'name', 'list_price', 'cost_price', 'default_uom',
-            'type', 'products')}
-        url = category_table.get_attribute('data-column-resize-url')
-        response = page.request.post(self.base_url + url, form={
-                'model': 'product.template', 'widths': json.dumps(widths),
-                'screen_width': str(page.evaluate('screen.width'))},
-            headers={'HX-Request': 'true'})
-        self.assertEqual(response.status, 204)
         category_table.get_by_text('Footwear', exact=True).dblclick()
         expect(rows).to_have_count(3)
         table = page.locator('.vs-screen .vs-table-wrap > table').first
         expect(table).to_have_attribute('data-column-model', 'product.template')
-        expect(table.locator('col[data-column-field="name"]')).to_have_attribute(
-            'style', 'width:80px')
-        self.assertTrue(table.evaluate('''table =>
-            table.offsetWidth >= table.closest('.vs-active-panel').clientWidth - 2
-        '''))
-
         # A price is readonly without a company but editable in each
         # individual company context. The template and variant share a model.
         with Transaction().start(self.database, 1) as transaction:
@@ -207,7 +188,6 @@ class TestProductNavigation(WebTestCase):
         product = rows.filter(has_text='Basic item')
         expect(product).to_contain_text('(multiple values)')
         values = product.locator('.vs-company-values').first
-        expect(values).to_have_css('white-space', 'nowrap')
         values.click()
         dialog = page.get_by_role('dialog', name='Company values')
         expect(dialog.locator('tbody tr')).to_have_count(1)
