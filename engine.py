@@ -4341,6 +4341,31 @@ class CassiniEngine:
         self._remove_records(tab, [key for key in keys if key])
         return tab
 
+    def _remove_deleted_relations(self, model, ids):
+        # Inactive tabs keep the parent's values but read the child rows
+        # on display. Drop stale IDs without reloading unrelated edits.
+        for tab in self.interface.tabs:
+            if (tab.get('kind') != 'window'
+                    or decode_value(tab.get('context', {})).get('_datetime')):
+                continue
+            for name, field in tab.get('view', {}).get('fields', {}).items():
+                if (field.get('type') not in {'one2many', 'many2many'}
+                        or field.get('relation') != model
+                        or field.get('datetime_field')):
+                    continue
+                for record in tab['records'].values():
+                    state = record.get('x2many', {}).get(name, {})
+                    for source, key in ((record['values'], name),
+                            (record['baseline'], name), (state, 'deleted')):
+                        items = decode_value(source.get(key))
+                        if not items:
+                            continue
+                        remaining = [item for item in items
+                            if (item.get('id') if isinstance(item, dict)
+                                else item) not in ids]
+                        if len(remaining) != len(items):
+                            source[key] = encode_value(remaining)
+
     def _remove_records(self, tab, keys):
         Model = self.pool.get(tab['model'])
         selected = set(tab.get('selected', []))
@@ -4360,6 +4385,8 @@ class CassiniEngine:
             affected = self._on_write_ids(tab, [record.id for record in records])
             with Transaction().set_context(self.context(decode_value(tab.get('context', {})))):
                 Model.delete(records)
+            self._remove_deleted_relations(
+                tab['model'], {record.id for record in records})
             self._refresh_written(tab, affected)
         removed = set(keys)
         order = tab['record_order']
