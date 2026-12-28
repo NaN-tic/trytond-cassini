@@ -1351,6 +1351,12 @@ button.vs-menu-group:focus-visible {
     height: 1rem;
 }
 
+@font-face {
+    font-family: Caveat;
+    src: url("caveat-latin-400.woff2") format("woff2");
+    font-display: swap;
+}
+
 .vs-welcome-hints {
     position: absolute;
     z-index: 1;
@@ -1364,17 +1370,15 @@ button.vs-menu-group:focus-visible {
     display: flex;
     flex-direction: column;
     align-items: center;
-    color: var(--vs-muted);
-    font-size: .82rem;
-    font-weight: 650;
-    letter-spacing: .02em;
+    color: var(--vs-icon-color);
+    font: 1.25rem/1.1 Caveat, cursive;
     opacity: .82;
 }
 
 .vs-welcome-arrow {
     width: 3.75rem;
     height: 6.25rem;
-    filter: drop-shadow(0 2px 6px rgb(97 115 111 / 35%));
+    filter: url("#vs-pencil");
 }
 
 .vs-welcome-hint-label {
@@ -1388,6 +1392,14 @@ button.vs-menu-group:focus-visible {
     transform: translateX(45px);
 }
 
+.vs-hint-menu .vs-welcome-arrow {
+    transform: rotate(10deg);
+}
+
+.vs-hint-menu .vs-welcome-hint-label {
+    left: -10px;
+}
+
 .vs-hint-help {
     left: calc(5.1rem - 25px);
     transform: translateX(-5px);
@@ -1398,7 +1410,7 @@ button.vs-menu-group:focus-visible {
 }
 
 .vs-hint-help .vs-welcome-hint-label {
-    left: 45px;
+    left: 55px;
 }
 
 .vs-hint-favorites {
@@ -1406,13 +1418,21 @@ button.vs-menu-group:focus-visible {
     transform: translateX(45px);
 }
 
+.vs-hint-favorites .vs-welcome-hint-label {
+    left: 20px;
+}
+
 .vs-hint-profile {
     right: .25rem;
 }
 
 .vs-hint-company {
-    right: 10rem;
+    right: calc(10rem - 20px);
     transform: translateX(50%);
+}
+
+.vs-hint-company .vs-welcome-hint-label {
+    transform: translate(-50px, -30px);
 }
 
 .vs-hint-profile .vs-welcome-hint-label {
@@ -1437,13 +1457,13 @@ button.vs-menu-group:focus-visible {
 }
 
 .vs-hint-resize .vs-welcome-arrow {
-    transform: rotate(-115deg);
+    transform: translateX(7px) rotate(-115deg);
 }
 
 .vs-hint-resize .vs-welcome-hint-label {
     margin-top: 0;
     right: 30px;
-    bottom: calc(1.2rem + 25px);
+    bottom: calc(1.2rem + 35px);
 }
 
 .vs-panel-menu .vs-hint-menu,
@@ -2267,7 +2287,6 @@ button.vs-menu-group:focus-visible {
 
 svg.vs-icon,
 .vs-assistant-notify svg,
-.vs-welcome-arrow,
 .vs-window-title-caret,
 .vs-popup-caret {
     color: var(--vs-icon-color);
