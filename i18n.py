@@ -34,6 +34,7 @@ def javascript_translations():
         'No records': _('No records'),
         'Close Tab': _('Close Tab'),
         'Confirm action': _('Confirm action'),
+        'Connection restored.': _('Connection restored.'),
         'Connection restored. Check whether the action went through.': _(
             'Connection restored. Check whether the action went through.'),
         'Continue': _('Continue'),
