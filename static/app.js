@@ -958,7 +958,13 @@
             if (!element) {
                 continue;
             }
-            if (element === active && element.disabled === incoming.disabled) {
+            if (element === active && element.matches("[data-record-editor]") &&
+                    requestElement?.dataset.shortcutAction === "save" &&
+                    element.value === element.dataset.serverValue) {
+                // A write may clear or normalize the submitted value. Restore
+                // focus on the new editor without restoring the old value.
+                focusState.value = null;
+            } else if (element === active && element.disabled === incoming.disabled) {
                 // Tab can reach the other half of a datetime before the
                 // response arrives. Keep any input already typed there.
                 if (event.detail.requestConfig?.parameters?.temporal_part &&

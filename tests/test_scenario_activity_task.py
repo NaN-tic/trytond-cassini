@@ -12,10 +12,12 @@ from trytond.modules.voyager.tests.tools import browser
 
 
 @unittest.skipUnless(
-    {'project_activity', 'project_contact', 'project_role'} <= set(get_modules()),
-    'Requires project_activity, project_contact and project_role')
+    {'project_activity', 'project_contact', 'project_role',
+        'electronic_mail_activity'} <= set(get_modules()),
+    'Requires project activity, contacts, roles and activity mail')
 class TestActivityTask(WebTestCase):
-    modules = ['cassini', 'project_activity', 'project_contact', 'project_role']
+    modules = ['cassini', 'project_activity', 'project_contact', 'project_role',
+        'electronic_mail_activity']
     timeout = 20000
 
     @browser()
@@ -34,7 +36,7 @@ class TestActivityTask(WebTestCase):
             with transaction.set_context(
                     company=company.id, employee=employee.id):
                 party, = pool.get('party.party').create([{'name': 'Customer'}])
-                kind, = pool.get('activity.type').create([{'name': 'Meeting'}])
+                kind, = pool.get('activity.type').create([{'name': 'Team meeting'}])
                 Work = pool.get('project.work')
                 workflow, = pool.get('project.work.workflow').create([{
                             'name': 'Task', 'lines': [('create', [
@@ -50,6 +52,14 @@ class TestActivityTask(WebTestCase):
                             'date': now.date(), 'dtstart': now, 'party': party.id,
                             'employee': employee.id, 'company': company.id,
                             }])
+            pool.get('ir.ui.view').create([{
+                        'model': Work.__name__,
+                        'inherit': pool.get('ir.model.data').get_id(
+                            'project', 'work_view_form'),
+                        'data': ('<data><xpath expr="/form/field[@name=\'name\']" '
+                            'position="after"><field name="activity_type"/>'
+                            '<field name="activity_text"/></xpath></data>'),
+                        }])
             view, = pool.get('ir.ui.view').create([{
                         'model': Activity.__name__, 'type': 'form',
                         'data': ('<form><field name="subject"/>'
@@ -103,6 +113,26 @@ class TestActivityTask(WebTestCase):
             task = Activity(activity.id).resource
             self.assertEqual(task.name, 'New task from meeting')
             title = task.rec_name
+
+        # Save while the description still has focus.
+        activity_type = page.locator(
+            '[data-field="activity_type"] [data-relation-input]')
+        activity_type.fill('Team meeting')
+        with page.expect_response('**/field/activity_type'):
+            page.get_by_role('option', name='Team meeting', exact=True).click()
+        description = page.locator('[data-field="activity_text"] textarea')
+        description.fill('Follow-up meeting')
+        with page.expect_response('**/records/save'):
+            description.press('Control+s')
+        expect(activity_type).to_have_value('')
+        expect(description).to_have_value('')
+        with Transaction().start(self.database, 1):
+            follow_up, = Activity.search([
+                    ('resource', '=', str(task)),
+                    ('description', '=', 'Follow-up meeting'),
+                    ])
+            self.assertEqual(follow_up.activity_type.id, kind.id)
+
         page.get_by_role('tab', name='Meeting', exact=True).click()
         expect(page.locator(
             '[data-field="resource"] [data-relation-input]')).to_have_value(title)
