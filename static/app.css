@@ -3818,6 +3818,11 @@ td > .vs-tree-content {
     display: flex;
 }
 
+.vs-tree-content > img.vs-tree-affix,
+.vs-tree-content > .vs-tree-affix:has(> .vs-icon) {
+    flex-shrink: 0;
+}
+
 .vs-tree-content > .vs-field-compact {
     min-width: 0;
     flex: 1;
