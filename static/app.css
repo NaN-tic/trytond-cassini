@@ -2642,6 +2642,40 @@ input.vs-input[type="checkbox"] {
     cursor: pointer;
 }
 
+.vs-password {
+    position: relative;
+}
+
+.vs-password > input.vs-input {
+    padding-inline-end: 2rem;
+}
+
+.vs-password > input::-ms-reveal {
+    display: none;
+}
+
+.vs-password > button {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    display: grid;
+    width: 1.9rem;
+    place-items: center;
+    border: 0;
+    background: transparent;
+    color: var(--vs-muted);
+    cursor: pointer;
+}
+
+.vs-password > button:is(:hover, :focus-visible) {
+    color: var(--vs-primary);
+}
+
+.vs-password > input[type="password"] + button :is(line, .vs-hide),
+.vs-password > input[type="text"] + button .vs-show {
+    display: none;
+}
+
 .vs-url-widget {
     display: flex;
     min-width: 0;
