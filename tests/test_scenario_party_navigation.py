@@ -24,7 +24,10 @@ class TestPartyNavigation(WebTestCase):
                         }])
             parties = pool.get('party.party').create([{
                         'name': f'Customer {i:03d}',
-                        'addresses': [('create', [{'city': 'Girona'}])],
+                        'addresses': [('create', [{
+                                        'city': 'Girona',
+                                        'postal_code': '17001',
+                                        }])],
                         'contact_mechanisms': [('create', [{
                                         'type': 'email',
                                         'value': f'customer{i}@example.test',
@@ -145,11 +148,28 @@ class TestPartyNavigation(WebTestCase):
         tabs.first.click()
         expect(contacts.locator(
             'input[value="customer1@example.test"]').first).to_be_visible()
-        page.locator('.vs-tab-close').click()
-        expect(page.locator('.vs-tab')).to_have_count(0)
-
+        city = screen.locator(
+            '[data-field="addresses"] [data-field="city"] input')
+        expect(city).to_have_value('Girona')
         page.get_by_role(
             'button', name='Customer addresses', exact=True).click()
+        expect(screen).to_have_attribute('data-view', 'tree')
+        with page.expect_response('**/select'):
+            rows.first.get_by_role('checkbox', name='Select record').check()
+        page.locator('.vs-window-title').click()
+        page.get_by_role('menuitem', name='Delete', exact=True).click()
+        page.get_by_role('alertdialog').get_by_role(
+            'button', name='Continue', exact=True).click()
+        expect(rows).to_have_count(0)
+
+        titles = page.locator('#workspace-tabs .vs-tab-title')
+        titles.first.click()
+        expect(name).to_have_value('Customer 001')
+        expect(city).to_have_value('')
+        expect(contacts.locator(
+            'input[value="customer1@example.test"]').first).to_be_visible()
+        page.locator('.vs-tab-active .vs-tab-close').click()
+        expect(page.locator('.vs-tab')).to_have_count(1)
         page.get_by_role('button', name='New', exact=True).click()
         party = screen.locator('[data-field="party"]')
         expect(party.locator('[data-relation-input]')).to_have_value(
