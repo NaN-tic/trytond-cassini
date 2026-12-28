@@ -4686,6 +4686,14 @@ class WorkspaceRenderer:
         panel = self.interface.component('shell', {}).get('panel', 'none')
         with div(id='welcome-hints', cls='vs-welcome-hints',
                 aria_hidden='true') as hints:
+            raw(
+                '<svg width="0" height="0" aria-hidden="true">'
+                '<filter id="vs-pencil">'
+                '<feTurbulence type="fractalNoise" baseFrequency=".48" '
+                'numOctaves="3" result="grain"/>'
+                '<feDisplacementMap in="SourceGraphic" in2="grain" '
+                'scale="3.5" xChannelSelector="R" yChannelSelector="G"/>'
+                '</filter></svg>')
             if panel == 'none':
                 self.welcome_hint(_('Menu'), 'vs-hint-menu')
                 if assistant_available:
@@ -4704,14 +4712,49 @@ class WorkspaceRenderer:
 
     @staticmethod
     def welcome_hint(label_, class_):
+        # A lighter second pass follows the pencil stroke loosely.
+        if class_ == 'vs-hint-help':
+            stroke = (
+                'M38 94 Q15 60 25 12 '
+                'M9 29 Q20 19 26 10 Q28 21 35 33')
+            sketch = (
+                'M43 97 Q13 58 26 12 '
+                'M7 32 L25 11 Q30 28 37 35')
+        elif class_ == 'vs-hint-menu':
+            stroke = (
+                'M38 94 C27 71 23 41 25 12 '
+                'M9 29 Q20 19 26 10 Q28 21 35 33')
+            sketch = (
+                'M43 97 C32 75 21 42 26 12 '
+                'M7 32 L25 11 Q30 28 37 35')
+        elif class_ == 'vs-hint-profile':
+            stroke = (
+                'M22 94 C40 71 38 40 25 11 '
+                'M20 34 Q24 19 24 10 Q30 15 43 24')
+            sketch = (
+                'M17 96 C36 75 43 46 25 13 '
+                'M19 37 L25 11 L45 24')
+        elif class_ == 'vs-hint-company':
+            stroke = (
+                'M22 94 C47 72 43 40 25 11 '
+                'M20 34 Q24 19 24 10 Q30 15 43 24')
+            sketch = (
+                'M17 96 C43 76 49 47 25 13 '
+                'M19 37 L25 11 L45 24')
+        else:
+            stroke = (
+                'M39 94 Q14 58 25 11 '
+                'M9 29 Q19 19 25 10 L34 32')
+            sketch = (
+                'M41 96 Q11 56 26 12 '
+                'M7 32 L25 11 Q30 26 36 34')
         arrow = (
             '<svg class="vs-welcome-arrow" viewBox="0 0 60 100" '
-            'preserveAspectRatio="none" aria-hidden="true">'
-            '<path d="M30 95 Q20 65 25 30" fill="none" '
-            'stroke="currentColor" stroke-width="3.5" '
-            'stroke-linecap="round" stroke-linejoin="round"/>'
-            '<polygon points="25,15 18,30 25,25 32,30" '
-            'fill="currentColor"/></svg>')
+            'aria-hidden="true" fill="none" stroke="currentColor" '
+            'stroke-linecap="round" stroke-linejoin="round">'
+            f'<path d="{stroke}" stroke-width="4.2"/>'
+            f'<path d="{sketch}" stroke-width="1.9" opacity=".65"/>'
+            '</svg>')
         with div(cls='vs-welcome-hint ' + class_):
             raw(arrow)
             span(label_, cls='vs-welcome-hint-label')
