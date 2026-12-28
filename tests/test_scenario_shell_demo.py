@@ -1,3 +1,4 @@
+import hashlib
 import os
 from io import BytesIO
 
@@ -154,7 +155,11 @@ class TestShellDemo(WebTestCase):
         url = self.base_url + script.get_attribute('src')
         bundle = page.request.get(url)
         self.assertEqual(bundle.status, 200)
-        self.assertIn('immutable', bundle.headers['cache-control'])
+        for asset in (bundle, page.request.get(self.base_url + page.locator(
+                'link[href*="/cassini-static/app.css"]').get_attribute('href'))):
+            digest = hashlib.sha256(asset.body()).hexdigest()[:16]
+            self.assertTrue(asset.url.endswith('?v=' + digest))
+            self.assertIn('immutable', asset.headers['cache-control'])
         cached = page.request.get(url, headers={
                 'If-None-Match': bundle.headers['etag'],
                 })
