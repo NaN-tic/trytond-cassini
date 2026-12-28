@@ -1,6 +1,5 @@
 import json
 import os
-from functools import lru_cache
 from time import perf_counter
 
 import trytond.config as config
@@ -35,18 +34,7 @@ PRIVATE_SAO_IMAGE_PATH = os.path.join(PRIVATE_SAO_PATH, 'images')
 class CassiniStatic(SharedDataMiddlewareIndex):
     """Serve the versioned client bundle once per worker."""
 
-    assets = {
-        '/cassini-static/' + name: name
-        for name in ('app.js', 'htmx.min.js', 'login.js', 'webauthn.js',
-            'app.css', 'tailwind-output.css',
-            'tabulator.min.js', 'tabulator.min.css', 'plotly.min.js')
-        }
-
-    @staticmethod
-    @lru_cache(maxsize=len(assets))
-    def asset(name):
-        with open(os.path.join(STATIC_PATH, name), 'rb') as source:
-            return source.read()
+    assets = {'/cassini-static/' + name: name for name in state.ASSETS}
 
     def __call__(self, environ, start_response):
         path = environ.get('PATH_INFO', '')
@@ -60,12 +48,12 @@ class CassiniStatic(SharedDataMiddlewareIndex):
             return super().__call__(environ, bus_start)
         name = self.assets.get(path)
         if (not name or environ['REQUEST_METHOD'] not in {'GET', 'HEAD'}
-                or environ.get('QUERY_STRING') != 'v=' + CLIENT_VERSION):
+                or environ.get('QUERY_STRING') != 'v=' + state.ASSET_VERSIONS[name]):
             return super().__call__(environ, start_response)
-        response = Response(self.asset(name),
+        response = Response(state.ASSETS[name],
             mimetype='text/css' if name.endswith('.css') else 'text/javascript')
         response.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
-        response.set_etag(f'{CLIENT_VERSION}-{name}')
+        response.set_etag(state.ASSET_VERSIONS[name])
         response.make_conditional(environ)
         return response(environ, start_response)
 

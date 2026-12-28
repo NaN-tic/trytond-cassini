@@ -3012,7 +3012,7 @@
         });
     }
 
-    function loadExternalScript(source) {
+    function loadExternalScript(source, integrity) {
         const existing = document.querySelector(
             "script[src=\"" + CSS.escape(source) + "\"]");
         if (existing?.dataset.loaded === "true") {
@@ -3029,6 +3029,10 @@
                 reject(new Error(tr("The requested JavaScript library could not be loaded.")));
             }, {once: true});
             if (!existing) {
+                if (integrity) {
+                    script.crossOrigin = "anonymous";
+                    script.integrity = integrity;
+                }
                 script.src = source;
                 document.head.append(script);
             }
@@ -3052,7 +3056,8 @@
         }
         if (!plotlyPromise) {
             plotlyPromise = loadExternalScript(
-                "/cassini-static/plotly.min.js?v=" + clientVersion)
+                `https://cdn.plot.ly/plotly-${version}.min.js`,
+                "sha384-2dY9TdhIWbG8s33TJPPNN2Yo8Bn2ix8Ju4MmH3wjMYGsISIpKhitUz5QB1NO15i4")
                 .then(function () {
                     if (!window.Plotly?.newPlot || window.Plotly.version !== version) {
                         throw new Error(tr("Plotly could not be initialized."));
@@ -3894,15 +3899,19 @@
             if (!tabulatorPromise) {
                 const link = document.createElement("link");
                 link.rel = "stylesheet";
-                link.href = "/cassini-static/tabulator.min.css?v=" + clientVersion;
+                const base = "https://cdn.jsdelivr.net/npm/tabulator-tables@6.3.1/dist/";
+                link.crossOrigin = "anonymous";
+                link.integrity = "sha384-p6hY5g6BjbrEVoCLwj4gZMkotMaHdQrPkd4S0vRpErDxL9/kvjyaUIq/S9RAPQfL";
+                link.href = base + "css/tabulator.min.css";
                 const styles = new Promise((resolve, reject) => {
                     link.onload = resolve;
                     link.onerror = reject;
                     document.head.append(link);
                 });
                 tabulatorPromise = Promise.all([
-                    styles, loadExternalScript(
-                        "/cassini-static/tabulator.min.js?v=" + clientVersion),
+                    styles,
+                    loadExternalScript(base + "js/tabulator.min.js",
+                        "sha384-SKSq3cuuVWdfrjtLz9wNlqE0bMc903yMS5zGnFtwvfddplgxa1hywtiLyw1CbSHO"),
                 ]).catch(error => {
                     link.remove();
                     tabulatorPromise = null;
@@ -7573,7 +7582,8 @@
         }
     });
 
-    let clientVersion = document.querySelector('meta[name="cassini-version"]')?.content;
+    const versionMeta = document.querySelector('meta[name="cassini-version"]');
+    let clientVersion = versionMeta?.content;
     let pageLoaded = Number(document.querySelector('meta[name="cassini-loaded"]')?.content);
     let upgradePending = false;
     let checkingVersion = false;
@@ -7604,22 +7614,23 @@
         }
     }
 
-    async function stageAssets(version, staged) {
+    async function stageAssets(urls, staged) {
         // Load only Cassini's own assets. Keep the existing styles active
         // until every replacement has loaded successfully.
         const assets = document.head.querySelectorAll(
             'link[rel="stylesheet"][href^="/cassini-static/"], script[src^="/cassini-static/app.js?"]');
         await Promise.all(Array.from(assets, old => new Promise((resolve, reject) => {
+            const current = new URL(old.src || old.href);
+            const url = urls[current.pathname.split("/").pop()];
+            if (!url || current.href === new URL(url, document.baseURI).href) return resolve();
             const node = document.createElement(old.localName);
             if (node.tagName === "SCRIPT") {
                 node.dataset.cassiniStaged = "true";
-                node.src = "/cassini-static/app.js?v=" + encodeURIComponent(version);
+                node.src = url;
             } else {
                 node.rel = "stylesheet";
                 node.media = "not all";
-                const url = new URL(old.href);
-                url.searchParams.set("v", version);
-                node.href = url.href;
+                node.href = url;
             }
             node.onload = () => node.tagName === "SCRIPT" && !node.startCassini
                 ? reject(new Error("Cannot initialize Cassini")) : resolve();
@@ -7639,10 +7650,13 @@
             if (!response.ok || response.redirected) return;
             const page = new DOMParser().parseFromString(await response.text(), "text/html");
             const shell = page.getElementById("cassini");
-            const version = page.querySelector('meta[name="cassini-version"]')?.content;
+            const meta = page.querySelector('meta[name="cassini-version"]');
+            const version = meta?.content;
             const loaded = Number(page.querySelector('meta[name="cassini-loaded"]')?.content);
             if (!shell || !version || !loaded || loaded < pageLoaded) return;
-            if (version !== clientVersion) await stageAssets(version, staged);
+            if (version !== clientVersion) {
+                await stageAssets(JSON.parse(meta.dataset.assets), staged);
+            }
             if (!app.isConnected || snapshot !== interaction || document.hidden ||
                     busyScreen() || app.querySelector("[data-draft-pending]")) return;
 
