@@ -166,6 +166,8 @@ class TestWebClient(WebTestCase):
         close_tabs.get_by_role(
             'button', name='Close tabs and continue', exact=True).click()
         expect(page.locator('#preferences-title')).to_be_visible()
+        expect(page.locator('.vs-preferences-dialog')).to_have_js_property(
+            'offsetTop', 32)
         expect(page.locator('.vs-tab')).to_have_count(0)
         page.get_by_role('button', name='Cancel').click()
 
