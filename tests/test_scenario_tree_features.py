@@ -74,7 +74,7 @@ class TestTreeFeatures(WebTestCase):
                         'type': 'tree',
                         'data': (
                             '<tree sequence="sequence">'
-                            '<field name="name" expand="2">'
+                            '<field name="name" expand="2" icon="cassini-status">'
                             '<prefix id="image" icon="image_url" icon_type="url" url_size="w"/>'
                             '</field>'
                             '<field name="sequence" optional="0" '
@@ -322,6 +322,16 @@ class TestTreeFeatures(WebTestCase):
             2 * cells.last.bounding_box()['width'])
         expect(flat_rows.first.locator('td').filter(
             has_text='Tree Sibling')).to_have_text('Tree Sibling')
+        name = cells.nth(-2)
+        icon = name.locator('.vs-tree-affix > img')
+        width = icon.bounding_box()['width']
+        narrow = page.add_style_tag(content=(
+            '.vs-row td:nth-last-child(2) .vs-tree-content {max-width: 4rem}'))
+        value = name.locator('.vs-value')
+        expect(value).to_have_css('text-overflow', 'ellipsis')
+        self.assertTrue(value.evaluate('el => el.scrollWidth > el.clientWidth'))
+        self.assertEqual(icon.bounding_box()['width'], width)
+        narrow.evaluate('style => style.remove()')
         expect(flat_rows.nth(1).locator('img.vs-tree-affix')).to_have_attribute(
             'src', '/cassini-icons/tryton-open.svg?a=1&w=20#icon')
         numbers = flat_rows.locator('.vs-tree-affix + .vs-numeric-value')
