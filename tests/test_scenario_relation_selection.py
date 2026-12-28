@@ -103,6 +103,7 @@ class TestRelationSelection(WebTestCase):
         for action, group in [('add', 'Selection group 01'),
                 ('remove', 'Selection group 00')]:
             row.locator(f'[data-tree-relation-action="{action}"]').click()
+            expect(dialog).to_have_js_property('offsetTop', 32)
             dialog.locator('[data-relation-search-row]', has_text=group).click()
             dialog.locator('[data-relation-search-confirm]').click()
             expect(dialog).to_be_hidden()
