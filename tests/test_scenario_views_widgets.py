@@ -912,10 +912,36 @@ class TestViewsWidgets(WebTestCase):
         self.assertAlmostEqual(action_header.bounding_box()['width'],
             original_width, delta=1)
 
-        beta_row.get_by_text('Widget Beta', exact=True).click()
+        # Constrain the list so the sticky action covers the clicked row
+        # when the selection response lands between the two clicks.
+        select_all = page.get_by_role('checkbox', name='Select all records')
+        if not select_all.is_checked():
+            select_all.check()
+        select_all.uncheck()
+        expect(multiple_actions).to_have_count(0)
+        cell = beta_row.get_by_text('Widget Beta', exact=True)
+        cell.scroll_into_view_if_needed()
+        cell.evaluate("""cell => {
+            const wrap = cell.closest('.vs-table-wrap');
+            wrap.querySelector('tfoot').hidden = true;
+            wrap.scrollLeft = 0;
+            const box = cell.getBoundingClientRect();
+            const y = box.top + box.height / 2 - wrap.getBoundingClientRect().top;
+            wrap.style.overflow = 'auto';
+            wrap.style.maxHeight = (y + 46) + 'px';
+        }""")
+        box = cell.bounding_box()
+        x, y = box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
+        page.mouse.click(x, y)
         expect(beta_row.get_by_role(
                 'checkbox', name='Select record')).to_be_checked()
-        beta_row.get_by_text('Widget Beta', exact=True).dblclick()
+        expect(multiple_actions).to_be_attached()
+        self.assertTrue(multiple_actions.evaluate('''(bar, [x, y]) => {
+            const box = bar.querySelector('button').getBoundingClientRect();
+            return box.left < x && x < box.right && box.top < y && y < box.bottom;
+        }''', [x, y]))
+        page.mouse.down(click_count=2)
+        page.mouse.up(click_count=2)
         expect(page.locator('.vs-form')).to_be_visible()
         switch = page.get_by_label('Switch view')
         expect(switch).to_have_attribute('data-next-view', 'tree')
