@@ -129,6 +129,7 @@ class TestViewsWidgets(WebTestCase):
                         'binary_value': b'beta',
                         'binary_filename': 'beta.txt',
                         'char_value': 'Widget Beta',
+                        'password_value': 'beta-secret',
                         'currency_value': currency.id,
                         'date_value': cls.today,
                         'many2one_value': second_group.id,
@@ -942,6 +943,18 @@ class TestViewsWidgets(WebTestCase):
         for widget_name in widget_names:
             expect(page.locator(
                     f'[data-widget="{widget_name}"]').first).to_be_visible()
+        password = page.locator('[data-field="password_value"]')
+        entry = password.locator('input')
+        expect(entry).to_have_attribute('type', 'password')
+        show = password.get_by_role('button', name='Show password')
+        self.assertLessEqual(show.bounding_box()['x'] + show.bounding_box()['width'],
+            entry.bounding_box()['x'] + entry.bounding_box()['width'])
+        show.click()
+        expect(entry).to_have_attribute('type', 'text')
+        expect(entry).to_have_value('beta-secret')
+        password.get_by_role('button', name='Hide password').press('Enter')
+        expect(entry).to_have_attribute('type', 'password')
+        expect(entry).to_have_value('beta-secret')
         page.emulate_media(color_scheme='dark')
         expect(page.locator(
             '[data-field="selection_value"] option[value=""]')).to_have_count(1)

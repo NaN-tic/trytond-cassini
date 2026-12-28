@@ -15,6 +15,13 @@
         target.addEventListener(type, handler, {...settings, signal: lifetime.signal});
     }
 
+    listen(document, "click", ({target}) => {
+        const toggle = target.closest(".vs-password > button");
+        if (!toggle) return;
+        const input = toggle.previousElementSibling;
+        input.type = input.type === "password" ? "text" : "password";
+    });
+
     listen(document, "change", ({target}) => {
         const cell = target.closest(".vs-company-dialog td");
         if (!cell || target.matches("[data-relation-input]")) return;
@@ -5303,7 +5310,7 @@
             return (cell.hasAttribute("data-name-cell") && content ? content : cell).innerText;
         }
         const controls = field.querySelectorAll(
-            "input:not([type=hidden], [type=password], [type=file]), textarea, select");
+            "input:not([type=hidden], [type=password], .vs-password input, [type=file]), textarea, select");
         const values = [];
         for (const control of controls) {
             if (!control.getClientRects().length &&
@@ -6708,7 +6715,7 @@
         formPreviews.delete(screen.dataset.tab);
         if (screen.dataset.view === "form" &&
                 document.querySelector(".vs-tab-active .vs-tab-close[data-clean-tab]") &&
-                !panel.querySelector('iframe, video, canvas, input[type="password"], .vs-record-chat')) {
+                !panel.querySelector('iframe, video, canvas, .vs-password, input[type="password"], .vs-record-chat')) {
             const copy = panel.cloneNode(true);
             copy.removeAttribute("id");
             copy.inert = true;

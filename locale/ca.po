@@ -2840,6 +2840,14 @@ msgid "Send"
 msgstr "Envia"
 
 msgctxt "xgettext:x:"
+msgid "Hide password"
+msgstr "Amaga la contrasenya"
+
+msgctxt "xgettext:x:"
+msgid "Show password"
+msgstr "Mostra la contrasenya"
+
+msgctxt "xgettext:x:"
 msgid "Show active records"
 msgstr "Mostra registres actius"
 

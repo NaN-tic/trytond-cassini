@@ -2841,6 +2841,14 @@ msgid "Send"
 msgstr "Enviar"
 
 msgctxt "xgettext:x:"
+msgid "Hide password"
+msgstr "Ocultar la contraseña"
+
+msgctxt "xgettext:x:"
+msgid "Show password"
+msgstr "Mostrar la contraseña"
+
+msgctxt "xgettext:x:"
 msgid "Show active records"
 msgstr "Mostrar registros activos"
 
