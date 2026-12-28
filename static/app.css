@@ -481,6 +481,8 @@ a {
 
 .vs-user-menu-host > .vs-user-menu {
     width: 31rem;
+    max-height: calc(100dvh - 6rem);
+    overflow: clip;
 }
 
 .vs-user-menu {
