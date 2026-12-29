@@ -4117,6 +4117,34 @@ td > .vs-tree-content {
     font-size: .8rem;
 }
 
+.vs-tree-order {
+    text-align: left;
+    color: var(--vs-muted);
+    font-size: .8rem;
+    font-weight: normal;
+    letter-spacing: normal;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.vs-tree-order > summary {
+    list-style: none;
+}
+
+.vs-tree-order > summary::-webkit-details-marker {
+    display: none;
+}
+
+.vs-tree-order > ol {
+    margin: 0;
+    padding: 0 .65rem 0 2.4rem;
+    list-style: decimal outside;
+}
+
+.vs-tree-order > ol > li {
+    padding-bottom: .35rem;
+}
+
 .vs-column-popup {
     z-index: 90;
     margin-top: .35rem;

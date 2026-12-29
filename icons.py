@@ -99,6 +99,14 @@ def fullscreen_icon(cls='vs-icon'):
         '160 Z m 0,0 v -480 z"/></svg>' % cls)
 
 
+def sort_icon():
+    return raw(
+        '<svg class="vs-icon" viewBox="0 0 24 24" fill="none" '
+        'stroke="currentColor" stroke-width="2" stroke-linecap="round" '
+        'stroke-linejoin="round" aria-hidden="true" focusable="false">'
+        '<path d="M3 5h12M3 11h8M3 17h4M18 5v15m-4-4 4 4 4-4"/></svg>')
+
+
 def list_layout_icon():
     return raw(
         '<svg class="vs-icon" viewBox="0 0 24 24" fill="none" '

@@ -80,7 +80,10 @@ class TestTreeFeatures(WebTestCase):
                             'string="Main sequence" icon="cassini-status"/>'
                             '<field name="sequence" optional="1" '
                             'string="Extra sequence"/>'
-                            '</tree>'),
+                            + ''.join(
+                                f'<field name="amount" optional="1" string="Amount {i}"/>'
+                                for i in range(10))
+                            + '</tree>'),
                         }])
             action, = ActionWindow.create([{
                         'name': 'Cassini Tree Features',
@@ -246,7 +249,25 @@ class TestTreeFeatures(WebTestCase):
         page.reload()
         expect(headers.first).to_contain_text('Main sequence')
         expect(flat_rows.first.locator('td').last).to_contain_text('Tree Sibling')
+        desktop = page.viewport_size
+        page.set_viewport_size(dict(desktop, height=1000))
         panel.locator('[aria-label="Columns"]').click()
+        popup = panel.locator('.vs-column-popup > .vs-popup-menu')
+        expect(popup).to_be_visible()
+        self.assertTrue(popup.evaluate(
+            'el => el.scrollHeight <= el.clientHeight'))
+        bottom = popup.evaluate('el => Math.ceil(el.getBoundingClientRect().bottom)')
+        page.set_viewport_size(dict(desktop, height=bottom + 10))
+        popup.locator('.vs-tree-order > summary').click()
+        page.wait_for_function('''() => {
+            const menu = document.querySelector('.vs-column-popup[open] > .vs-popup-menu');
+            return menu && menu.scrollTop > 0
+                && menu.scrollHeight - menu.scrollTop <= menu.clientHeight + 1
+                && menu.getBoundingClientRect().bottom <= innerHeight;
+        }''')
+        page.set_viewport_size(desktop)
+        expect(panel.locator('.vs-tree-order ol > li')).to_have_text(
+            ['Main sequence (ascending)'])
         options = panel.locator('.vs-column-option')
         main = options.filter(has_text='Main sequence').get_by_role('checkbox')
         extra = options.filter(has_text='Extra sequence').get_by_role('checkbox')

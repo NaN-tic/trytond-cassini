@@ -7185,6 +7185,8 @@ class RelationSearch(CassiniEndpoint):
                     for value in Relation.autocomplete(query, domain, 100, order=order)
                     if value.get('id')]
                 records = Relation.browse(record_ids)
+                # Autocomplete may rank matches independently of the search order.
+                order = []
             else:
                 records = Relation.search(domain, limit=100, order=order)
             selected = []
@@ -7195,6 +7197,7 @@ class RelationSearch(CassiniEndpoint):
                     missing = existing.intersection(map(int, selection))
                     missing.difference_update(r.id for r in records)
                     if missing:
+                        order = []
                         records = list(records) + list(Relation.search([
                                     ('id', 'in', sorted(missing))]))
                 selected = [str(r.id) for r in records if str(r.id) in selection]
@@ -7308,6 +7311,7 @@ class RelationSearch(CassiniEndpoint):
                             definition, field),
                         'records': tree_records,
                         'record_order': [str(record.id) for record in records],
+                        'order': order,
                         'current_record': None,
                         'selected': selected,
                         'expanded': search_state.setdefault('expanded', []),

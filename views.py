@@ -14,7 +14,7 @@ from xml.etree import ElementTree
 from dominate.tags import (
     a, article, aside, button, col, colgroup, details, div, fieldset, form,
     h2, h3, h4, header, hr, iframe, img, input_, label, legend, li, nav,
-    option, p,
+    ol, option, p,
     section, select, span, strong, summary, table, tbody, td, th, thead,
     textarea, tfoot, tr, ul, wbr)
 from dominate.util import container, escape, raw
@@ -28,7 +28,8 @@ from .engine import (
     RECORD_COUNT_LIMIT, CassiniEngine, calendar_days, combine_domains, evaluate,
     menu_action_url, search_field_definitions)
 from .icons import (
-    calendar_mode_icon, filter_icon, icon, lock_icon, share_icon, toolbox_icon)
+    calendar_mode_icon, filter_icon, icon, lock_icon, share_icon, sort_icon,
+    toolbox_icon)
 from .search import (
     date_format, format_timedelta, search_domain_parser, search_selection, time_format,
     to_local_datetime, valid_selection)
@@ -2054,6 +2055,47 @@ class ViewRenderer:
                         cls='vs-tree-total-page')
         return row
 
+    def tree_order_labels(self, tab, view, columns):
+        Model = self.pool.get(tab['model'])
+        order = decode_value(tab.get('order'))
+        if order is None or order is False:
+            order = getattr(Model, '_order', None)
+        if not order:
+            return []
+
+        definitions = search_field_definitions(view)
+        labels = []
+        for expression, direction in order:
+            names = expression.split('.')
+            Target = Model
+            path = []
+            for index, name in enumerate(names):
+                definition = definitions.get(name) if not index else None
+                if not definition:
+                    definition = Target.fields_get([name]).get(name)
+                if not definition:
+                    return []
+                title = definition['string']
+                if not index:
+                    title = next((node.get('string') for node in columns
+                            if node.tag == 'field' and node.get('name') == name
+                            and node.get('string')), title)
+                path.append(title)
+                if index + 1 < len(names):
+                    if not definition.get('relation'):
+                        return []
+                    Target = self.pool.get(definition['relation'])
+            direction, _sep, nulls = (direction or 'ASC').upper().partition(' ')
+            if direction not in {'ASC', 'DESC'}:
+                return []
+            sense = _('ascending') if direction == 'ASC' else _('descending')
+            if nulls == 'NULLS FIRST':
+                sense += ', ' + _('empty values first')
+            elif nulls == 'NULLS LAST':
+                sense += ', ' + _('empty values last')
+            labels.append(f'{" / ".join(path)} ({sense})')
+        return labels
+
     def tree(self, tab, view, rows=None, root=None, *, fixed_rows=None,
             replace_rows=False):
         picker = tab.get('relation_picker')
@@ -2327,7 +2369,6 @@ class ViewRenderer:
                                     if optional_columns:
                                         hr(cls='vs-popup-separator')
                                     with button(
-                                        _('Copy Selected Records'),
                                         type='button',
                                         cls=(
                                             'vs-tree-menu-action '
@@ -2339,6 +2380,7 @@ class ViewRenderer:
                                         aria_keyshortcuts='Control+C',
                                         data_copy_selected_records='true'):
                                         icon('copy')
+                                        span(_('Copy Selected Records'))
                                     if expandable:
                                         title = (_('Collapse rows') if expanded_rows
                                             else _('Expand rows'))
@@ -2347,7 +2389,7 @@ class ViewRenderer:
                                                 field=relation_origin['field'], action='rows')
                                             if relation_origin else self.pool.get(
                                                 'cassini.toggle.tree.rows').url(tab=tab['id']))
-                                        with button(title, type='button', role='menuitemcheckbox',
+                                        with button(type='button', role='menuitemcheckbox',
                                                 cls='vs-tree-menu-action vs-popup-item-icon vs-row-size',
                                                 title=title, aria_label=title,
                                                 aria_checked=str(expanded_rows).lower(),
@@ -2356,8 +2398,8 @@ class ViewRenderer:
                                                     else 'closest .vs-table-wrap'),
                                                 hx_swap='outerHTML'):
                                             icon('unfold-less' if expanded_rows else 'unfold-more')
+                                            span(title)
                                     with button(
-                                        _('Reset Column Widths'),
                                         type='button',
                                         cls=(
                                             'vs-tree-menu-action '
@@ -2365,6 +2407,20 @@ class ViewRenderer:
                                         role='menuitem',
                                         data_reset_column_widths='true'):
                                         icon('refresh')
+                                        span(_('Reset Column Widths'))
+                                    order_labels = self.tree_order_labels(
+                                        tab, view, columns)
+                                    if order_labels:
+                                        hr(cls='vs-popup-separator')
+                                        with details(cls='vs-tree-order'):
+                                            with summary(cls=(
+                                                    'vs-tree-menu-action '
+                                                    'vs-popup-item-icon')):
+                                                sort_icon()
+                                                span(_('View Sort Order'))
+                                            with ol():
+                                                for text in order_labels:
+                                                    li(text)
                             with th(cls=select_column_class):
                                 if (not relation_search_origin
                                         or relation_search_origin['multiple']):
