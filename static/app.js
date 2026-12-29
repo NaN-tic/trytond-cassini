@@ -7099,7 +7099,8 @@
                 event.detail.path = row.dataset.rowOpenUrl;
             }
         }
-        if (log.matches("[data-relation-remove], [data-restore-selection]")) {
+        if (log.matches("[data-relation-remove], [data-restore-selection], " +
+                ".vs-one2many-panel .vs-tree-multiple-button")) {
             const table = log.closest(".vs-x2many-panel").querySelector(
                 ".vs-x2many-table");
             if (table) {

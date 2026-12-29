@@ -7751,7 +7751,7 @@ class X2ManyAction(CassiniEndpoint):
         update_value = False
         continuation = None
         if self.selection is not None and self.action in {
-                'select', 'delete', 'remove', 'undelete'}:
+                'select', 'delete', 'remove', 'undelete', 'button'}:
             try:
                 selected = json.loads(self.selection)
             except (TypeError, ValueError):
@@ -7855,34 +7855,47 @@ class X2ManyAction(CassiniEndpoint):
                     or (view_type == 'form' and self.item != current)):
                 raise ValueError(_('This relation field is read-only'))
             Relation = Pool().get(definition['relation'])
+            multiple = self.selection is not None
+            if multiple and (not selected or view_type != 'tree' or picker
+                    or field._type != 'one2many'):
+                raise ValueError(_('Unknown related record'))
+            button_keys = selected if multiple else [self.item]
             with check_access():
                 relation_view, rows = renderer.x2many_rows(
                     definition, attributes, relation_values, state, view_type,
-                    item_key=self.item)
-                row = next((r for r in rows if r['key'] == self.item), None)
-                if not row or row['deleted']:
+                    item_keys=set(button_keys))
+                by_key = {r['key']: r for r in rows if not r['deleted']}
+                if any(key not in by_key for key in button_keys):
                     raise ValueError(_('Unknown related record'))
+                button_rows = [by_key[key] for key in button_keys]
                 root = parse_architecture(relation_view)
-                child = WidgetRenderer(
-                    dict(tab, model=definition['relation'], relation_origin={
-                        'parent_eval': renderer.parent_eval(self.field, definition),
-                        }), row, relation_view, endpoint='x2many', root=root)
                 if self.button not in Relation._buttons:
                     raise ValueError(_('Unknown button %s') % self.button)
                 instance = is_instance_method(Relation, self.button)
                 if readonly and (instance or picker
                         or not renderer.can_run_tree_action(view_type)):
                     raise ValueError(_('This relation field is read-only'))
-                for node in root.iter('button'):
-                    if (node.get('name') == self.button
-                            and (node.get('type') == 'instance') == instance):
+                nodes = [node for node in root.iter('button')
+                    if node.get('name') == self.button
+                    and (node.get('type') == 'instance') == instance
+                    and (node.get('multiple', '0') == '1') == multiple]
+                if not nodes or (multiple and instance):
+                    raise ValueError(_('Unknown button %s') % self.button)
+                child_tab = dict(tab, model=definition['relation'], relation_origin={
+                        'parent_eval': renderer.parent_eval(self.field, definition),
+                        })
+                for row in button_rows:
+                    child = WidgetRenderer(child_tab, row, relation_view,
+                        endpoint='x2many', root=root)
+                    for node in nodes:
                         locked, _required, hidden = child.states({}, node.attrib)
                         if not locked and not hidden:
                             break
-                else:
-                    raise ValueError(_('Unknown button %s') % self.button)
+                    else:
+                        raise ValueError(_('Unknown button %s') % self.button)
                 with Transaction().set_context(renderer.relation_context(definition)):
                     if instance:
+                        row, = button_rows
                         if not relation_access['write' if row['id'] else 'create']:
                             raise ValueError(_('This relation field is read-only'))
                         parent = ((field.field, self.engine.relation_parent(tab, stored))
@@ -7897,40 +7910,43 @@ class X2ManyAction(CassiniEndpoint):
                         update_value = True
                         result = None
                     else:
-                        if not row['id'] or row.get('dirty'):
+                        if any(not r['id'] or r.get('dirty') for r in button_rows):
                             raise ValueError(_('Select a saved record first'))
                         # A class button writes immediately, even when other
                         # lines still belong to an unfinished parent draft.
-                        versions = stored.get('baseline', {}).get(self.field + '.', [])
-                        version = next((r for r in versions if r['id'] == row['id']), None)
-                        target = Relation(row['id'])
-                        if version and version.get('_timestamp') is not None:
-                            Transaction().timestamp[str(target)] = version['_timestamp']
-                        result = getattr(Relation, self.button)([target])
-                        if version:
-                            fresh = Relation.search_read([('id', '=', row['id'])],
-                                fields_names=['_timestamp'])
-                            if fresh:
-                                version.update(fresh[0])
+                        ids = [r['id'] for r in button_rows]
+                        targets = Relation.browse(ids)
+                        versions = {r['id']: r for r in stored.get(
+                                'baseline', {}).get(self.field + '.', [])}
+                        for target in targets:
+                            version = versions.get(target.id)
+                            if version and version.get('_timestamp') is not None:
+                                Transaction().timestamp[str(target)] = version['_timestamp']
+                        result = getattr(Relation, self.button)(targets)
+                        refresh = versions.keys() & set(ids)
+                        if refresh:
+                            for fresh in Relation.search_read([('id', 'in', list(refresh))],
+                                    fields_names=['_timestamp']):
+                                versions[fresh['id']].update(fresh)
                         if root.get('on_write'):
                             group = dict(model=Relation.__name__, on_write=[root.get('on_write')],
                                 context=encode_value(renderer.relation_context(definition)))
                             self.engine._refresh_written(group,
-                                self.engine._on_write_ids(group, [row['id']]))
+                                self.engine._on_write_ids(group, ids))
             # A row action can change other fields on the parent, such as
             # statement lines created from a suggestion. Keep unsaved drafts.
             if readonly and self.engine.refresh_visible(tab) and not result:
                 return workspace_response(self.engine, {
                     'HX-Retarget': '#workspace'})
-            current = self.item
+            current = button_keys[0]
             if result:
-                state.update(current=current, selected=[current])
+                state.update(current=current, selected=button_keys)
                 if isinstance(result, str):
                     self.engine.client_action(tab, result)
                 else:
                     self.engine.follow_action(result, {
                         'model': definition['relation'],
-                        'ids': [row['id']], 'id': row['id'],
+                        'ids': ids, 'id': ids[0],
                         }, renderer.relation_context(definition))
                 self.engine.save()
                 return workspace_response(self.engine, {
@@ -8222,6 +8238,31 @@ class X2ManyAction(CassiniEndpoint):
         else:
             self.engine.save()
             if self.action == 'select' and self.mode == 'row':
+                # Replace only the action bar, not the table or its editor.
+                if (tree_view and field._type == 'one2many'
+                        and 'multiple=' in tree_view['arch']):
+                    screen = ViewRenderer(None)
+                    root = parse_architecture(tree_view)
+                    relation_tab = dict(id=tab['id'], model=definition['relation'],
+                        context=encode_value(renderer.relation_context(definition)),
+                        selected=selected, access=relation_access)
+                    _all_columns, _columns, buttons = screen.tree_columns(
+                        relation_tab, root)
+                    if buttons:
+                        target = '#' + renderer.field_id(self.field, attributes)
+                        origin = {'record': self.record, 'field': self.field,
+                            'target': target, 'editable': not readonly,
+                            'class_buttons': renderer.can_run_tree_action('tree'),
+                            'parent_eval': renderer.parent_eval(self.field, definition)}
+                        _view, rows = renderer.x2many_rows(definition, attributes,
+                            relation_values, state, 'tree', item_keys=set(selected))
+                        relation_tab.update(relation_origin=origin,
+                            records={r['key']: r for r in rows})
+                        actions = screen.tree_multiple_actions(relation_tab,
+                            tree_view, buttons, root, origin=origin)
+                        return html_response(actions, {
+                                'HX-Retarget': target + '-multiple-actions',
+                                'HX-Reswap': 'outerHTML'})
                 # The client already selected the row. Returning the panel
                 # would let hx-preserve detach the active editor on swap=none.
                 return Response('', status=204)
