@@ -133,6 +133,16 @@ class TestConversationNavigation(ChatTestCase):
         expect(panel.locator('.vs-row-current')).to_contain_text(
             'Second conversation')
 
+        for theme in ('dark', 'light'):
+            page.emulate_media(color_scheme=theme)
+            expect(page.locator('html')).to_have_attribute('data-theme', theme)
+            for name in ('Open group', 'External'):
+                link = chat.get_by_role('link', name=name)
+                expect(link).to_have_css('text-decoration-line', 'underline')
+                self.assertTrue(link.evaluate('''a =>
+                    getComputedStyle(a).color !== getComputedStyle(a.parentElement).color
+                '''))
+
         expect(chat.get_by_role('link', name='External')).to_have_attribute(
             'target', '_blank')
         chat.get_by_role('link', name='Open group').click()

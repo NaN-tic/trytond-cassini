@@ -5003,7 +5003,8 @@ td > .vs-tree-content {
     margin-top: .25rem;
 }
 
-.vs-help-document-content a {
+.vs-help-document-content a,
+.vs-chat-assistant [data-chat-markdown] a[href] {
     color: var(--vs-primary);
     text-decoration: underline;
     text-underline-offset: .15em;
