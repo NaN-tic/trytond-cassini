@@ -67,12 +67,15 @@ class TestEditableTree(WebTestCase):
         name_header = page.locator(
             '.vs-table th', has=page.get_by_role(
                 'button', name='Name', exact=True))
+        expect(name_header).to_have_attribute('title', 'Name')
         expect(name_header).not_to_have_attribute('aria-sort', 'ascending')
         expect(page.get_by_role(
             'button', name='Users', exact=True)).to_have_count(0)
         expect(page.locator(
             '.vs-column-label .vs-sort-label',
             has_text='Users')).to_be_visible()
+        expect(page.locator('.vs-table th', has_text='Users')).to_have_attribute(
+            'title', 'Users\nThis calculated field cannot be sorted.')
         names = page.locator('.vs-row [data-field="name"] input')
         self.assertEqual([
                 value for value in names.evaluate_all(
