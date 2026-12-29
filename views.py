@@ -2419,7 +2419,11 @@ class ViewRenderer:
                                 'ASC': 'ascending',
                                 'DESC': 'descending',
                                 }.get(column_sort)
-                            with th(aria_sort=column_aria_sort,
+                            column_title = column_label
+                            if definition.get('sortable') is False:
+                                column_title += '\n' + _(
+                                    'This calculated field cannot be sorted.')
+                            with th(title=column_title, aria_sort=column_aria_sort,
                                     draggable='true' if fixed_rows is None else None,
                                     data_column_index=(str(layout['indexes'][node])
                                         if fixed_rows is None else None)):
@@ -2427,10 +2431,7 @@ class ViewRenderer:
                                     span(column_label, cls='vs-sort-label')
                                     continue
                                 if not sortable:
-                                    with span(cls='vs-column-label',
-                                            title=_('This calculated field cannot be sorted.')
-                                            if definition.get('sortable') is False
-                                            else None):
+                                    with span(cls='vs-column-label'):
                                         span(
                                             column_label,
                                             cls='vs-sort-label')
