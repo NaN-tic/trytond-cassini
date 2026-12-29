@@ -2768,8 +2768,8 @@ msgid "Search %(icon)s"
 msgstr "Busca %(icon)s"
 
 msgctxt "xgettext:x:"
-msgid "Search %(icon)s or chat with the assistant ✦"
-msgstr "Busca %(icon)s o conversa con el asistente ✦"
+msgid "%(icon)s Search or ✦ chat with the assistant"
+msgstr "%(icon)s Busca o ✦ conversa con el asistente"
 
 msgctxt "xgettext:x:"
 msgid "Search…"
