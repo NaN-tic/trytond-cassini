@@ -3584,8 +3584,8 @@ msgid "Table"
 msgstr "Taula"
 
 msgctxt "xgettext:x:"
-msgid "List"
-msgstr "Llista"
+msgid "Cards"
+msgstr "Targetes"
 
 msgctxt "xgettext:x:"
 msgid "Trying to reconnect to the server…"

@@ -128,7 +128,7 @@ class TestMobileToolbar(WebTestCase):
         columns = screen.locator('.vs-column-popup > summary')
         columns.click()
         choices = screen.get_by_role('menuitemradio')
-        expect(choices).to_have_text(['Record name only', 'Table', 'List'])
+        expect(choices).to_have_text(['Record name only', 'Table', 'Cards'])
         expect(choices.first).to_have_attribute('aria-checked', 'true')
         choices.nth(1).click()
         expect(layout).to_have_value('table')
