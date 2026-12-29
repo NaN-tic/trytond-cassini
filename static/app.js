@@ -7952,6 +7952,10 @@
                 event.detail.xhr?.getResponseHeader("HX-Reswap") === "none")) {
             const row = event.detail.elt.closest(".vs-menu-row");
             if (row) setMenuExpanded(row, mode === "close");
+        } else if (mode === "close" && event.detail.successful) {
+            const row = event.detail.elt.closest(".vs-menu-row");
+            row?.nextElementSibling.querySelectorAll(".vs-menu-row.vs-hierarchy-expanded")
+                .forEach(child => setMenuExpanded(child, false));
         }
         const xhr = event.detail.xhr;
         if (xhr?.status >= 200 && xhr.status < 300) {
