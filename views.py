@@ -3450,8 +3450,10 @@ class ViewRenderer:
 
     def form_children(
             self, parent, node, renderer, tab, record, path=(),
-            inherited_readonly=False, columns=4, row_start=1):
+            inherited_readonly=False, columns=4, row_start=1,
+            wrap_pairs=False):
         columns = self.form_columns(node, columns)
+        group_parent = parent
         for index, child, attributes in self.form_grid(
                 node, renderer.view, columns, row_start):
             child_path = path + (index,)
@@ -3476,6 +3478,12 @@ class ViewRenderer:
                         == attributes.get('name')):
                     continue
                 state_readonly = state_readonly or readonly
+            if wrap_pairs and child.tag == 'label':
+                pair_class = 'vs-container vs-inline-pair'
+                if node[index + 1].get('xexpand', '1') == '0':
+                    pair_class += ' vs-inline-fixed'
+                parent = div(cls=pair_class)
+                group_parent.add(parent)
             if child.tag == 'field':
                 if inherited_readonly:
                     attributes['readonly'] = '1'
@@ -3576,7 +3584,18 @@ class ViewRenderer:
                                 self.form_grid_style(
                                     child, group_columns))))
                     group_class = 'vs-group'
-                    if self.is_button_group(child):
+                    wrap_fields = (
+                        group_columns == '-1' and len(child) >= 4
+                        and len(child) % 2 == 0
+                        and all(item.get('colspan', '1') == '1'
+                            and item.get('rowspan', '1') == '1'
+                            for item in child)
+                        and all(title.tag == 'label' and field.tag == 'field'
+                            and title.get('name') == field.get('name')
+                            for title, field in zip(child[::2], child[1::2])))
+                    if wrap_fields:
+                        group_class += ' vs-inline-fields'
+                    elif self.is_button_group(child):
                         group_class += ' vs-button-group'
                     elif (group_columns == '-1' and len(child)
                             and all(item.tag == 'link' for item in child)):
@@ -3597,7 +3616,7 @@ class ViewRenderer:
                             legend(attributes['string'])
                         self.form_children(
                             group, child, renderer, tab, record, child_path,
-                            state_readonly, group_columns)
+                            state_readonly, group_columns, wrap_pairs=wrap_fields)
                 parent.add(group)
             elif child.tag == 'notebook':
                 notebook_id = 'n-' + '-'.join(map(str, child_path))
