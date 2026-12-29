@@ -34,8 +34,6 @@ class TestAssistantLoading(ChatTestCase):
             Conversation = pool.get('nantic.chat.conversation')
             cls.has_workspaces = bool(ActionWindow.search([
                         ('res_model', '=', 'nantic.chat.workspace')], limit=1))
-            if cls.has_workspaces:
-                pool.get('nantic.chat.workspace').create([{'name': 'Test desktop'}])
             Menu = pool.get('ir.ui.menu')
             Notification = pool.get('res.notification')
             Update = pool.get('nantic_connection.notification')
@@ -73,10 +71,15 @@ class TestAssistantLoading(ChatTestCase):
                 title='Markdown conversation')
             conversation.save()
             png = (Path(__file__).parents[1] / 'static' / 'cassini-orbit-192.png').read_bytes()
-            pool.get('res.user').create([{
+            reader, = pool.get('res.user').create([{
                         'name': 'Another reader', 'login': 'another-reader',
                         'password': cls.password,
                         }])
+            if cls.has_workspaces:
+                Workspace = pool.get('nantic.chat.workspace')
+                Workspace.create([{'name': 'Test desktop'}])
+                with transaction.set_user(reader.id):
+                    Workspace.create([{'name': 'Reader desktop'}])
             from trytond.modules.nantic_connection.chat_tools import (
                 Artifact, RECORD_DELIMITER)
             image, _, _, _ = Artifact.execute(conversation, 'spring.png', png)
@@ -734,6 +737,8 @@ class TestAssistantLoading(ChatTestCase):
             expect(workspaces).to_be_hidden()
             expect(page.locator('.vs-tab', has_text='Workspaces')).to_be_visible()
             device_row = page.locator('tr', has_text='Test desktop')
+            expect(device_row).to_be_visible()
+            expect(page.locator('tr', has_text='Reader desktop')).to_have_count(0)
             disconnect = device_row.get_by_role('button', name='Disconnect', exact=True)
             expect(disconnect).to_be_hidden()
             device_row.get_by_role('button', name='Connect Minairó', exact=True).click()
