@@ -6904,6 +6904,30 @@
             headers: {...request.headers, "X-Cassini-Warnings": accepted.filter(Boolean).join(",")},
         });
     });
+    listen(document, "htmx:oobBeforeSwap", event => {
+        const {target, fragment} = event.detail;
+        if (!target.matches('.vs-field[data-widget="document"]:not(.vs-hidden)')) return;
+        const field = fragment.firstElementChild;
+        const selector = ".vs-document-widget > iframe.vs-document-content[src]";
+        const current = target.querySelector(selector);
+        const next = field?.querySelector(selector);
+        if (!current || !next || current.src !== next.src ||
+                field.classList.contains("vs-hidden")) return;
+
+        // Moving a live iframe reloads it. Load its replacement in place
+        // and keep the last rendered document visible until it is ready.
+        event.detail.shouldSwap = false;
+        target.classList.toggle("vs-field-modified",
+            field.classList.contains("vs-field-modified"));
+        current.parentElement.querySelector("iframe[data-loading-preview]")?.remove();
+        next.dataset.loadingPreview = "true";
+        next.addEventListener("load", () => {
+            if (!next.isConnected) return;
+            delete next.dataset.loadingPreview;
+            current.remove();
+        }, {once: true});
+        current.after(next);
+    });
     listen(document, "htmx:beforeSwap", prepareFocusedPreservation);
     listen(document, "htmx:beforeSwap", function (event) {
         // The delayed draft response may arrive after keyboard navigation started.
