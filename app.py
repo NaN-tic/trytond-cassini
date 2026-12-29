@@ -2329,6 +2329,12 @@ class Shell(CassiniEndpoint):
         if login:
             return login
         app = self.render_app()
+        if is_htmx_request() and current_request().args.get('company_changed'):
+            return html_response(app, {
+                    'HX-Retarget': '#cassini',
+                    'HX-Reswap': 'outerHTML',
+                    'HX-Replace-Url': type(self).url(),
+                    })
         shell_state = self.engine.interface.component('shell')
         PageLayout = Pool().get('cassini.page.layout')
         layout = PageLayout(render=False)
@@ -9532,7 +9538,7 @@ class Preferences(CassiniEndpoint):
                     cls='vs-nested-modal-host')
         return backdrop
 
-    def apply_preferences(self, engine, values):
+    def apply_preferences(self, engine, values, *, switch_company=False):
         User = Pool().get('res.user')
         relations = (User.cassini_context_relations()
             if hasattr(User, 'cassini_context_relations') else set())
@@ -9575,6 +9581,12 @@ class Preferences(CassiniEndpoint):
             if self.cache:
                 self.cache.clear()
         engine.close_preferences()
+        if switch_company and is_htmx_request():
+            # Start a fresh request with the new company context while
+            # keeping the current document visible until the shell is ready.
+            return redirect(
+                Pool().get('cassini.shell').url() + '?company_changed=1',
+                code=303)
         url = '%s?_cassini_reload=%s' % (
             Pool().get('cassini.shell').url(), uuid.uuid4().hex)
         if is_htmx_request():
@@ -9600,7 +9612,7 @@ class Preferences(CassiniEndpoint):
             engine.close_tab(tab['id'], closing_all=True)
 
         if company is not None:
-            return self.apply_preferences(engine, changes)
+            return self.apply_preferences(engine, changes, switch_company=True)
 
         with div(id='modal', cls='vs-modal-host') as modal:
             modal.add(self.render_preferences(engine))
