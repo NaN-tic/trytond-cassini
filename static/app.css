@@ -2749,6 +2749,16 @@ input.vs-input[type="checkbox"] {
     width: 100%;
 }
 
+.vs-document-widget {
+    position: relative;
+}
+
+.vs-document-widget > iframe[data-loading-preview] {
+    position: absolute;
+    inset: 0;
+    visibility: hidden;
+}
+
 .vs-document-content {
     display: block;
     height: 50vh;
