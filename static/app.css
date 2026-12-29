@@ -8532,3 +8532,181 @@ th[data-column-index],
     max-height: none;
     overflow: visible;
 }
+
+.vs-screen.vs-library {display:flex;flex-direction:row;overflow:hidden;height:100%;min-height:0;color:var(--vs-ink)}
+.vs-library aside,.vs-library-index {flex:0 0 clamp(210px,20%,300px);padding:18px 12px;overflow:auto;background:var(--vs-panel-soft);border-inline-end:1px solid var(--vs-line)}
+.vs-library aside input {width:100%;margin:16px 0;padding:8px;background:var(--vs-panel);color:inherit;border:1px solid var(--vs-line);border-radius:6px}
+.vs-library-main,.vs-library-body {display:flex;flex:1;min-width:0;min-height:0;overflow:hidden}
+.vs-library-main {flex-direction:column}
+.vs-library header {display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--vs-line);padding:10px}
+.vs-library :is(header,nav) button {background:transparent;color:inherit;border:none;text-align:left;cursor:pointer;padding:7px 10px;border-radius:6px;overflow-wrap:anywhere}
+.vs-library nav button {width:100%}
+.vs-library nav div {padding-left:12px}
+.vs-library :is(header,nav) button:is(:hover,[aria-current=true]) {background:var(--vs-primary-soft);color:var(--vs-primary);font-weight:600}
+.vs-library-preview > article,.vs-library-body > :is(textarea,iframe,img) {flex:1;min-width:0;overflow:auto;padding:clamp(12px,3vw,48px);object-fit:contain}
+.vs-library-body > textarea {font:15px/1.6 monospace;background:var(--vs-panel);color:inherit;border:0;border-right:1px solid var(--vs-line);resize:none}
+/* Library documents share the chat renderer. Markdown already supplies
+   block breaks, so only preformatted code needs literal whitespace. */
+.vs-library-preview > article {
+    padding: clamp(16px, 2vw, 32px);
+}
+
+.vs-library-body article > .vs-markdown-page {
+    --doc-title: var(--office-title, var(--vs-primary-dark));
+    --doc-accent: var(--office-heading, #08736e);
+    --doc-link: var(--office-link, var(--doc-accent));
+    max-width: var(--office-width, 800px);
+    margin: auto;
+    padding: 0;
+    font-size: var(--office-size, 17px);
+    line-height: var(--office-height, 1.5);
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+[data-theme="dark"] .vs-library-body article > .vs-markdown-page {
+    --doc-title: color-mix(in srgb, var(--office-title, #245580), white 65%);
+    --doc-accent: color-mix(in srgb, var(--office-heading, #08736e), white 60%);
+    --doc-link: color-mix(in srgb, var(--office-link, #08736e), white 60%);
+}
+
+.vs-library .vs-markdown-page :is(h1, h2, h3, h4, h5, h6) {
+    margin: 1.1em 0 .45em;
+    color: var(--doc-title);
+    line-height: 1.25;
+    scroll-margin-top: 1rem;
+}
+
+.vs-library .vs-markdown-page :is(h2,h3,h4,h5,h6) {
+    color: var(--doc-accent);
+}
+
+.vs-library .vs-markdown-page h1 {
+    font-size: 1.9em;
+    padding-bottom: .35em;
+    border-bottom: 2px solid var(--doc-accent);
+}
+
+.vs-library .vs-markdown-page h2 {
+    font-size: 1.38em;
+}
+
+.vs-library .vs-markdown-page h3 {
+    font-size: 1.13em;
+}
+
+.vs-library .vs-markdown-page :is(p, ul, ol, pre, blockquote, .vs-chat-table) {
+    margin: var(--office-space, .65em) 0;
+}
+
+.vs-library .vs-markdown-page li > :is(p, ul, ol) {
+    margin: .2em 0;
+}
+
+.vs-library .vs-markdown-page li::marker,
+.vs-library .vs-markdown-page strong {
+    color: var(--doc-title);
+    font-weight: 700;
+}
+
+.vs-library .vs-markdown-page a[href] {
+    color: var(--doc-link);
+    text-decoration: underline;
+    text-underline-offset: .15em;
+}
+
+.vs-library .vs-markdown-page :is(blockquote, pre) {
+    padding: .65em 1em;
+    background: var(--vs-panel-soft);
+    border-radius: 5px;
+}
+
+.vs-library .vs-markdown-page blockquote {
+    border-inline-start: 4px solid var(--doc-accent);
+    background: var(--vs-primary-soft);
+}
+
+.vs-library .vs-markdown-page blockquote > :first-child,
+.vs-library .vs-markdown-page > :first-child {
+    margin-top: 0;
+}
+
+.vs-library .vs-markdown-page blockquote > :last-child {
+    margin-bottom: 0;
+}
+
+.vs-library .vs-markdown-page pre {
+    white-space: pre;
+}
+
+.vs-library .vs-markdown-page .vs-chat-table table {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: .94em;
+    font-variant-numeric: tabular-nums;
+}
+
+.vs-library .vs-chat-table :is(th, td) {
+    padding: .4em .75em;
+    border-bottom: 1px solid var(--vs-line);
+    text-align: start;
+}
+
+.vs-library .vs-chat-table th {
+    background: var(--vs-primary-soft);
+    color: var(--vs-primary-dark);
+}
+
+.vs-library .vs-chat-table tbody tr:nth-child(even) {
+    background: var(--vs-panel-soft);
+}
+
+.vs-library-index {flex-basis:190px;font-size:13px;border-inline-start:1px solid var(--vs-line)}
+.vs-library-paper, .vs-library-preview {
+    display: contents;
+}
+.vs-library header label, .vs-library-index a {
+    position: relative;
+    display: block;
+    cursor: pointer;
+    margin: 0;
+    padding: 7px 10px;
+    color: inherit;
+    border-radius: 6px;
+    overflow-wrap: anywhere;
+}
+.vs-library-index .vs-index-h2 {padding-inline-start: 18px}
+.vs-library-index .vs-index-h3 {padding-inline-start: 28px}
+.vs-library header label strong {font-weight: normal}
+.vs-library header label input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    width: 100%;
+    height: 100%;
+    cursor: pointer;
+}
+.vs-library header label:focus-within {outline: 2px solid var(--vs-primary)}
+.vs-library header label:is(:hover, :has(:checked)), .vs-library-index a:hover {
+    background: var(--vs-primary-soft);
+    color: var(--vs-primary);
+}
+.vs-library:has(header [value=read]:checked) textarea,
+.vs-library:has(header [value=edit]:checked) article,
+.vs-library:has(header :is([value=edit],[value=split]):checked) .vs-library-index {
+    display: none;
+}
+@media (min-width: 1101px) {
+    .vs-library:has(.vs-index-toggle:checked) .vs-library-index {display: none}
+}
+@media (max-width: 1100px) {
+    .vs-library:not(:has(.vs-index-toggle:checked)) .vs-library-index {display: none}
+}
+@media (min-width: 761px) {
+    .vs-library:has(.vs-folders-toggle:checked) aside {display: none}
+}
+@media (max-width: 760px) {
+    .vs-library:not(:has(.vs-folders-toggle:checked)) aside {display: none}
+    .vs-library aside {max-width: 45%}
+    .vs-library-body {flex-direction: column}
+}

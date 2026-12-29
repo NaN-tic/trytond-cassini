@@ -4022,6 +4022,15 @@ class MarkdownWidget(CassiniEndpoint):
             tab = self.engine.interface.get_tab(self.tab)
             if tab and tab.get('kind') == 'document':
                 return ViewRenderer.document_content(tab)[1]
+            if tab and tab.get('view_type') == 'document' and tab.get('kind') == 'window':
+                from .library import library_rows
+                with Transaction().set_context(decode_value(tab['context'])):
+                    library_rows(tab)
+                if not tab.get('library_document'):
+                    return
+                value, = Pool().get('ir.attachment').read(
+                    [tab['library_document']], ['content'])
+                return value['content']
             if tab and tab.get('model') == 'ir.attachment':
                 record = tab.get('records', {}).get(self.record)
                 if record:
@@ -5406,7 +5415,14 @@ class AttachmentData(CassiniEndpoint):
             return Response('', status=404)
         domain = [('id', '=', self.attachment)]
         document = tab.get('kind') == 'document'
-        if document:
+        if tab.get('view_type') == 'document' and tab.get('kind') == 'window':
+            from .library import library_rows
+            with check_access(), Transaction().set_context(decode_value(tab['context'])):
+                library_rows(tab)
+            if tab.get('library_document') != self.attachment:
+                return Response('', status=404)
+            document = True
+        elif document:
             if tab.get('attachment') != self.attachment:
                 return Response('', status=404)
         elif tab.get('kind') == 'window':
@@ -5659,6 +5675,96 @@ def relation_tree_response(engine, child, *, entering=False):
         view_type='tree', current_record=state.get('current') if state.get('current') in order else None,
         delete_enabled=bool(selected.intersection(order)),
         undelete_enabled=bool(selected.difference(order))))
+
+
+class Library(CassiniEndpoint):
+    'Browse and edit Office documents'
+    __name__ = 'cassini.library'
+    _url = '/tab/<string:tab>/library/<string:operation>/<int:item>'
+    _method = ['POST']
+
+    tab = fields.Char('Tab')
+    operation = fields.Char('Operation')
+    item = fields.Integer('Item')
+
+    @handle_endpoint_errors
+    def render(self):
+        from .library import library_navigation, library_preview, library_rows
+        login = self.require_user()
+        if login:
+            return login
+        engine = self.engine
+        tab = engine._tab(self.tab, kind='window')
+        if (tab.get('view_type') != 'document'
+                or tab.get('model') != 'office.attachment.category'):
+            return Response('', status=404)
+        key = self.item
+        with check_access(), Transaction().set_context(decode_value(tab['context'])):
+            root, rows = library_rows(tab)
+            if self.operation == 'search':
+                return html_response(library_navigation(
+                        tab, rows, current_request().form.get('query', '')))
+            items = [row for group in rows.values() for row in group]
+            if self.operation == 'folder':
+                if not any(row == key and not doc for row, _, doc in items):
+                    return Response('', status=404)
+                tab['folders'] = sorted(set(tab.get('folders', [])) ^ {key})
+            elif self.operation in {'select', 'follow', 'back'}:
+                previous = tab.get('library_document')
+                trail = tab.get('library_back', [])
+                if self.operation == 'select':
+                    if not any(row == key and doc for row, _, doc in items):
+                        return Response('', status=404)
+                    row_id = key
+                else:
+                    if self.operation == 'back':
+                        if not trail:
+                            return Response('', status=404)
+                        key = trail[-1]
+                    parent = next(iter(rows), None)
+                    path = Pool().get(tab['model']).document_path(key, parent)
+                    if not path:
+                        resource = engine.open_resource('ir.attachment', key)
+                        return workspace_response(engine, {
+                                'HX-Retarget': '#workspace',
+                                'HX-Push-Url': Pool().get('cassini.activate.tab').url(
+                                    tab=resource['id'])})
+                    tab['folders'] = sorted(set(tab.get('folders', []))
+                        .union(path['folders']))
+                    row_id = path['row']
+                if self.operation == 'back':
+                    tab['library_back'] = trail[:-1]
+                elif previous and row_id != tab.get('library_row'):
+                    tab['library_back'] = (trail + [previous])[-50:]
+                tab['library_row'] = row_id
+            elif tab.get('library_document') != key:
+                return Response('', status=409)
+            elif self.operation == 'history' and root.get('history') == '1':
+                pool = Pool()
+                action = pool.get('ir.action').get_action_id(
+                    pool.get('ir.model.data').get_id('office', 'wizard_document_history'))
+                engine.open_action(action, {
+                        'model': 'ir.attachment', 'id': key, 'ids': [key]})
+                return workspace_response(engine)
+            else:
+                Attachment = Pool().get('ir.attachment')
+                doc, = Attachment.read([key], ['type', '_timestamp', '_write'])
+                values = current_request().form
+                if (root.get('editable') != '1' or not doc['_write']
+                        or doc['type'] != 'text' or 'markdown' not in values):
+                    return Response('', status=403)
+                if self.operation == 'preview':
+                    return html_response(library_preview(
+                            tab, root, values['markdown']))
+                if self.operation != 'save':
+                    return Response('', status=404)
+                if values.get('version') != str(doc['_timestamp']):
+                    raise ValueError(_('The document has changed. Reload before saving.'))
+                Transaction().timestamp['ir.attachment,%s' % key] = doc['_timestamp']
+                Attachment.write([Attachment(key)], {'content': values['markdown']})
+        response = screen_response(engine, tab)
+        engine.save()
+        return response
 
 
 class SwitchView(CassiniEndpoint):

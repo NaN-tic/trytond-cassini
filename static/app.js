@@ -6833,8 +6833,22 @@
     listen(document, "htmx:beforeRequest", function () {
         rememberFocus();
     });
+    function unsavedMarkdown() {
+        const editor = document.querySelector(".vs-library textarea[name=markdown]");
+        return editor && editor.value !== editor.defaultValue ? editor : null;
+    }
+    listen(window, "beforeunload", event => {
+        if (unsavedMarkdown()) {
+            event.preventDefault();
+            event.returnValue = "";
+        }
+    });
     listen(document, "htmx:confirm", function (event) {
-        const message = event.detail && event.detail.question;
+        const editor = unsavedMarkdown();
+        const discard = editor && event.detail.target?.contains(editor) &&
+            !event.detail.elt.matches("[data-library-save]");
+        const message = discard ? editor.closest(".vs-library").dataset.discard :
+            event.detail.question;
         if (!message) {
             return;
         }
@@ -6844,7 +6858,7 @@
             event.detail.issueRequest(true);
             return;
         }
-        const discardChanges = event.detail.elt.dataset.shortcutAction === "reload";
+        const discardChanges = discard || event.detail.elt.dataset.shortcutAction === "reload";
         requestConfirmation(message, {discardChanges}).then(function (accepted) {
             if (accepted) {
                 event.detail.issueRequest(true);

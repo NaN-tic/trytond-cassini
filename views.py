@@ -197,6 +197,9 @@ class ViewRenderer:
         return mime, markdown
 
     def screen(self, tab):
+        if tab.get('view_type') == 'document' and tab.get('kind') == 'window':
+            from .library import library_screen
+            return library_screen(tab)
         if tab.get('kind') == 'document':
             mime, markdown = self.document_content(tab)
             with section(id='screen-' + tab['id'], cls='vs-screen vs-document-page',
