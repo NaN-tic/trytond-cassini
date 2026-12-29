@@ -281,7 +281,7 @@ class TestRelationSelection(WebTestCase):
         search.click()
         expect(groups.locator('[data-x2many-add-input]')).to_be_hidden()
         children.locator('.vs-column-popup > summary').click()
-        children.get_by_role('menuitemradio', name='List', exact=True).click()
+        children.get_by_role('menuitemradio', name='Cards', exact=True).click()
         expect(children.locator('.vs-list-layout select')).to_have_value('cards')
         expect(groups.locator('.vs-list-layout select')).to_have_value('name')
         page.reload(wait_until='domcontentloaded')
