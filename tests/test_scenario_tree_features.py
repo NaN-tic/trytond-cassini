@@ -143,6 +143,8 @@ class TestTreeFeatures(WebTestCase):
         parent = page.locator(
             '.vs-row', has=page.locator(
                 'input[value="Tree Parent"]'))
+        expect(parent.locator(
+            '[data-field="amount"] + .vs-tree-affix')).to_have_text('€')
         parent_name = parent.locator('input[value="Tree Parent"]')
         with page.expect_response(
                 lambda response: (

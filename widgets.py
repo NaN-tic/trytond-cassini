@@ -497,10 +497,12 @@ class WidgetRenderer:
             if symbol:
                 with div(cls='vs-monetary-widget') as monetary:
                     if position < .5:
-                        span(symbol, cls='vs-field-symbol vs-symbol-start')
+                        monetary.add(span(
+                            symbol, cls='vs-field-symbol vs-symbol-start'))
                     monetary.add(control)
                     if position >= .5:
-                        span(symbol, cls='vs-field-symbol vs-symbol-end')
+                        monetary.add(span(
+                            symbol, cls='vs-field-symbol vs-symbol-end'))
             else:
                 wrapper.add(control)
             if (field and field._type in {'char', 'text'}
@@ -1901,21 +1903,16 @@ class WidgetRenderer:
             for affix in node.findall(kind):
                 attributes = dict(affix.attrib)
                 attributes.setdefault('name', name)
-                tag = self.tree_affix(attributes)
-                if tag is not None:
-                    content.add(tag)
+                self.tree_affix(attributes)
 
+        # Let Dominate append both affixes and value in creation order.
         with div(id=target, cls='vs-tree-content') as content:
             if self.tree_hidden(node):
                 return content
             if widget in self.url_widgets:
-                link = self.tree_affix(node.attrib, protocol=widget)
-                if link is not None:
-                    content.add(link)
+                self.tree_affix(node.attrib, protocol=widget)
             if node.get('icon'):
-                image = self.tree_affix(node.attrib)
-                if image is not None:
-                    content.add(image)
+                self.tree_affix(node.attrib)
             affixes('prefix')
             if expanded and widget in self.textarea_widgets | self.x2many_widgets:
                 self.render(name, node.attrib, compact=True, occurrence=occurrence)
@@ -3062,8 +3059,10 @@ class WidgetRenderer:
             symbol_value, definition, attributes)
         if text_only:
             text = stringify(value)
+            if symbol and text:
+                return f'{symbol} {text}' if position < .5 else f'{text} {symbol}'
             if symbol:
-                return symbol + text if position < .5 else text + symbol
+                return symbol
             return text
         if symbol:
             with span(cls='vs-value vs-monetary-value') as monetary:
