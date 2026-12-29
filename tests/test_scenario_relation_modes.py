@@ -34,7 +34,7 @@ class TestRelationModes(WebTestCase):
                     '<button name="rename_line" string="Rename in dialog" type="instance"/></form>'),
                 'tree': ('<tree><field name="name"/>'
                     '<button name="review" string="Review"/>'
-                    '<button name="reopen" string="Reopen"/>'
+                    '<button name="reopen" string="Reopen" multiple="1"/>'
                     '<button name="rename_line" string="Rename" type="instance"/></tree>'),
                 }
             views = View.create([{'model': 'cassini.test.widget.child',
@@ -108,6 +108,36 @@ class TestRelationModes(WebTestCase):
         pending = lines.locator('tr.vs-row').filter(has_text='Evening')
         expect(pending.get_by_role('button', name='Rename')).to_be_disabled()
         pending.get_by_role('button', name='Review', exact=True).click()
-        expect(pending.get_by_role('button', name='Reopen')).to_be_visible()
+        reopen = lines.get_by_role('button', name='Reopen', exact=True)
+        expect(reopen).to_be_visible()
         with Transaction().start(self.database, 1):
             self.assertTrue(all(line.reviewed for line in Widget(record.id).one2many_value))
+
+        # A multiple action acts on the selection, not just the current row.
+        first = lines.get_by_text('Breakfast!!', exact=True)
+        evening = pending.get_by_text('Evening', exact=True)
+        with page.expect_response('**/x2many/select'):
+            evening.click()
+        with page.expect_response('**/x2many/select'):
+            first.click(modifiers=['Control'])
+        expect(lines.locator('tr.vs-row-selected')).to_have_count(2)
+        reopen.click()
+        expect(review).to_have_count(2)
+        with Transaction().start(self.database, 1):
+            self.assertFalse(any(line.reviewed for line in Widget(record.id).one2many_value))
+
+        pending.get_by_role('button', name='Review', exact=True).click()
+        expect(review).to_have_count(1)
+        with page.expect_response('**/x2many/select'):
+            evening.click()
+        expect(reopen).to_be_visible()
+        with page.expect_response('**/x2many/select'):
+            first.click(modifiers=['Control'])
+        expect(reopen).to_have_count(0)
+        with page.expect_response('**/x2many/select'):
+            evening.click()
+        expect(reopen).to_be_visible()
+        with Transaction().start(self.database, 1):
+            reviewed = {line.name for line in Widget(record.id).one2many_value
+                if line.reviewed}
+            self.assertEqual(reviewed, {'Evening'})

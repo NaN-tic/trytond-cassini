@@ -1762,7 +1762,9 @@ class WidgetRenderer:
 
     def x2many_rows(
             self, definition, attributes, values, state, view_type, *,
-            item_key=None):
+            item_key=None, item_keys=None):
+        if item_key is not None:
+            item_keys = {item_key}
         deleted = list(state.get('deleted', []))
         detached = set(state.get('detached', ()))
         entries = []
@@ -1789,13 +1791,12 @@ class WidgetRenderer:
                 entry['id'], len(positions)))
         relation_view = self.x2many_view(
             definition, attributes, view_type)
-        if view_type == 'tree' and item_key is None:
+        if view_type == 'tree' and item_keys is None:
             self.restore_relation_tree(definition, relation_view, state)
-        # Keep every key for navigation. A single form and a field
-        # request only need the values of the targeted row.
+        # Keep every key for navigation, but only read the requested rows.
         visible = entries
-        if item_key is not None:
-            visible = [entry for entry in entries if entry['key'] == item_key]
+        if item_keys is not None:
+            visible = [entry for entry in entries if entry['key'] in item_keys]
         elif view_type == 'form' and entries:
             current = state.get('current')
             visible = [next((entry for entry in entries
@@ -1838,7 +1839,7 @@ class WidgetRenderer:
                     restore_empty_binaries(Relation, loaded, read_fields)
                 records.update((record['id'], record) for record in loaded)
         child = relation_view.get('field_childs')
-        if child and view_type == 'tree' and state.get('expanded') and item_key is None:
+        if child and view_type == 'tree' and state.get('expanded') and item_keys is None:
             # Descendants are visible in the tree, but are not direct members
             # of the relation. Never add them to the parent's write payload.
             expanded = set(state['expanded'])
