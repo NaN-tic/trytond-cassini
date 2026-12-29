@@ -111,10 +111,13 @@ class TestTreeFeatures(WebTestCase):
                         'view': flat_view.id,
                         'act_window': flat_action.id,
                         }])
+            root, = Menu.create([{'name': 'Tree Navigation'}])
+            branch, = Menu.create([{'name': 'Tree Branch', 'parent': root.id}])
             Menu.create([
                     {
                         'name': 'Cassini Tree Features',
                         'action': str(action),
+                        'parent': branch.id,
                         }, {
                         'name': 'Cassini Sequence List',
                         'action': str(flat_action),
@@ -125,9 +128,22 @@ class TestTreeFeatures(WebTestCase):
     def test(self, page: Page):
         self.login(page)
         page.locator('[data-panel-option="menu"]').click()
-        page.get_by_role(
-            'button', name='Cassini Tree Features',
-            exact=True).click()
+        root = page.get_by_role('button', name='Expand Tree Navigation')
+        branch = page.get_by_role('button', name='Expand Tree Branch')
+        action = page.get_by_role('button', name='Cassini Tree Features', exact=True)
+        root.click()
+        branch.click()
+        expect(action).to_be_visible()
+        with page.expect_response('**/menu/*/toggle'):
+            page.get_by_role('button', name='Collapse Tree Navigation').click()
+        with page.expect_response('**/menu/*/toggle'):
+            root.click()
+        expect(branch).to_be_visible()
+        expect(action).not_to_be_visible()
+        page.reload()
+        expect(branch).to_be_visible()
+        branch.click()
+        action.click()
 
         rows = page.locator('.vs-row')
         expect(rows).to_have_count(2)
@@ -223,11 +239,18 @@ class TestTreeFeatures(WebTestCase):
 
         global_search = page.get_by_label('Global search')
         # Reopening the window must restore expansion even after its tab is gone.
-        page.get_by_role('button', name='Close Cassini Tree Features', exact=True).click()
+        page.get_by_role('button', name=(
+            'Close Tree Navigation / Tree Branch / Cassini Tree Features'),
+            exact=True).click()
         expect(last).to_have_count(0)
         global_search.fill('Cassini Tree Features')
         page.locator('[data-global-search-result]', has_text='Cassini Tree Features').click()
         expect(last).to_be_visible()
+        parent.get_by_role('button', name='Collapse node').click()
+        expect(child_row).to_have_count(0)
+        parent.get_by_role('button', name='Expand node').click()
+        expect(child_row.get_by_role('button', name='Expand node')).to_be_visible()
+        expect(last).to_have_count(0)
         global_search.fill('Cassini Sequence List')
         page.locator(
             '[data-global-search-result]',

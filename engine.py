@@ -2896,16 +2896,30 @@ class CassiniEngine:
                 tab['model'], tab['tree_state'], child,
                 paths(tab.get('expanded', [])), paths(tab.get('selected', [])))
 
+    @staticmethod
+    def collapse_tree_branch(expanded, record_key, records, child_field):
+        collapsed = set()
+        pending = [record_key]
+        while pending:
+            key = pending.pop()
+            if key in collapsed:
+                continue
+            collapsed.add(key)
+            if key in records:
+                children = records[key]['values'].get(child_field)
+                pending.extend(str(child) for child in decode_value(children) or [])
+        expanded[:] = [key for key in expanded if key not in collapsed]
+
     def toggle_tree_node(self, tab_id, record_key):
         tab = self._tab(tab_id, kind='window')
         if record_key not in tab.get('records', {}):
             raise ValueError(_('Unknown tree node'))
         expanded = tab.setdefault('expanded', [])
+        child_field = tab['view'].get('field_childs')
         if record_key in expanded:
-            expanded.remove(record_key)
+            self.collapse_tree_branch(expanded, record_key, tab['records'], child_field)
         else:
             expanded.append(record_key)
-            child_field = decode_value(tab['view']).get('field_childs')
             values = decode_value(tab['records'][record_key]['values'])
             missing = [child for child in values.get(child_field, [])
                 if str(child) not in tab['records']]

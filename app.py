@@ -4642,7 +4642,11 @@ class ToggleMenuItem(CassiniEndpoint):
         if opening and self.menu not in expanded:
             expanded.append(self.menu)
         elif not opening and self.menu in expanded:
-            expanded.remove(self.menu)
+            branch = {menu.id for menu in MenuModel.search([
+                        ('id', 'in', expanded),
+                        ('parent', 'child_of', [self.menu]),
+                        ])}
+            expanded[:] = [key for key in expanded if key not in branch]
         self.engine.save()
         Menu = Pool().get('cassini.menu')
         if not mode:
@@ -7339,7 +7343,8 @@ class RelationSearch(CassiniEndpoint):
                 raise ValueError(_('Unknown related record'))
             expanded = search_state.setdefault('expanded', [])
             if self.item in expanded:
-                expanded.remove(self.item)
+                self.engine.collapse_tree_branch(
+                    expanded, self.item, tree_records, tree_view.get('field_childs'))
             else:
                 expanded.append(self.item)
             self.engine.save()
@@ -8099,11 +8104,12 @@ class X2ManyAction(CassiniEndpoint):
             visibility = state.setdefault('column_visibility', {})
             visibility[self.item] = bool(self.visible)
         elif self.action == 'toggle':
-            if self.item not in keys:
+            if not tree_view or self.item not in keys:
                 raise ValueError(_('Unknown related record'))
             expanded = state.setdefault('expanded', [])
             if self.item in expanded:
-                expanded.remove(self.item)
+                self.engine.collapse_tree_branch(
+                    expanded, self.item, tree_records, tree_view.get('field_childs'))
             else:
                 expanded.append(self.item)
         elif self.action in {'previous', 'next'}:
