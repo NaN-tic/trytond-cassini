@@ -202,7 +202,9 @@ class TestViewsWidgets(WebTestCase):
                             '<field name="many2many_value"/>'
                             '<field name="one2many_value"/>'
                             '<field name="monetary_value"/>'
-                            '<field name="numeric_value" factor="100"/>'
+                            '<field name="numeric_value" factor="100">'
+                            '<suffix name="numeric_value" string="%"/>'
+                            '</field>'
                             '<field name="timedelta_value" sum="1"/>'
                             '<field name="selection_value"/>'
                             '<field name="integer_value" optional="1">'
@@ -254,7 +256,10 @@ class TestViewsWidgets(WebTestCase):
                             '<field name="multiselection_value" '
                             'widget="multiselection"/>'
                             '<field name="monetary_value"/>'
-                            '<field name="numeric_value" widget="numeric" factor="100"/>'
+                            '<group id="rate" col="-1">'
+                            '<field name="numeric_value" factor="100" xexpand="0"/>'
+                            '<label name="numeric_value" string="%" xalign="0.0" xexpand="1"/>'
+                            '</group>'
                             '<field name="one2many_value" widget="one2many" '
                             'colspan="6"/>'
                             '<field name="one2one_value" widget="one2one"/>'
@@ -557,12 +562,17 @@ class TestViewsWidgets(WebTestCase):
         expect(tree_binary.get_by_role(
             'link', name='Save as', exact=True)).to_have_attribute(
                 'download', 'binary.txt')
-        expect(alpha_row.get_by_text('20.00', exact=True)).to_be_visible()
+        rate = alpha_row.get_by_text('20.00', exact=True)
+        expect(rate).to_be_visible()
+        percent = alpha_row.get_by_text('%', exact=True)
+        expect(percent).to_be_visible()
+        box = rate.bounding_box()
+        self.assertLess(box['x'] + box['width'], percent.bounding_box()['x'])
         tree_monetary = alpha_row.locator('.vs-monetary-value')
         expect(tree_monetary.locator(
             '.vs-monetary-amount')).to_have_text('12.30')
         expect(tree_monetary.locator(
-            '.vs-monetary-symbol')).to_have_text('€')
+            '.vs-monetary-amount + .vs-monetary-symbol')).to_have_text('€')
         with page.expect_download() as download_info:
             tree_binary.get_by_role(
                 'link', name='Save as', exact=True).click()
@@ -767,6 +777,8 @@ class TestViewsWidgets(WebTestCase):
         expect(entry).to_have_value('')
         rate = page.locator('[data-field="numeric_value"]')
         expect(rate.locator('[data-numeric-display]')).to_have_value('20.00')
+        expect(page.locator(
+            '[data-field="numeric_value"] + label')).to_have_text('%')
         rate.locator('[data-numeric-display]').click()
         with page.expect_response('**/field/numeric_value'):
             rate.locator('[data-numeric-editor]').fill('12.50')
@@ -837,11 +849,15 @@ class TestViewsWidgets(WebTestCase):
                 duration.fill(text)
                 duration.blur()
             expect(duration).to_have_value(expected)
-        page.reload()
-        expect(duration).to_have_value('01:30:15.250000')
         monetary = page.locator('[data-field="monetary_value"]')
         expect(monetary.locator(
-            '.vs-field-symbol')).to_have_text('€')
+            '.vs-numeric-widget + .vs-field-symbol')).to_have_text('€')
+        Currency = pool.get('cassini.test.widget.currency')
+        with patch.object(Currency, 'get_symbol', return_value=('€', 0)):
+            page.reload()
+            expect(monetary.locator(
+                '.vs-field-symbol + .vs-numeric-widget')).to_be_visible()
+        expect(duration).to_have_value('01:30:15.250000')
         filename = binary.locator('[data-binary-filename]')
         with page.expect_response(
                 lambda response: '/field/binary_filename' in response.url):
