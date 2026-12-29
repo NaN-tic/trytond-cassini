@@ -121,7 +121,7 @@ def list_layout_picker(tab, view, field=None):
         with select(aria_label=_('List layout'), data_layout_key=json.dumps(key)):
             option(_('Record name only'), value='name')
             option(_('Table'), value='table')
-            option(_('List'), value='cards')
+            option(_('Cards'), value='cards')
 
 
 def tree_column_keys(root):
