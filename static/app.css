@@ -3387,6 +3387,39 @@ textarea.vs-input {
     min-width: 0;
 }
 
+/* Wrap unlimited rows between controls, keeping each label with its input. */
+.vs-container.vs-inline-pair {
+    display: contents;
+}
+
+@media (min-width: 992px) and (pointer: fine) {
+    .vs-group.vs-inline-fields {
+        display: flex;
+        flex-wrap: wrap;
+    }
+
+    .vs-container.vs-inline-pair {
+        display: grid;
+        flex: 1 1 0;
+        min-inline-size: min-content;
+        grid-template-columns: min-content minmax(12ch, 1fr);
+        gap: inherit;
+    }
+
+    .vs-inline-pair.vs-inline-fixed {
+        flex: none;
+        grid-template-columns: min-content min-content;
+    }
+
+    .vs-inline-pair > * {
+        grid-area: auto !important;
+    }
+
+    .vs-inline-pair:has(> .vs-hidden) {
+        display: none;
+    }
+}
+
 /* Let visible actions share the row without reserving hidden columns. */
 .vs-group.vs-button-group {
     display: flex;
