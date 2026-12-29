@@ -3746,6 +3746,12 @@ textarea.vs-input {
 
 .vs-table td > .vs-record-button {
     max-width: 100%;
+    min-height: calc(
+        var(--vs-tree-row-height) -
+        2 * var(--vs-tree-cell-padding-block) - 1px
+    );
+    padding-block: 0;
+    vertical-align: middle;
 }
 
 .vs-table td > .vs-record-button > span {
