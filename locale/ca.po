@@ -4254,3 +4254,23 @@ msgstr "Eines de l’assistent"
 msgctxt "xgettext:x:"
 msgid "Workspaces"
 msgstr "Espais de treball"
+
+msgctxt "xgettext:x:"
+msgid "View Sort Order"
+msgstr "Veure l'ordre"
+
+msgctxt "xgettext:x:"
+msgid "ascending"
+msgstr "ascendent"
+
+msgctxt "xgettext:x:"
+msgid "descending"
+msgstr "descendent"
+
+msgctxt "xgettext:x:"
+msgid "empty values first"
+msgstr "valors buits al principi"
+
+msgctxt "xgettext:x:"
+msgid "empty values last"
+msgstr "valors buits al final"

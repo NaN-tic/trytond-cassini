@@ -76,6 +76,22 @@ class TestEditableTree(WebTestCase):
             has_text='Users')).to_be_visible()
         expect(page.locator('.vs-table th', has_text='Users')).to_have_attribute(
             'title', 'Users\nThis calculated field cannot be sorted.')
+        menu = page.locator('.vs-column-popup > summary')
+        menu.click()
+        summary = page.locator('.vs-tree-order > summary')
+        order = page.locator('.vs-tree-order ol > li')
+        expect(summary).to_have_text('View Sort Order')
+        expect(order.first).to_be_hidden()
+        summary.click()
+        expect(order.first).to_be_visible()
+        expect(order.first).to_have_css('list-style-type', 'decimal')
+        expect(order).to_have_text(['Name (ascending)', 'ID (ascending)'])
+        menu.click()
+        expect(summary).to_be_hidden()
+        menu.click()
+        expect(summary).to_be_visible()
+        expect(order.first).to_be_hidden()
+        menu.click()
         names = page.locator('.vs-row [data-field="name"] input')
         self.assertEqual([
                 value for value in names.evaluate_all(
@@ -97,6 +113,7 @@ class TestEditableTree(WebTestCase):
                 lambda response: response.url.endswith('/sort/name')):
             name_sort.click()
         expect(name_header).to_have_attribute('aria-sort', 'descending')
+        expect(order).to_have_text(['Name (descending)'])
         self.assertEqual([
                 value for value in names.evaluate_all(
                     'elements => elements.map(element => element.value)')
@@ -113,6 +130,7 @@ class TestEditableTree(WebTestCase):
                 if value.startswith('Editable ')
                 ], ['Editable Alpha', 'Editable Beta'])
 
+        expect(order).to_have_text(['Name (ascending)', 'ID (ascending)'])
         with page.expect_response('**/tree/columns/width'):
             name_header.locator('[data-column-resizer]').dblclick()
         long_name = page.locator('input[value^="Group with an unusually"]')

@@ -2430,6 +2430,11 @@ class WidgetRenderer:
                             'removed': row.get('removed', False),
                             'x2many': state.get('children', {}).get(row['key'], {}),
                             }
+                    order = state.get('order', definition.get('order'))
+                    # A function field can return records in any order.
+                    if (isinstance(self.Model._fields.get(name), fields.Function)
+                            and not state.get('sorted_ids')):
+                        order = []
                     relation_tab = {
                         'id': self.tab['id'],
                         'kind': self.tab.get('kind'),
@@ -2442,7 +2447,7 @@ class WidgetRenderer:
                             definition, self.Model._fields.get(name)),
                         'records': records,
                         'record_order': row_keys,
-                        'order': state.get('order', definition.get('order')),
+                        'order': order,
                         'current_record': current,
                         'selected': selected,
                         'expanded': state.setdefault('expanded', []),
