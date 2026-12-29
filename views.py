@@ -2879,12 +2879,17 @@ class ViewRenderer:
                 p(
                     tab.get('empty_message') or _('No records'),
                     cls='vs-empty')
-            if multiple_buttons and not embedded:
-                self.tree_multiple_actions(tab, view, multiple_buttons, root)
+            if multiple_buttons and (not embedded or (
+                    relation_origin and relation_origin['type'] == 'one2many'
+                    and fixed_rows is None)):
+                self.tree_multiple_actions(tab, view, multiple_buttons, root,
+                    origin=relation_origin)
         return wrapper
 
-    def tree_multiple_actions(self, tab, view, multiple_buttons, root=None):
-        target = 'tree-multiple-actions-' + tab['id']
+    def tree_multiple_actions(self, tab, view, multiple_buttons, root=None, *,
+            origin=None):
+        target = (origin['target'].lstrip('#') + '-multiple-actions' if origin
+            else 'tree-multiple-actions-' + tab['id'])
         selected = [key for key in tab.get('selected', [])
             if key in tab['records']]
         if not selected:
@@ -2901,11 +2906,17 @@ class ViewRenderer:
                 role='toolbar',
                 aria_label=_('Selected record actions')) as actions:
             for node in multiple_buttons:
+                if origin and node.get('type') == 'instance':
+                    continue
                 attributes = dict(node.attrib)
                 invisible = False
                 readonly = False
                 for key in selected:
                     selected_record = tab['records'][key]
+                    if origin and (not selected_record.get('id')
+                            or selected_record.get('dirty')
+                            or selected_record.get('deleted')):
+                        readonly = True
                     selected_renderer = WidgetRenderer(
                         tab, selected_record, view,
                         editable=editable, root=root)
@@ -2924,7 +2935,7 @@ class ViewRenderer:
                     'vs-tree-multiple-button')
                 self.record_button(
                     tab, tab['records'][selected[0]],
-                    attributes, selected_renderer)
+                    attributes, selected_renderer, origin=origin)
         return actions
 
     def tree_rows(self, tab, view):
