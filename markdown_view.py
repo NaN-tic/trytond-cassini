@@ -49,7 +49,8 @@ def artifact(file, alt):
     tags.a(name, href=url + '?download=1', download=name)
 
 
-def markdown_div(content, *, source=None, files=(), container=tags.div, **attributes):
+def markdown_div(content, *, source=None, files=(), container=tags.div,
+        headings=None, **attributes):
     """Rebuild allowed elements only. Never copy raw HTML or HTMX attributes."""
     if attributes.get('data_chat_markdown'):
         attributes['data_markdown_key'] = hashlib.sha256(
@@ -137,6 +138,10 @@ def markdown_div(content, *, source=None, files=(), container=tags.div, **attrib
                     screen_index += 1
                 return
         options = {}
+        if headings is not None and name in {'h1', 'h2', 'h3'}:
+            anchor = f"doc-{source['tab']}-{len(headings)}"
+            options['id'] = anchor
+            headings.append((anchor, name, node.text_content()))
         if name == 'a' and (href := node.get('href')):
             try:
                 scheme = urlsplit(href).scheme

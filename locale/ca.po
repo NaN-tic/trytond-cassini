@@ -4274,3 +4274,43 @@ msgstr "valors buits al principi"
 msgctxt "xgettext:x:"
 msgid "empty values last"
 msgstr "valors buits al final"
+
+msgctxt "xgettext:x:"
+msgid "History"
+msgstr "Historial"
+
+msgctxt "xgettext:x:"
+msgid "List"
+msgstr "Llista"
+
+msgctxt "xgettext:x:"
+msgid "Properties"
+msgstr "Fitxa"
+
+msgctxt "xgettext:x:"
+msgid "Contents"
+msgstr "Índex"
+
+msgctxt "xgettext:x:"
+msgid "Read"
+msgstr "Lectura"
+
+msgctxt "xgettext:x:"
+msgid "Split"
+msgstr "Dividit"
+
+msgctxt "xgettext:x:"
+msgid "Folders"
+msgstr "Carpetes"
+
+msgctxt "xgettext:x:"
+msgid "Select a document"
+msgstr "Tria un document"
+
+msgctxt "xgettext:x:"
+msgid "Discard unsaved changes?"
+msgstr "Vols descartar els canvis sense desar?"
+
+msgctxt "xgettext:x:"
+msgid "The document has changed. Reload before saving."
+msgstr "El document ha canviat. Recarrega’l abans de desar."
