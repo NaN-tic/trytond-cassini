@@ -41,14 +41,14 @@ from .widgets import (
 
 
 def search_placeholder(assistant_available):
-    text = (_('Search %(icon)s or chat with the assistant ✦')
+    text = (_('%(icon)s Search or ✦ chat with the assistant')
         if assistant_available else _('Search %(icon)s'))
     before, after = text.split('%(icon)s', 1)
     with span(cls='vs-search-hint', aria_hidden='true') as hint:
         hint.add(before)
         hint.add(span(cls='vs-search-magnifier'))
         hint.add(after)
-    return before.rstrip() + after
+    return (before + after).strip().replace('✦ ', '')
 
 
 def window_title(label, title):
