@@ -379,6 +379,37 @@
             action: "accesskeys", key: "f1", ctrl: true,
             scope: "global"},
     ]);
+    function fitColumnPopup(menu) {
+        const popup = menu.querySelector(".vs-popup-menu");
+        const height = window.visualViewport?.height || window.innerHeight;
+        if (!menu.closest(".vs-x2many-content, .vs-relation-selection-form")) {
+            const top = popup.getBoundingClientRect().top;
+            popup.style.maxHeight = Math.max(0, height - top - 8) + "px";
+            return;
+        }
+        // Short relation lists clip their column menu at the last row.
+        if (popup.showPopover && !popup.hasAttribute("popover")) {
+            popup.setAttribute("popover", "manual");
+            popup.showPopover();
+        }
+        const anchor = menu.querySelector("summary").getBoundingClientRect();
+        const below = height - anchor.bottom - 8;
+        const above = anchor.top - 8;
+        const up = below < popup.scrollHeight && above > below;
+        menu.classList.toggle("vs-open-up", up);
+        popup.style.maxHeight = Math.max(0, up ? above : below) + "px";
+        popup.style.left = Math.max(4, Math.min(anchor.left,
+            window.innerWidth - popup.offsetWidth - 4)) + "px";
+        popup.style.top = up ? "auto" : anchor.bottom + 4 + "px";
+        popup.style.bottom = up ? window.innerHeight - anchor.top + 4 + "px" : "auto";
+    }
+
+    listen(window, "resize", () => {
+        for (const menu of document.querySelectorAll("details.vs-column-popup[open]")) {
+            fitColumnPopup(menu);
+        }
+    });
+
     listen(document, "toggle", function (event) {
         const menu = event.target;
         if (menu.id === "help-section-actions") {
@@ -390,10 +421,18 @@
                 }
             }
         }
+        if (menu.matches("details.vs-tree-order[open]")) {
+            const popup = menu.closest(".vs-popup-menu");
+            popup.scrollTop = popup.scrollHeight;
+            return;
+        }
         if (menu.matches("details.vs-column-popup")) {
             const popup = menu.querySelector(".vs-popup-menu");
             popup.querySelector(".vs-layout-options")?.remove();
-            if (!menu.open) delete menu.dataset.restored;
+            if (!menu.open) {
+                delete menu.dataset.restored;
+                popup.querySelector(".vs-tree-order[open]")?.removeAttribute("open");
+            }
             const picker = listPickers.get(menu.closest("table"));
             if (menu.open && compactLayout.matches && picker) {
                 const group = document.createElement("div");
@@ -416,34 +455,12 @@
                 }
                 popup.prepend(group);
             }
-        }
-        if (menu.matches("details.vs-column-popup") &&
-                menu.closest(".vs-x2many-content, .vs-relation-selection-form")) {
-            // Short relation lists clip their column menu at the last row.
-            const popup = menu.querySelector(".vs-popup-menu");
-            if (!menu.open) {
-                if (popup.matches("[popover]")) {
-                    popup.hidePopover();
-                    popup.removeAttribute("popover");
-                }
-                return;
+            if (menu.open && menu.isConnected) {
+                fitColumnPopup(menu);
+            } else if (popup.hasAttribute("popover")) {
+                popup.hidePopover();
+                popup.removeAttribute("popover");
             }
-            if (!menu.isConnected) return;
-            popup.style.removeProperty("max-height");
-            if (popup.showPopover) {
-                popup.setAttribute("popover", "manual");
-                popup.showPopover();
-            }
-            const anchor = menu.querySelector("summary").getBoundingClientRect();
-            const below = window.innerHeight - anchor.bottom - 8;
-            const above = anchor.top - 8;
-            const up = below < popup.offsetHeight && above > below;
-            menu.classList.toggle("vs-open-up", up);
-            popup.style.maxHeight = Math.max(0, up ? above : below) + "px";
-            popup.style.left = Math.max(4, Math.min(anchor.left,
-                window.innerWidth - popup.offsetWidth - 4)) + "px";
-            popup.style.top = (up ? anchor.top - popup.offsetHeight - 4 :
-                anchor.bottom + 4) + "px";
             return;
         }
         if (!menu.matches("details.vs-window-menu")) return;
