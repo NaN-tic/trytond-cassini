@@ -4381,7 +4381,7 @@ class HelpResource(CassiniEndpoint):
         if not optional_model(model):
             raise ValueError(_('This help resource is not installed'))
         domain = None
-        if self.resource == 'conversations':
+        if self.resource in {'conversations', 'workspaces'}:
             domain = [['create_uid.id', '=', Transaction().user]]
         elif self.resource == 'artifacts':
             state = self.engine.interface.component('assistant', {})
