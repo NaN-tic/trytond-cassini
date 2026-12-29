@@ -885,8 +885,16 @@
     // transparent. Activate a tree picker before the pointer clicks it.
     function activateTemporalPicker(event) {
         const picker = event.target;
-        if (picker.type === "button" && picker.dataset?.temporalPickerInput) {
-            picker.type = picker.dataset.temporalPickerInput;
+        const kind = picker.dataset?.temporalPickerInput;
+        if (!kind) return;
+        if (picker.type === "button") picker.type = kind;
+        if (event.type === "pointerdown" && (kind === "date" || kind === "datetime-local")) {
+            // Native calendars anchor to the input's left edge. Extend it
+            // inside the clipped icon only as far as the viewport requires.
+            const icon = picker.parentElement.getBoundingClientRect();
+            const calendarWidth = kind === "date" ? 288 : 448;
+            const left = Math.max(0, document.documentElement.clientWidth - calendarWidth);
+            picker.style.width = Math.max(icon.width, icon.right - left) + "px";
         }
     }
     listen(document, "pointerover", activateTemporalPicker, true);
