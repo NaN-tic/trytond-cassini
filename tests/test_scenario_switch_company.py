@@ -124,6 +124,7 @@ class TestSwitchCompany(WebTestCase):
         all_companies = other.get_by_role('menuitemradio', name='All companies')
         other_trigger.click()
         expect(toggle).not_to_be_checked()
+        document = other.locator('body').element_handle()
         all_companies.click()
         expect(other_trigger).to_have_attribute('title', 'All companies')
         other_trigger.click()
@@ -139,8 +140,9 @@ class TestSwitchCompany(WebTestCase):
         expect(toggle).not_to_be_checked()
         with Transaction().start(self.database, 1):
             self.assertEqual(Workspace(secondary.id).window_context()['_companies'], (second.id,))
-        with other.expect_navigation():
-            toggle.click()
+        self.assertTrue(document.is_visible())
+        toggle.click()
+        expect(other.locator('#company-menu [role=switch]')).to_be_checked()
         other_trigger.click()
         expect(toggle).to_be_checked()
         with Transaction().start(self.database, 1):
