@@ -72,6 +72,10 @@ class TestSupplierInvoiceEdit(WebTestCase):
         picker = page.locator('.vs-relation-search-dialog')
         search = picker.locator('.vs-search-input')
         expect(search).to_be_focused()
+        expect(search).to_be_in_viewport()
+        results = picker.locator('.vs-relation-selection-form > .vs-table-wrap')
+        self.assertLess(search.bounding_box()['y'], results.bounding_box()['y'])
+        expect(picker.get_by_role('button', name='Cancel')).to_be_in_viewport()
         # The last delayed form focus runs one second after the click.
         page.wait_for_timeout(1100)
         page.keyboard.type('lamp')

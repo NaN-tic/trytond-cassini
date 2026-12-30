@@ -125,7 +125,7 @@
 
     function showTreeRelation(cell) {
         const dialog = document.createElement("dialog");
-        dialog.className = "vs-modal vs-tree-relation-dialog";
+        dialog.className = "vs-modal vs-resizable-dialog vs-tree-relation-dialog";
         dialog.setAttribute("aria-label", cell.dataset.relationLabel);
         const heading = document.createElement("h2");
         heading.textContent = cell.dataset.relationLabel;
@@ -1656,7 +1656,7 @@
         }
         if (popup) return;
         const dialog = document.createElement("dialog");
-        dialog.className = "vs-attachment-dialog";
+        dialog.className = "vs-attachment-dialog vs-resizable-dialog";
         dialog.setAttribute("aria-label", preview.getAttribute("aria-label"));
         dialog.setAttribute("closedby", "any");
         // Keep Escape and backdrop dismissal in sync with the saved tab.
@@ -2712,6 +2712,43 @@
         if (chatWatch) refreshChat(chatWatch);
     });
 
+    listen(document, "scroll", ({target}) => {
+        if (target.classList?.contains("vs-resizable-dialog")) {
+            target.style.setProperty("--vs-grip-offset", target.scrollLeft + "px " + target.scrollTop + "px");
+        }
+    }, {capture: true, passive: true});
+
+    // The browser supplies the bottom-right grip. Keep that corner fixed
+    // while dragging the opposite one, including after a native resize.
+    listen(document, "pointerdown", start => {
+        const dialog = start.target;
+        if (!start.isPrimary || start.button !== 0 || !dialog.classList.contains("vs-resizable-dialog")) return;
+        const style = getComputedStyle(dialog);
+        if (style.resize === "none") return;
+        const box = dialog.getBoundingClientRect();
+        if (start.clientX - box.left + start.clientY - box.top > 18) return;
+        start.preventDefault();
+        dialog.setPointerCapture(start.pointerId);
+        const gap = parseFloat(style.marginRight);
+        const right = parseFloat(style.marginLeft) - gap + box.width;
+        const bottom = parseFloat(style.marginTop) - gap + box.height;
+        const minWidth = parseFloat(style.minWidth);
+        const minHeight = parseFloat(style.minHeight);
+        function resize(event) {
+            if (event.pointerId !== start.pointerId) return;
+            const width = Math.max(minWidth, Math.min(right, box.width + start.clientX - event.clientX));
+            const height = Math.max(minHeight, Math.min(bottom, box.height + start.clientY - event.clientY));
+            dialog.style.width = width + "px";
+            dialog.style.height = height + "px";
+            dialog.style.setProperty("--vs-dialog-x", (right - width) + "px");
+            dialog.style.setProperty("--vs-dialog-y", (bottom - height) + "px");
+        }
+        dialog.addEventListener("pointermove", resize);
+        dialog.addEventListener("lostpointercapture", () => {
+            dialog.removeEventListener("pointermove", resize);
+        }, {once: true});
+    });
+
     function dismissDialog(host) {
         const backdrop = host?.querySelector(":scope > .vs-modal-backdrop");
         if (!backdrop || reducedMotion.matches) {
@@ -3717,7 +3754,6 @@
         cancel.textContent = tr("Not now");
         cancel.onclick = () => dialog.close();
         dialog.onclose = () => dialog.remove();
-        dialog.append(cancel);
         const enable = document.createElement("button");
         enable.className = "vs-button vs-button-primary";
         enable.textContent = tr("Enable notifications on this device");
@@ -3727,7 +3763,10 @@
             changePushSubscription(enable);
             dialog.close();
         };
-        dialog.append(enable);
+        const actions = document.createElement("div");
+        actions.className = "vs-dialog-actions";
+        actions.append(cancel, enable);
+        dialog.append(actions);
         document.body.append(dialog);
         dialog.showModal();
         // Remember the offer even on Escape, reload or a declined permission.
