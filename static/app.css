@@ -2757,6 +2757,10 @@ input.vs-input[type="checkbox"] {
     position: relative;
 }
 
+iframe.vs-document-content {
+    color-scheme: only light;
+}
+
 .vs-document-widget > iframe[data-loading-preview] {
     position: absolute;
     inset: 0;
