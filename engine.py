@@ -21,6 +21,7 @@ from sql.aggregate import Count
 from trytond import backend
 from trytond.model import ChatMixin, ModelSQL, ModelView, fields
 from trytond.model.exceptions import AccessError
+from trytond.model.fields.field import _set_value
 from trytond.modules.xgettext import _
 from trytond.pool import Pool
 from trytond.protocols.jsonrpc import JSONEncoder
@@ -3805,6 +3806,11 @@ class CassiniEngine:
         if parent_field and parent_record:
             record_values[parent_field] = parent_record
         record = Model(stored.get('id'), **record_values)
+        if stored.get('new'):
+            # @fields.depends initializes only direct dependencies. Include
+            # those inherited from other methods before tracking changes.
+            for dependency in field.on_change - {field_name}:
+                _set_value(record, dependency)
         before = encode_value(self._on_change_values(record))
         setattr(record, field_name, value)
         record.on_change({field_name})
