@@ -644,7 +644,7 @@ def revision_dialog(tab):
         with section(
                 role='dialog', aria_modal='true',
                 aria_labelledby='revisions-title',
-                cls='vs-modal'):
+                cls='vs-modal vs-resizable-dialog'):
             h2(_('Revisions'), id='revisions-title')
             with ul(cls='vs-revision-list'):
                 with li():
@@ -665,11 +665,12 @@ def revision_dialog(tab):
                                 tab=tab['id'], revision=str(index)),
                             hx_target='#workspace',
                             hx_swap='outerHTML')
-            button(
-                _('Close'), type='button', cls='vs-button',
-                hx_post=CloseRevisions.url(tab=tab['id']),
-                hx_target='#modal',
-                hx_swap='innerHTML')
+            with div(cls='vs-dialog-actions'):
+                button(
+                    _('Close'), type='button', cls='vs-button',
+                    hx_post=CloseRevisions.url(tab=tab['id']),
+                    hx_target='#modal',
+                    hx_swap='innerHTML')
     return backdrop
 
 
@@ -912,7 +913,7 @@ def csv_dialog(engine, tab, kind):
         with section(
                 role='dialog', aria_modal='true',
                 aria_labelledby='csv-dialog-title-' + tab['id'],
-                cls='vs-modal vs-csv-dialog'):
+                cls='vs-modal vs-resizable-dialog vs-csv-dialog'):
             with form(
                     id=form_id, action=action,
                     method='get' if kind == 'export' else 'post',
@@ -2569,7 +2570,7 @@ class Sessions(CassiniEndpoint):
         with div(cls='vs-modal-backdrop') as backdrop:
             with section(role='dialog', aria_modal='true',
                     aria_labelledby='sessions-title',
-                    cls='vs-modal vs-sessions-dialog'):
+                    cls='vs-modal vs-resizable-dialog vs-sessions-dialog'):
                 h2(_('Sessions'), id='sessions-title')
                 if sessions:
                     p(_('Copy tabs from another session. Both sessions '
@@ -5960,7 +5961,7 @@ class SearchBookmarkDialog(CassiniEndpoint):
             with section(
                     role='dialog', aria_modal='true',
                     aria_labelledby='search-bookmark-title',
-                    cls='vs-modal vs-bookmark-dialog'):
+                    cls='vs-modal vs-resizable-dialog vs-bookmark-dialog'):
                 h2(_('Bookmark this filter'), id='search-bookmark-title')
                 p(tab.get('search') or '', cls='vs-muted')
                 with form(
@@ -6701,7 +6702,7 @@ class Translations(CassiniEndpoint):
                 return row[self.field] or ''
 
         with div(cls='vs-modal-backdrop') as backdrop:
-            with form(cls='vs-modal vs-translation-dialog',
+            with form(cls='vs-modal vs-resizable-dialog vs-translation-dialog',
                     role='dialog', aria_modal='true',
                     aria_label=_('Translate'), hx_target='#screen-' + self.tab,
                     hx_swap='outerHTML', hx_post=type(self).url(
@@ -6853,7 +6854,7 @@ class CompanyValues(CassiniEndpoint):
             'views': {'tree': view}}
         renderer.record = dict(stored, x2many={})
         with div(cls='vs-modal-backdrop') as backdrop:
-            with form(cls='vs-modal vs-company-dialog', role='dialog',
+            with form(cls='vs-modal vs-resizable-dialog vs-company-dialog', role='dialog',
                     aria_modal='true', aria_label=_('Company values'),
                     hx_post=type(self).url(tab=self.tab, record=self.record, field=self.field),
                     hx_target='#screen-' + self.tab, hx_swap='outerHTML'):
@@ -6917,7 +6918,7 @@ class DictKeys(CassiniEndpoint):
             return result
         title = _('Search %(model)s') % {'model': definition['string']}
         with div(cls='vs-modal-backdrop') as result:
-            with section(cls='vs-modal vs-dict-picker', role='dialog',
+            with section(cls='vs-modal vs-resizable-dialog vs-dict-picker', role='dialog',
                     aria_modal='true', aria_label=title, data_dict_target=field_id):
                 h2(title)
                 input_(type='search', cls='vs-input', aria_label=_('Search'),
@@ -7402,7 +7403,7 @@ class RelationSearch(CassiniEndpoint):
             with section(
                     role='dialog', aria_modal='true',
                     aria_labelledby='relation-search-title',
-                    cls='vs-modal vs-relation-search-dialog'):
+                    cls='vs-modal vs-resizable-dialog vs-relation-search-dialog'):
                 h2(
                     title % {'model': definition.get('string')
                         or definition['relation']},
@@ -7736,7 +7737,7 @@ class X2ManyAction(CassiniEndpoint):
                 action='new', mode=mode, item=item, position=str(position))
 
         with div(cls='vs-modal-backdrop') as backdrop:
-            with form(cls='vs-modal', role='dialog', aria_modal='true',
+            with form(cls='vs-modal vs-resizable-dialog', role='dialog', aria_modal='true',
                     hx_post=url('confirm', position=start) if final or total else
                     url('choose', names[index + 1]),
                     hx_target=('#' + dom_id('field', self.tab, self.record, self.field)
@@ -9623,7 +9624,7 @@ class Preferences(CassiniEndpoint):
             with section(
                     role='dialog', aria_modal='true',
                     aria_labelledby='preferences-title',
-                    cls='vs-modal vs-preferences-dialog'):
+                    cls='vs-modal vs-resizable-dialog vs-preferences-dialog'):
                 h2(_('Preferences'), id='preferences-title')
                 with form(
                         id='preferences-form',
@@ -9636,15 +9637,15 @@ class Preferences(CassiniEndpoint):
                     view_renderer.form_children(
                         preferences_form,
                         root, renderer, renderer.tab, renderer.record)
-                    with div(cls='vs-dialog-actions'):
-                        button(
-                            _('Cancel'), type='button', cls='vs-button',
-                            hx_post=ClosePreferences.url(),
-                            hx_target='#modal',
-                            hx_swap='innerHTML')
-                        button(
-                            _('Save'), type='submit',
-                            cls='vs-button vs-button-primary')
+                with div(cls='vs-dialog-actions'):
+                    button(
+                        _('Cancel'), type='button', cls='vs-button',
+                        hx_post=ClosePreferences.url(),
+                        hx_target='#modal',
+                        hx_swap='innerHTML')
+                    button(
+                        _('Save'), type='submit', form='preferences-form',
+                        cls='vs-button vs-button-primary')
                 div(
                     id='relation-modal',
                     cls='vs-nested-modal-host')
