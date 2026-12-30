@@ -1442,9 +1442,13 @@ class CassiniEngine:
         for name, rows in values.items():
             if record._fields[name]._type != 'one2many' or not rows:
                 continue
+            # One2Many sets the reverse field in memory. The add/create
+            # operation links the child once the parent has a real ID.
+            reverse = record._fields[name].field
             for index, child in enumerate(getattr(record, name)):
+                draft = rows[index]
+                draft.pop(reverse, None)
                 if child.id is not None and child.id >= 0:
-                    draft = rows[index]
                     rows[index] = ({'id': child.id, 'values': draft}
                         if draft else child.id)
         return values
@@ -3541,6 +3545,12 @@ class CassiniEngine:
                 relation_record.on_change(changed_defaults)
             self.apply_on_change_with(relation_record, relation_view, changed_defaults)
             defaults.update(relation_record._default_values)
+            if (tab.get('kind') == 'wizard' and field._type == 'one2many'
+                    and not relation_field):
+                # The parent's on_change may read a new line before the
+                # user has filled any of its fields.
+                for name in field_names:
+                    defaults.setdefault(name, None)
             if relation_field:
                 defaults.pop(relation_field, None)
         return defaults
