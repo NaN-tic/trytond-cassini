@@ -5,7 +5,7 @@ import mimetypes
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from functools import cached_property
-from urllib.parse import parse_qsl, urlencode, urlsplit
+from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit
 from xml.etree import ElementTree
 
 from dominate.tags import (
@@ -36,6 +36,8 @@ TRYTON_SERIES = tuple(map(int, __series__.split('.')))
 
 
 def image_url(url, attributes, size):
+    # Tryton serves relative images from the web root, even on nested tabs.
+    url = urljoin('/', url)
     parameter = attributes.get('url_size')
     if not parameter:
         return url
