@@ -6443,8 +6443,10 @@ class SelectRecord(CassiniEndpoint):
         tab = self.engine.interface.get_tab(self.tab)
         if not self.open and (self.row or current_request().headers.get(
                     'HX-Target') == 'toolbar-heading-state-' + tab['id']):
+            fragments = (toolbar_state_fragments if tab['view_type'] == 'calendar'
+                else tree_selection_fragments)
             return FragmentResponse.response(
-                tree_selection_fragments(self.engine.interface, tab), stream=True)
+                fragments(self.engine.interface, tab), stream=True)
         return screen_response(self.engine, tab)
 
 

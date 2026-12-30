@@ -4243,7 +4243,10 @@ class ViewRenderer:
                         hx_swap='outerHTML')
                 if not tab.get('record_order'):
                     p(_('No events'), cls='vs-empty')
-                compact = self.interface.data['components'].get(
+                voyager = Transaction().context.get('voyager_context')
+                engine = getattr(voyager, 'cassini_engine', None)
+                interface = self.interface or (engine and engine.interface)
+                compact = interface and interface.data['components'].get(
                     'shell', {}).get('compact')
                 if compact:
                     with details(cls='vs-popup'):
@@ -4286,6 +4289,7 @@ class ViewRenderer:
                         div(
                             language.strftime(day, '%a %d'),
                             cls='vs-calendar-weekday')
+                can_create = creatable and not current_record.get('new')
                 for day in days:
                     with section(
                             cls='vs-calendar-day%s' % (
@@ -4294,21 +4298,14 @@ class ViewRenderer:
                                 and day.month != current.month else ''),
                             data_calendar_day=day.isoformat(),
                             data_timed='true' if timed else None,
-                            data_new_slot=create_event(day) if timed and creatable
-                                and not current_record.get('new') else None,
+                            data_new_slot=create_event(day) if can_create else None,
+                            tabindex='0' if can_create else None,
+                            aria_keyshortcuts='Enter' if can_create else None,
+                            aria_description=_('New event on %(date)s') % {
+                                'date': day.isoformat()} if can_create else None,
                             aria_current='date' if day == today else None,
                             aria_label=day.isoformat()):
                         h3(str(day.day))
-                        if creatable and not current_record.get('new'):
-                            button(
-                                '+', type='button',
-                                cls='vs-calendar-new',
-                                title=_('New event'),
-                                aria_label=_('New event on %(date)s') % {
-                                    'date': day.isoformat()},
-                                hx_post=create_event(day),
-                                hx_target='#workspace' if origin else target,
-                                hx_swap='outerHTML')
                         if timed:
                             for hour in range(24):
                                 span(f'{hour:02}:00', cls='vs-calendar-hour',
@@ -4344,6 +4341,10 @@ class ViewRenderer:
                                     ])) or None
                             with article(
                                     cls='vs-calendar-event',
+                                    data_record=key if not origin else None,
+                                    data_row_select_url=SelectRecord.url(
+                                        tab=tab['id'], record=key, row='true')
+                                        if compact and not origin else None,
                                     data_custom_background='true' if background else None,
                                     data_drop_url=move_event(key, 'drop') if can_move else None,
                                     data_resize_url=move_event(key, 'resize') if can_resize else None,
@@ -4352,26 +4353,6 @@ class ViewRenderer:
                                     button('↔' if not timed else '↕', type='button',
                                         cls='vs-calendar-resize', title=_('Resize'),
                                         aria_label=_('Resize'))
-                                if can_move:
-                                    with div(
-                                            cls='vs-calendar-move'):
-                                        for direction, image in (
-                                                ('previous', 'back'),
-                                                ('next', 'forward')):
-                                            label = (
-                                                _('Move event previous')
-                                                if direction == 'previous'
-                                                else _('Move event next'))
-                                            with button(
-                                                    type='button',
-                                                    cls=(
-                                                        'vs-tree-toggle'),
-                                                    title=label,
-                                                    aria_label=label,
-                                                    hx_post=move_event(key, direction),
-                                                    hx_target=target,
-                                                    hx_swap='outerHTML'):
-                                                icon(image)
                                 title = (renderer.display(
                                         title_node.attrib['name'],
                                         title_node.attrib, text_only=True)

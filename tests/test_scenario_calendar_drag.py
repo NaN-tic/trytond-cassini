@@ -47,12 +47,25 @@ class TestCalendarDrag(WebTestCase):
                         }])
             pool.get('ir.ui.menu').create([{
                         'name': 'Weekly schedule', 'action': str(action)}])
+            form, = pool.get('ir.ui.view').create([{
+                        'model': Widget.__name__, 'type': 'form',
+                        'data': '<form><field name="char_value"/></form>',
+                        }])
+            appointments, = pool.get('ir.action.act_window').create([{
+                        'name': 'Appointments', 'res_model': Widget.__name__,
+                        'act_window_views': [('create', [
+                                    {'view': view.id, 'sequence': 1},
+                                    {'view': form.id, 'sequence': 2}])],
+                        }])
+            pool.get('ir.ui.menu').create([{
+                        'name': 'Appointments', 'action': str(appointments)}])
             transaction.commit()
         self.login(page)
         page.locator('[data-panel-option="menu"]').click()
         page.get_by_role('button', name='Weekly schedule', exact=True).click()
         card = page.locator('.vs-calendar-event')
         expect(card).to_have_count(1)
+        expect(card.locator('.vs-tree-toggle')).to_have_count(0)
         card.hover(position={'x': 10, 'y': 48})
         box = card.bounding_box()
         x, y = box['x'] + 10, box['y'] + 48
@@ -146,6 +159,78 @@ class TestCalendarDrag(WebTestCase):
         page.set_viewport_size(desktop)
         expect(day_button).to_be_visible()
         day = page.locator('[data-calendar-day]').nth(2)
+        expect(day.locator('.vs-calendar-new')).to_have_count(0)
+        day.locator('.vs-calendar-hour').nth(10).click()
         with page.expect_response('**/new'):
-            day.locator('.vs-calendar-hour').nth(12).click()
+            day.locator('.vs-calendar-hour').nth(12).dblclick()
         expect(day.locator('.vs-calendar-start')).to_have_text('12:00')
+
+        page.get_by_role('button', name='Appointments', exact=True).click()
+        expect(page.locator('.vs-tab-active')).to_contain_text('Appointments')
+        expect(card).to_have_count(2)
+        page.set_viewport_size({'width': 390, 'height': 720})
+        expect(page.locator('#workspace')).to_have_attribute('data-compact', 'true')
+        heading = page.locator('.vs-window-heading')
+        current = heading.get_attribute('data-current-record')
+        other = card.last if card.first.get_attribute('data-record') == current else card.first
+        title = other.locator('.vs-link-button')
+        name = title.text_content()
+        title.hover()
+        page.mouse.down()
+        popup = page.locator('.vs-row-tools')
+        held = page.locator('.vs-calendar-held')
+        expect(held).to_be_visible()
+        expect(popup).to_be_hidden()
+        page.mouse.up()
+        expect(popup).to_be_visible()
+        expect(heading).to_have_attribute('data-current-record',
+            other.get_attribute('data-record'))
+        expect(popup.locator('[data-action-category=action]')).to_be_visible()
+        popup.get_by_role('button', name='Switch view').click()
+        expect(page.locator('[data-field=char_value] input')).to_have_value(name)
+
+        page.locator('.vs-toolbar-actions [data-shortcut-action=switch]').click()
+        expect(card).to_have_count(2)
+        page.get_by_role('button', name='Unlock', exact=True).click()
+        appointment = page.locator('.vs-calendar-event[data-drop-url]', has_text='Appointment')
+        expect(appointment).to_be_visible()
+        expect(page.locator('.htmx-settling')).to_have_count(0)
+        appointment.hover(position={'x': 10, 'y': 45})
+        box = appointment.bounding_box()
+        x, y = box['x'] + 10, box['y'] + 45
+        width = page.locator('[data-calendar-day]').first.bounding_box()['width']
+
+        # Moving immediately leaves the gesture to native scrolling.
+        self.assertIn('pan-y', appointment.evaluate('el => getComputedStyle(el).touchAction'))
+        touch = {'pointerType': 'touch', 'isPrimary': True, 'button': 0}
+        appointment.dispatch_event('pointerdown', touch)
+        touch_move = '''node => node.dispatchEvent(new Event('touchmove',
+            {bubbles: true, cancelable: true}))'''
+        self.assertTrue(appointment.evaluate(touch_move))
+        expect(held).to_be_visible()
+        self.assertFalse(appointment.evaluate(touch_move))
+        appointment.dispatch_event('pointercancel', touch)
+        expect(popup).to_be_hidden()
+
+        page.mouse.down()
+        page.mouse.move(x, y + 30, steps=3)
+        expect(page.locator('.vs-calendar-ghost')).to_have_count(0)
+        page.mouse.up()
+        expect(popup).to_be_hidden()
+
+        page.mouse.move(x, y)
+        page.mouse.down()
+        expect(held).to_be_visible()
+        page.mouse.move(x + width, y + 60, steps=8)
+        expect(page.locator('.vs-calendar-ghost')).to_be_visible()
+        with page.expect_response('**/move/drop'):
+            page.mouse.up()
+        expect(page.locator('[data-calendar-day]').nth(2).locator(
+                '.vs-calendar-event')).to_contain_text('Appointment')
+        expect(popup).to_be_hidden()
+        with Transaction().start(self.database, 1):
+            self.assertEqual(Widget(event.id).datetime_value, start + timedelta(hours=50))
+
+        expect(page.get_by_role('button', name='Unlock', exact=True)).to_be_visible()
+        card.filter(has_text='Appointment').click(position={'x': 8, 'y': 120})
+        expect(page.locator('[data-field=char_value] input')).to_have_value('Appointment')
