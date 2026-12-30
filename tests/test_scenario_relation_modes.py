@@ -108,6 +108,7 @@ class TestRelationModes(WebTestCase):
         pending = lines.locator('tr.vs-row').filter(has_text='Evening')
         expect(pending.get_by_role('button', name='Rename')).to_be_disabled()
         pending.get_by_role('button', name='Review', exact=True).click()
+        expect(review).to_have_count(0)
         reopen = lines.get_by_role('button', name='Reopen', exact=True)
         expect(reopen).to_be_visible()
         with Transaction().start(self.database, 1):

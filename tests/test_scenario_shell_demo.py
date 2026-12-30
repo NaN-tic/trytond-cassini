@@ -301,14 +301,13 @@ class TestShellDemo(WebTestCase):
         expect(menu_panel).to_have_attribute('aria-pressed', 'false')
         page.set_viewport_size(desktop)
         menu_panel.click()
+        expect(child).to_be_visible()
 
         page.reload(wait_until='domcontentloaded')
-        expect(page.get_by_role(
-                'button', name='Shell Groups', exact=True)).to_be_visible()
+        expect(child).to_be_visible()
         with page.expect_response(
                 lambda response: '/open/menu/' in response.url) as opened:
-            page.get_by_role(
-                'button', name='Shell Groups', exact=True).click()
+            child.click()
         self.assertTrue(opened.value.ok)
         tabs = page.locator('#workspace-tabs .vs-tab')
         expect(tabs).to_have_count(1)
