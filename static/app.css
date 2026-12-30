@@ -5719,6 +5719,8 @@ td > .vs-tree-content {
 
 .vs-calendar {
     display: grid;
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr);
     gap: .8rem;
 }
 
@@ -5727,6 +5729,13 @@ td > .vs-tree-content {
     flex-wrap: wrap;
     gap: .55rem;
     align-items: center;
+}
+
+.vs-calendar-header .vs-empty {
+    flex: 1;
+    margin: 0;
+    padding: 0;
+    font-size: .875rem;
 }
 
 .vs-calendar-period {
@@ -5746,6 +5755,11 @@ td > .vs-tree-content {
     margin: 0;
 }
 
+.vs-calendar-header .vs-popup-item[aria-pressed="true"] {
+    color: var(--vs-primary);
+    font-weight: 700;
+}
+
 .vs-calendar-modes {
     display: flex;
     gap: .35rem;
@@ -5753,23 +5767,18 @@ td > .vs-tree-content {
 
 .vs-calendar-grid {
     display: grid;
-    grid-template-columns: repeat(7, minmax(7rem, 1fr));
-    min-width: 52rem;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
     border-top: 1px solid var(--vs-line);
     border-left: 1px solid var(--vs-line);
 }
 
 .vs-calendar-day .vs-calendar-grid {
-    grid-template-columns: minmax(16rem, 1fr);
-    min-width: 0;
-}
-
-.vs-calendar-week .vs-calendar-grid {
-    grid-template-columns: repeat(7, minmax(7rem, 1fr));
+    grid-template-columns: minmax(0, 1fr);
 }
 
 .vs-calendar-weekday,
 .vs-calendar-grid > .vs-calendar-day {
+    overflow-wrap: anywhere;
     padding: .5rem;
     border-right: 1px solid var(--vs-line);
     border-bottom: 1px solid var(--vs-line);
@@ -8598,6 +8607,7 @@ th[data-column-index],
 
 .vs-calendar-grid [data-timed] .vs-calendar-event {
     position: absolute;
+    left: min(70%, calc(2.3rem + var(--vs-lane-offset)));
     right: .15rem;
     overflow: hidden;
     padding: .12rem .25rem;
@@ -8614,6 +8624,80 @@ th[data-column-index],
 
 [data-timed] .vs-calendar-resize {
     cursor: ns-resize;
+}
+
+@media (max-width: 991px) {
+    .vs-calendar-header {
+        flex-wrap: nowrap;
+        gap: .25rem;
+    }
+
+    .vs-calendar-header .vs-button {
+        padding-inline: .4rem;
+        flex-shrink: 0;
+    }
+
+    .vs-calendar-period {
+        display: contents;
+    }
+
+    .vs-calendar-header h2 {
+        flex: 1.5;
+        text-align: center;
+        overflow-wrap: anywhere;
+    }
+
+    .vs-calendar-header .vs-empty {
+        overflow-wrap: anywhere;
+    }
+
+    .vs-calendar-period .vs-button {
+        font-size: 0;
+        gap: 0;
+    }
+
+    .vs-calendar-header .vs-popup {
+        margin-left: auto;
+    }
+
+    .vs-calendar-weekday,
+    .vs-calendar-grid > .vs-calendar-day {
+        padding: .25rem .1rem;
+    }
+
+    .vs-calendar-weekday {
+        font-size: .65rem;
+    }
+
+    .vs-calendar-grid > .vs-calendar-day > h3 {
+        margin: 0 auto;
+        line-height: 1.25rem;
+        text-align: center;
+    }
+
+    .vs-calendar-new {
+        position: static;
+        display: block;
+        width: 100%;
+        line-height: 1rem;
+    }
+
+    :is(.vs-calendar-month, .vs-calendar-week) .vs-calendar-event > .vs-link-button {
+        max-width: 100%;
+        padding: 0;
+    }
+
+    .vs-calendar-week [data-timed] .vs-calendar-event {
+        left: min(65%, calc(.1rem + var(--vs-lane-offset)));
+        padding-inline: .1rem;
+    }
+
+    .vs-calendar-month .vs-calendar-event,
+    .vs-calendar-week .vs-calendar-event {
+        overflow: hidden;
+        padding: .1rem;
+        font-size: .7rem;
+    }
 }
 
 .vs-calendar-target {
