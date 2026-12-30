@@ -1359,8 +1359,8 @@ def handle_endpoint_errors(method):
             saving = request and (isinstance(self, (NewRecord, MoveCalendarRecord))
                 or request.path.endswith('/save')
                 or request.form.get('decision') == 'save')
-            if wizard or saving or isinstance(exception, TrytonException):
-                Transaction().rollback()
+            # Buttons and other endpoints may save a draft before failing.
+            Transaction().rollback()
             message = getattr(exception, 'message', str(exception))
             description = getattr(exception, 'description', '')
             if wizard or saving:
@@ -8525,7 +8525,7 @@ class UpdateX2ManyField(CassiniEndpoint):
         record_values = self.engine._record_values(
             Relation, row['values'])
         # Inline drafts omit the inverse, but on_change needs the live parent.
-        if parent_field._type == 'one2many':
+        if parent_field._type == 'one2many' and parent_field.field:
             record_values[parent_field.field] = self.engine.relation_parent(
                 tab, stored)
         relation_instance = Relation(row.get('id'), **record_values)
