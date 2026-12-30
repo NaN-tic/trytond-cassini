@@ -4281,3 +4281,79 @@ msgstr "valores vacíos al principio"
 msgctxt "xgettext:x:"
 msgid "empty values last"
 msgstr "valores vacíos al final"
+
+msgctxt "field:cassini.activate.tab,new_tab:"
+msgid "New Tab"
+msgstr "Nueva pestaña"
+
+msgctxt "field:cassini.markdown.widget,conversation:"
+msgid "Conversation"
+msgstr "Conversación"
+
+msgctxt "field:cassini.markdown.widget,digest:"
+msgid "Digest"
+msgstr "Resumen"
+
+msgctxt "field:cassini.markdown.widget,message:"
+msgid "Message"
+msgstr "Mensaje"
+
+msgctxt "field:cassini.markdown.widget,record:"
+msgid "Record"
+msgstr "Registro"
+
+msgctxt "field:cassini.markdown.widget,tab:"
+msgid "Tab"
+msgstr "Pestaña"
+
+msgctxt "field:cassini.new.calendar.record,minute:"
+msgid "Minute"
+msgstr "Minuto"
+
+msgctxt "field:cassini.open.menu,new_tab:"
+msgid "New Tab"
+msgstr "Nueva pestaña"
+
+msgctxt "field:cassini.open.relation.new,day:"
+msgid "Day"
+msgstr "Día"
+
+msgctxt "field:cassini.open.relation.new,minute:"
+msgid "Minute"
+msgstr "Minuto"
+
+msgctxt "field:cassini.reload.tab,panel:"
+msgid "Panel"
+msgstr "Panel"
+
+msgctxt "field:cassini.reload.tab,record:"
+msgid "Record"
+msgstr "Registro"
+
+msgctxt "field:cassini.resolve.unsaved.changes,company_filter:"
+msgid "Company Filter"
+msgstr "Filtro de empresa"
+
+msgctxt "field:cassini.select.all.records,all_pages:"
+msgid "All Pages"
+msgstr "Todas las páginas"
+
+msgctxt "field:cassini.select.record,panel:"
+msgid "Panel"
+msgstr "Panel"
+
+msgctxt "field:cassini.switch.company,company_filter:"
+msgid "Company Filter"
+msgstr "Filtro de empresa"
+
+msgctxt "field:cassini.switch.domain,query:"
+msgid "Query"
+msgstr "Consulta"
+
+msgctxt "field:cassini.x2many.action,days:"
+msgid "Days"
+msgstr "Días"
+
+msgctxt "field:cassini.x2many.action,minutes:"
+msgid "Minutes"
+msgstr "Minutos"
