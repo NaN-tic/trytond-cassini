@@ -497,6 +497,58 @@
     // Field IDs include the tab and record. Only carry the selection
     // across a reload, never overwrite the newly rendered field value.
     const reloadFocusKey = "cassini.focus";
+    const reloadScrollKey = "cassini.fieldScroll";
+
+    function fieldScrollPositions() {
+        const positions = [];
+        for (const area of document.querySelectorAll(
+                ".vs-x2many-content, [data-document-markdown], " +
+                "iframe.vs-document-content:not([data-loading-preview])")) {
+            const field = area.closest(".vs-field[id]");
+            if (!field || !isVisible(area)) continue;
+            const frame = area instanceof HTMLIFrameElement;
+            const scroller = frame ? area.contentDocument?.scrollingElement : area;
+            if (!scroller || !(scroller.scrollTop || scroller.scrollLeft)) continue;
+            positions.push({
+                id: field.id, src: frame ? area.src : null,
+                left: scroller.scrollLeft, top: scroller.scrollTop,
+            });
+        }
+        const screen = document.querySelector("#active-panel > .vs-screen[data-view='form']");
+        const main = screen?.closest(".vs-main");
+        if (main && (main.scrollTop || main.scrollLeft)) {
+            positions.push({
+                id: screen.id, record: screen.querySelector(mainForm)?.dataset.recordKey,
+                left: main.scrollLeft, top: main.scrollTop,
+            });
+        }
+        return positions;
+    }
+
+    function restoreFieldScroll(positions) {
+        for (const {id, record, src, left, top} of positions) {
+            const field = document.getElementById(id);
+            if (!field) continue;
+            const offset = {left, top, behavior: "instant"};
+            if (record != null) {
+                if (field.querySelector(mainForm)?.dataset.recordKey === record) {
+                    field.closest(".vs-main")?.scrollTo(offset);
+                }
+                continue;
+            }
+            if (!src) {
+                field.querySelector(".vs-x2many-content, [data-document-markdown]")?.scrollTo(offset);
+                continue;
+            }
+            const frame = field.querySelector("iframe.vs-document-content");
+            if (frame?.src !== src) continue;
+            const restore = () => frame.contentDocument?.scrollingElement?.scrollTo(offset);
+            if (frame.contentDocument?.readyState === "complete" &&
+                    frame.contentDocument.URL !== "about:blank") restore();
+            else frame.addEventListener("load", restore, {once: true});
+        }
+    }
+
     // A browser may restore a frozen document without a server request.
     // Revalidate the tab against the current session, not a shared action.
     listen(window, "pageshow", event => {
@@ -509,6 +561,7 @@
     listen(window, "pagehide", function () {
         const field = document.activeElement;
         try {
+            sessionStorage.setItem(reloadScrollKey, JSON.stringify(fieldScrollPositions()));
             const panel = document.getElementById("workspace")?.dataset.compactPanel;
             if (compactLayout.matches && panel) {
                 sessionStorage.setItem("cassini.compactPanel", panel);
@@ -534,6 +587,11 @@
     function restoreReloadFocus() {
         let saved;
         try {
+            const positions = JSON.parse(sessionStorage.getItem(reloadScrollKey));
+            sessionStorage.removeItem(reloadScrollKey);
+            if (positions && performance.getEntriesByType("navigation")[0]?.type === "reload") {
+                restoreFieldScroll(positions);
+            }
             saved = JSON.parse(sessionStorage.getItem(reloadFocusKey));
             sessionStorage.removeItem(reloadFocusKey);
         } catch {
@@ -7164,6 +7222,10 @@
             event.detail.xhr.focusedSuggestion = document.activeElement.dataset.searchCompletionOption;
         }
         const responseURL = event.detail?.xhr?.responseURL;
+        if (event.detail.shouldSwap && responseURL &&
+                new URL(responseURL).pathname.endsWith("/reload")) {
+            event.detail.xhr.fieldScroll = fieldScrollPositions();
+        }
         if (responseURL && /\/help\/chat(?:\/refresh)?$/.test(new URL(responseURL).pathname)) {
             const chat = document.getElementById("assistant-chat");
             event.detail.xhr.previousChat = chat?.dataset.conversation;
@@ -7504,6 +7566,7 @@
         initializeHelp(event.detail.requestConfig?.elt?.matches("[data-chat-form]"));
         initializeSeasonalLogo();
         initializeDynamicWidgets();
+        if (xhr?.fieldScroll) restoreFieldScroll(xhr.fieldScroll);
         scheduleNoticeDismissal();
         if (pendingColumnPopup) {
             const popup = Array.from(document.querySelectorAll(

@@ -73,3 +73,6 @@ class TestMarketingPreview(WebTestCase):
         expect(frames).to_have_count(1)
         expect(frames).to_have_attribute('sandbox', 'allow-same-origin')
         expect(editor).to_be_focused()
+        page.reload()
+        expect(preview.locator('h1')).to_have_text('Final')
+        self.assertAlmostEqual(middle.bounding_box()['y'], position, delta=1)

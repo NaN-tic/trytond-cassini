@@ -1,3 +1,5 @@
+import re
+
 from playwright.sync_api import Page, expect
 from trytond.pool import Pool
 from trytond.pyson import PYSONEncoder
@@ -457,7 +459,8 @@ class TestPartyEmbeddedEditing(WebTestCase):
             form, = View.create([{
                         'model': 'party.party', 'type': 'form',
                         'data': ('<form><field name="contact_mechanisms" '
-                            f'view_ids="{tree.id}" colspan="4"/></form>'),
+                            f'view_ids="{tree.id}" colspan="4"/>'
+                            '<field name="addresses" mode="tree" colspan="4"/></form>'),
                         }])
             action, = pool.get('ir.action.act_window').create([{
                         'name': 'Contact focus', 'res_model': 'party.party',
@@ -530,6 +533,22 @@ class TestPartyEmbeddedEditing(WebTestCase):
         # Both views have the same New button. Wait for the empty list.
         expect(page.locator('.vs-tab-active')).to_contain_text('Contact focus')
         expect(rows).to_have_count(0)
+        sites = page.locator('[data-x2many="addresses"]')
+        site = sites.locator('.vs-x2many-row').nth(40)
+        with page.expect_response('**/x2many/select'):
+            site.click()
+        expect(sites.locator('.vs-x2many-badge')).to_have_text('41 / 51')
+        offset = sites.locator('.vs-x2many-content').evaluate('el => el.scrollTop')
+        self.assertGreater(offset, 0)
+        page.reload()
+        expect(site).to_have_class(re.compile(r'vs-x2many-row-current'))
+        expect(site).to_be_in_viewport()
+        with page.expect_response('**/reload'):
+            page.get_by_role('button', name='Reload/Undo', exact=True).click()
+        expect(sites.locator('.vs-x2many-badge')).to_have_text('41 / 51')
+        expect(site).to_have_class(re.compile(r'vs-x2many-row-current'))
+        self.assertEqual(sites.locator('.vs-x2many-content').evaluate(
+                'el => el.scrollTop'), offset)
         contacts.get_by_role('button', name='New', exact=True).click()
         entry = contacts.locator('.vs-x2many-row-current [data-relation-input]')
         expect(entry).to_be_focused()
