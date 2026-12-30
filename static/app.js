@@ -1161,17 +1161,15 @@
         const heading = screen.querySelector(".vs-window-heading");
         const selected = heading.dataset.currentRecord === row.dataset.record &&
             heading.dataset.selectedCount === "1";
-        press.held = true;
-        press.consumeClick = true;
         window.clearTimeout(rowClickTimer);
         rowClickTimer = null;
-        markTreeRowSelected(row, press, false);
+        if (row.matches(".vs-row")) markTreeRowSelected(row, press, false);
         if (!selected) {
             // The selection response supplies record-specific actions and badges.
             await window.htmx.ajax("POST", row.dataset.rowSelectUrl, {
                 source: row,
-                target: row.dataset.rowSelectTarget,
-                swap: row.dataset.rowSelectSwap,
+                target: heading,
+                swap: "outerHTML",
             });
         }
         if (rowPress !== press || !screen.isConnected || !compactLayout.matches ||
@@ -1207,31 +1205,57 @@
             closeTools(rowTools.previousElementSibling);
         }
         if (!event.isPrimary || event.button !== 0 ||
-                event.target.closest("[contenteditable], [draggable=true], .vs-field")) return;
-        const row = treeRowFromEvent(event, false);
-        if (row?.dataset.rowSelectionKind !== "screen" ||
-                !row.closest('.vs-active-panel > .vs-screen[data-view="tree"]')) return;
+                event.target.closest("[contenteditable], [draggable=true], .vs-calendar-resize")) return;
+        const card = event.target.closest(".vs-calendar-event");
+        const row = card || treeRowFromEvent(event, false);
+        if (card) {
+            if (!card.dataset.dropUrl && !card.dataset.rowSelectUrl) return;
+        } else if (row?.dataset.rowSelectionKind !== "screen" ||
+                event.target.closest(".vs-field") || !row.closest('.vs-active-panel > .vs-screen[data-view="tree"]')) return;
         const controller = new AbortController();
         const signal = controller.signal;
         const press = rowPress = {
             row, y: event.clientY,
             cancel() {
                 clearTimeout(timer);
-                row.classList.remove("vs-pressing");
+                row.classList.remove("vs-pressing", "vs-calendar-held");
                 controller.abort();
-                if (!press.held) rowPress = null;
+                if (!press.consumeClick) rowPress = null;
             },
         };
         if (event.pointerType !== "mouse") row.classList.add("vs-pressing");
         const timer = setTimeout(() => {
-            if (row.isConnected && compactLayout.matches) openRowTools(press);
+            if (!row.isConnected || !compactLayout.matches) return;
+            press.held = true;
+            press.consumeClick = true;
+            if (card) card.classList.add("vs-calendar-held");
+            else openRowTools(press);
         }, 450);
+        if (card?.dataset.dropUrl && event.pointerType === "touch") {
+            // Keep native scrolling until the hold has armed a drag.
+            card.addEventListener("touchmove", move => {
+                if (press.held && move.cancelable) move.preventDefault();
+            }, {signal, passive: false});
+        }
         document.addEventListener("pointermove", move => {
+            if (move.pointerId !== event.pointerId) return;
             if (Math.hypot(move.clientX - event.clientX, move.clientY - press.y) > 10) {
+                if (card) {
+                    press.moved = true;
+                    press.consumeClick = true;
+                    if (press.held) return;
+                }
                 press.cancel();
             }
         }, {signal, passive: true});
-        document.addEventListener("pointerup", press.cancel, {signal});
+        document.addEventListener("pointerup", up => {
+            if (up.pointerId !== event.pointerId) return;
+            press.cancel();
+            if (card?.dataset.rowSelectUrl && press.held && !press.moved &&
+                    card.closest('.vs-active-panel > .vs-screen[data-view="calendar"]')) {
+                openRowTools(press);
+            }
+        }, {signal});
         document.addEventListener("pointercancel", press.cancel, {signal});
     }, true);
 
@@ -1256,6 +1280,11 @@
             rowPress.consumeClick = false;
             event.preventDefault();
             event.stopImmediatePropagation();
+            return;
+        }
+        const card = event.target.closest(".vs-calendar-event");
+        if (card && !event.target.closest("button, a, input, select, textarea")) {
+            card.querySelector(".vs-link-button")?.click();
             return;
         }
         const search = event.target.closest(".vs-relation-search");
@@ -4848,16 +4877,48 @@
         }
     }
 
-    listen(document, "click", event => {
-        const day = event.target.closest("[data-new-slot]");
-        if (!day || event.target.closest("button,article,h3")) return;
-        const origin = day.querySelector(".vs-calendar-hour").getBoundingClientRect().top;
-        const minute = Math.floor((event.clientY - origin) / 15) * 15;
-        if (minute < 0 || minute >= 1440) return;
+    function createCalendarEvent(day, y) {
+        const values = {};
+        if (day.dataset.timed && y != null) {
+            const origin = day.querySelector(".vs-calendar-hour").getBoundingClientRect().top;
+            values.minute = Math.floor((y - origin) / 15) * 15;
+            if (values.minute < 0 || values.minute >= 1440) return;
+        }
         window.htmx.ajax("POST", day.dataset.newSlot, {
             source: day, target: day.closest(".vs-calendar").dataset.newTarget,
-            swap: "outerHTML", values: {minute},
+            swap: "outerHTML", values,
         });
+    }
+
+    listen(document, "dblclick", event => {
+        const day = event.target.closest("[data-new-slot]");
+        if (!day || event.target.closest("article, button")) return;
+        createCalendarEvent(day, event.target.closest("h3") ? null : event.clientY);
+    });
+
+    // Touch browsers do not consistently synthesize dblclick.
+    let calendarTap;
+    listen(document, "touchend", event => {
+        const previous = calendarTap;
+        calendarTap = null;
+        const day = event.target.closest("[data-new-slot]");
+        if (!day || event.touches.length || !event.cancelable ||
+                event.target.closest("article, button")) return;
+        const {clientX: x, clientY: y} = event.changedTouches[0];
+        if (previous?.day === day && event.timeStamp - previous.time < 350 &&
+                Math.hypot(x - previous.x, y - previous.y) < 20) {
+            event.preventDefault();
+            createCalendarEvent(day, event.target.closest("h3") ? null : y);
+        } else {
+            calendarTap = {day, x, y, time: event.timeStamp};
+        }
+    }, {passive: false});
+
+    listen(document, "keydown", event => {
+        if (event.key === "Enter" && !event.repeat && event.target.matches("[data-new-slot]")) {
+            event.preventDefault();
+            createCalendarEvent(event.target);
+        }
     });
 
     // The grid uses wall-clock days. The server applies the user's timezone
@@ -4883,12 +4944,11 @@
 
     listen(document, "pointerdown", event => {
         const card = event.target.closest(".vs-calendar-event[data-drop-url]");
-        if (!card || !event.isPrimary || event.button !== 0 ||
-                event.target.closest(".vs-calendar-move")) return;
+        if (!card || !event.isPrimary || event.button !== 0) return;
         const resize = Boolean(event.target.closest(".vs-calendar-resize"));
+        const requireHold = compactLayout.matches && !resize;
         const source = card.closest("[data-calendar-day]");
         const grid = source.parentElement;
-        const handle = event.target;
         const ghost = document.createElement("div");
         ghost.className = "vs-calendar-ghost";
         const startY = event.clientY - source.getBoundingClientRect().top;
@@ -4896,8 +4956,13 @@
         function move(e) {
             if (e.pointerId !== event.pointerId) return;
             if (!ghost.isConnected) {
-                if (Math.hypot(e.clientX - event.clientX, e.clientY - event.clientY) < 5) return;
-                handle.setPointerCapture(e.pointerId);
+                if (requireHold) {
+                    if (rowPress?.row !== card || !rowPress.held || !rowPress.moved) return;
+                } else if (Math.hypot(e.clientX - event.clientX, e.clientY - event.clientY) < 5) {
+                    return;
+                }
+                // Release a drag on the card, never on its title button.
+                card.setPointerCapture(e.pointerId);
                 document.body.append(ghost);
             }
             target?.classList.remove("vs-calendar-target");
@@ -4924,15 +4989,8 @@
             if (!ghost.isConnected) return;
             ghost.remove();
             target?.classList.remove("vs-calendar-target");
-            if (e.type === "pointerup") {
-                // A captured pointer can still dispatch a click on the title.
-                const block = click => {
-                    click.preventDefault();
-                    click.stopImmediatePropagation();
-                };
-                document.addEventListener("click", block, {capture: true, once: true});
-                setTimeout(() => document.removeEventListener("click", block, true), 0);
-                if (target) changeCalendarEvent(card, resize, days, minutes);
+            if (e.type === "pointerup" && target) {
+                changeCalendarEvent(card, resize, days, minutes);
             }
         }
         document.addEventListener("pointermove", move);

@@ -5804,15 +5804,9 @@ td > .vs-tree-content {
     font-size: .82rem;
 }
 
-.vs-calendar-new {
-    position: absolute;
-    top: .3rem;
-    right: .35rem;
-    padding: 0 .25rem;
-    border: 0;
-    background: transparent;
-    color: var(--vs-primary);
-    cursor: pointer;
+.vs-calendar-day[data-new-slot] {
+    touch-action: manipulation;
+    user-select: none;
 }
 
 .vs-calendar-day-outside {
@@ -5854,11 +5848,6 @@ td > .vs-tree-content {
 .vs-calendar-event[data-custom-background] > .vs-link-button:is(:hover, :focus-visible) {
     background: transparent;
     text-decoration: underline;
-}
-
-.vs-calendar-move {
-    display: flex;
-    float: right;
 }
 
 .vs-calendar-event h3,
@@ -7453,7 +7442,7 @@ dialog.vs-push-offer[open] {
         overflow-wrap: anywhere;
     }
 
-    .vs-row.vs-pressing {
+    :is(.vs-row, .vs-calendar-event).vs-pressing {
         -webkit-touch-callout: none;
         -webkit-user-select: none;
         user-select: none;
@@ -8580,6 +8569,7 @@ th[data-column-index],
 }
 
 .vs-calendar-resize {
+    touch-action: none;
     position: absolute;
     inset: auto 0 0;
     height: .85rem;
@@ -8627,6 +8617,15 @@ th[data-column-index],
 }
 
 @media (max-width: 991px) {
+    .vs-calendar-event[data-drop-url] {
+        touch-action: pan-y pinch-zoom;
+    }
+
+    .vs-calendar-event.vs-calendar-held {
+        outline: 2px solid var(--vs-primary);
+        outline-offset: -2px;
+    }
+
     .vs-calendar-header {
         flex-wrap: nowrap;
         gap: .25rem;
@@ -8673,13 +8672,6 @@ th[data-column-index],
         margin: 0 auto;
         line-height: 1.25rem;
         text-align: center;
-    }
-
-    .vs-calendar-new {
-        position: static;
-        display: block;
-        width: 100%;
-        line-height: 1rem;
     }
 
     :is(.vs-calendar-month, .vs-calendar-week) .vs-calendar-event > .vs-link-button {

@@ -1587,13 +1587,11 @@ class TestViewsWidgets(WebTestCase):
         expect(page.locator('#workspace')).to_have_attribute('data-compact', 'true')
         expect(page.locator('#cassini.vs-panel-none')).to_be_visible()
         expect(page.get_by_role('button', name='Unlock', exact=True)).to_be_visible()
-        expect(page.locator('.vs-calendar-move')).to_have_count(0)
+        expect(page.locator('.vs-calendar-event[data-drop-url]')).to_have_count(0)
         with page.expect_response(
                 lambda response: '/calendar/day/'
                 in response.url and response.url.endswith('/new')):
-            page.get_by_role(
-                'button',
-                name='New event on ' + date.today().isoformat()).click()
+            today.locator('h3').first.dblclick()
         expect(page.get_by_role('button', name='Lock', exact=True)).to_be_visible()
         page.set_viewport_size(desktop)
         expect(page.locator('#workspace')).to_have_attribute('data-compact', 'false')

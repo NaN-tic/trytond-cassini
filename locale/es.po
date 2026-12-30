@@ -2372,10 +2372,6 @@ msgctxt "xgettext:x:"
 msgid "New conversation"
 msgstr "Nueva conversación"
 
-msgctxt "xgettext:x:"
-msgid "New event"
-msgstr "Evento nuevo"
-
 #, python-format
 msgctxt "xgettext:x:"
 msgid "New event on %(date)s"
@@ -3838,14 +3834,6 @@ msgstr "Cassini – Enlace para compartir la pestaña"
 msgctxt "model:cassini.tree.relation.names,string:"
 msgid "Cassini Tree Relation Names"
 msgstr "Cassini – Nombres de los registros relacionados de la lista"
-
-msgctxt "xgettext:x:"
-msgid "Move event next"
-msgstr "Mover el evento al día siguiente"
-
-msgctxt "xgettext:x:"
-msgid "Move event previous"
-msgstr "Mover el evento al día anterior"
 
 msgctxt "xgettext:x:"
 msgid "Unsupported view: %s"
