@@ -94,6 +94,14 @@ class TestProductNavigation(WebTestCase):
         expect(values).to_have_text(expected)
         expect(rows.nth(1)).to_contain_text('12.50')
 
+        # A new workspace must also load the visible lazy relation.
+        page.context.clear_cookies()
+        self.login(page)
+        page.locator('[data-panel-option="menu"]').click()
+        page.get_by_role('button', name='Browse products', exact=True).click()
+        expect(variants).to_have_count(1)
+        expect(values).to_have_text(expected)
+
         # Translate the existing variant in the template's embedded form.
         rows.nth(1).dblclick()
         variants = page.locator('[data-field="products"]')

@@ -252,6 +252,12 @@ class InterfaceState:
             else:
                 self.data['active_tab'] = None
 
+    def column_visibility(self, view, tab):
+        # Tabs opened before the preference was saved may have a cached view.
+        preferences = self.data['components'].get('column_visibility', {})
+        tree = str(view.get('view_id') or view.get('model'))
+        return tab.get('column_visibility', {}) | preferences.get(tree, {})
+
     def component(self, key, default=None):
         components = self.data['components']
         if key not in components:
