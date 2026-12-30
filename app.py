@@ -1386,6 +1386,11 @@ class CassiniComponent(Component):
         workspace = Workspace.get(
             self.session, self.session.system_user)
         engine = CassiniEngine(workspace)
+        request = current_request()
+        if request:
+            width = request.cookies.get('cassini_screen_width', type=int)
+            if width and 0 < width <= 10000:
+                engine.interface.data['screen_width'] = width
         if context is not None:
             context.cassini_engine = engine
         return engine
@@ -1508,6 +1513,9 @@ class PageLayout(CassiniComponent):
             script(raw('''(function () {
                 const root = document.documentElement;
                 try {
+                    const width = Math.round(window.screen.width || window.innerWidth);
+                    document.cookie = 'cassini_screen_width=' + width +
+                        '; Path=' + root.dataset.cassiniPath + '; SameSite=Lax; Max-Age=31536000';
                     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
                     const cookie = 'cassini_timezone=' + zone;
                     if (zone && !document.cookie.split('; ').includes(cookie)) {
@@ -7133,10 +7141,7 @@ class RelationSearch(CassiniEndpoint):
         order = renderer.relation_order(definition)
         screen_width = tab.get('screen_width')
         if screen_width:
-            context.update({
-                    'screen_size': (int(screen_width), 0),
-                    'view_tree_width': True,
-                    })
+            context['screen_size'] = (int(screen_width), 0)
         view_ids = [
             view_id.strip()
             for view_id in attributes.get('view_ids', '').split(',')]
@@ -7230,8 +7235,7 @@ class RelationSearch(CassiniEndpoint):
         if self.column:
             if self.column.split(':', 1)[0] not in Relation._fields:
                 raise ValueError(_('Unknown relation column'))
-            search_state.setdefault(
-                'column_visibility', {})[self.column] = bool(self.visible)
+            self.engine.set_column_visibility(tree_view, self.column, self.visible)
             self.engine.save()
         if self.item:
             if self.item not in tree_records:
@@ -7996,8 +8000,8 @@ class X2ManyAction(CassiniEndpoint):
             Relation = Pool().get(definition['relation'])
             if self.item.split(':', 1)[0] not in Relation._fields:
                 raise ValueError(_('Unknown relation column'))
-            visibility = state.setdefault('column_visibility', {})
-            visibility[self.item] = bool(self.visible)
+            relation_view = renderer.x2many_view(definition, attributes, 'tree')
+            self.engine.set_column_visibility(relation_view, self.item, self.visible)
         elif self.action == 'toggle':
             if not tree_view or self.item not in keys:
                 raise ValueError(_('Unknown related record'))
