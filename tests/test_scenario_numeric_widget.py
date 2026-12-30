@@ -79,10 +79,14 @@ class TestNumericWidget(WebTestCase):
         expect(integer_editor).to_be_hidden()
         expect(integer_editor).to_have_attribute('type', 'number')
 
+        display_width = integer_display.bounding_box()['width']
+        self.assertLess(display_width,
+            page.locator('[data-field="char_value"] input').bounding_box()['width'])
         integer_display.click()
         expect(integer_display).to_be_hidden()
         expect(integer_editor).to_be_visible()
         expect(integer_editor).to_be_focused()
+        self.assertEqual(integer_editor.bounding_box()['width'], display_width)
         expect(integer_editor).to_have_value('1234567')
         with page.expect_response(
                 lambda response: '/field/integer_value' in response.url):
@@ -101,6 +105,10 @@ class TestNumericWidget(WebTestCase):
         expect(numeric.locator('[data-numeric-display]')).to_have_value(
             '1,234,567.5000')
         expect(numeric.locator('[data-numeric-editor]')).to_be_hidden()
+
+        self.assertGreater(
+            numeric.locator('[data-numeric-display]').bounding_box()['width'],
+            display_width)
 
         readonly = page.locator('[data-field="monetary_value"]')
         expect(readonly.locator('[data-numeric-display]')).to_be_visible()
