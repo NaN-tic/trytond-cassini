@@ -234,6 +234,13 @@ class TestTreeFeatures(WebTestCase):
         child_row.get_by_role('button', name='Expand node').click()
         last = page.locator('input[value="Grandchild 104"]')
         expect(last).to_be_visible()
+        counter = page.locator('.vs-record-navigation-position')
+        last.click()
+        expect(counter).to_have_text('2,1,105/2')
+        child_name.click()
+        expect(counter).to_have_text('2,1/2')
+        parent_name.click()
+        expect(counter).to_have_text('2/2')
         page.reload(wait_until='domcontentloaded')
         expect(last).to_be_visible()
 
@@ -402,6 +409,8 @@ class TestTreeFeatures(WebTestCase):
         row = rows.filter(has_text='Grandchild 104')
         with page.expect_response('**/x2many/select'):
             row.get_by_role('checkbox').check()
+        badge = page.locator('[data-x2many="children"] .vs-x2many-badge')
+        expect(badge).to_have_text('1,105 / 1')
         page.get_by_role('button', name='Close Embedded nodes').click()
         expect(rows).to_have_count(0)
         menu.click()
