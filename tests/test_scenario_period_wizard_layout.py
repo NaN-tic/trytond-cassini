@@ -122,11 +122,12 @@ class TestPeriodWizardLayout(WebTestCase):
             wizard.locator('[data-field="template"] select').select_option(
                 str(self.template_id))
         wizard.get_by_role('button', name='Next', exact=True).click()
-        gross = wizard.locator('[data-field="TotalBrut"] input:visible')
-        gross.fill('123.45')
-        with page.expect_response(
-                lambda response: response.url.endswith('/wizard/field/TotalBrut')):
-            gross.press('Tab')
+        gross = wizard.locator('[data-field="TotalBrut"]')
+        gross.locator('input:visible').click()
+        editor = gross.locator('[data-numeric-editor]')
+        with page.expect_response('**/wizard/field/TotalBrut'):
+            editor.fill('123.45')
+            editor.press('Tab')
         expect(page.get_by_role('alertdialog')).not_to_be_visible()
         party = wizard.locator('[data-field="Employee"]')
         party.locator('[data-relation-input]').fill('Cassini Period')
