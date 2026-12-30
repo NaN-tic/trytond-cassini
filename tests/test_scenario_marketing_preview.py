@@ -16,6 +16,8 @@ class TestMarketingPreview(WebTestCase):
 
     @browser()
     def test(self, page: Page):
+        paragraphs = '\n>\n> Paragraph' * 40
+        body = paragraphs + '\n>\n> ## Middle' + paragraphs
         with Transaction().start(self.database, 1) as transaction:
             pool = Pool()
             mailing_list, = pool.get('marketing.email.list').create([{
@@ -24,7 +26,7 @@ class TestMarketingPreview(WebTestCase):
             pool.get('marketing.email.message').create([{
                         'list_': mailing_list.id,
                         'title': 'Newsletter',
-                        'markdown': '# Original',
+                        'markdown': '> # Original' + body,
                         }])
             view = pool.get('ir.model.data').get_id(
                 'marketing_email', 'email_message_view_form')
@@ -50,19 +52,24 @@ class TestMarketingPreview(WebTestCase):
         pending = []
         page.route('**/binary/preview*', lambda route: pending.append(route), times=2)
         with page.expect_request('**/binary/preview*'):
-            editor.fill('# Revised')
+            editor.fill('> # Revised' + body)
         expect(frames).to_have_count(2)
         expect(preview.locator('h1')).to_have_text('Original')
+        middle = preview.locator('h2')
+        middle.scroll_into_view_if_needed()
+        position = middle.bounding_box()['y']
         pending.pop().continue_()
         expect(preview.locator('h1')).to_have_text('Revised')
+        self.assertAlmostEqual(middle.bounding_box()['y'], position, delta=1)
 
         # Another edit supersedes an unfinished download.
         with page.expect_request('**/binary/preview*'):
-            editor.fill('# Intermediate')
+            editor.fill('> # Intermediate' + body)
         expect(frames).to_have_count(2)
         expect(preview.locator('h1')).to_have_text('Revised')
-        editor.fill('# Final')
+        editor.fill('> # Final' + body)
         expect(preview.locator('h1')).to_have_text('Final')
+        self.assertAlmostEqual(middle.bounding_box()['y'], position, delta=1)
         expect(frames).to_have_count(1)
-        expect(frames).to_have_attribute('sandbox', '')
+        expect(frames).to_have_attribute('sandbox', 'allow-same-origin')
         expect(editor).to_be_focused()

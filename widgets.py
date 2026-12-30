@@ -1414,7 +1414,10 @@ class WidgetRenderer:
                             **content_attributes)
                     else:
                         iframe(
-                            src=href or None, sandbox='',
+                            src=href or None,
+                            sandbox=('allow-same-origin'
+                                if mimetype in {'text/html', 'text/plain'}
+                                else ''),
                             title=filename or definition.get('string') or name,
                             **content_attributes)
                 return control

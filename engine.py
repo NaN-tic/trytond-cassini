@@ -4921,9 +4921,10 @@ class CassiniEngine:
         if inline:
             response.headers['Cache-Control'] = 'no-store'
             if mimetype == 'text/html':
-                # Keep the document sandboxed even when opened outside its iframe.
+                # Let Cassini read scroll offsets while keeping scripts disabled.
                 response.headers['Content-Security-Policy'] = (
-                    "sandbox; default-src 'none'; style-src 'unsafe-inline'; "
+                    "sandbox allow-same-origin; default-src 'none'; "
+                    "style-src 'unsafe-inline'; "
                     "img-src data:; base-uri 'none'; form-action 'none'")
         return response
 
