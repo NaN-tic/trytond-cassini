@@ -96,8 +96,55 @@ class TestCalendarDrag(WebTestCase):
         expect(next_page).to_be_disabled()
         header.get_by_role('button', name='Next', exact=True).click()
         expect(card).to_contain_text('Next week')
+        header.get_by_role('button', name='Next', exact=True).click()
+        empty = header.get_by_text('No events', exact=True)
+        desktop = page.viewport_size
+        day_button = header.get_by_role('button', name='Day', exact=True)
+        menu = header.locator('summary')
+        for viewport, control in [
+                (desktop, day_button), ({'width': 360, 'height': 720}, menu)]:
+            page.set_viewport_size(viewport)
+            expect(control).to_be_visible()
+            expect(empty).to_be_visible()
+            left = header.get_by_role('button', name='Next', exact=True).bounding_box()
+            previous = header.get_by_role(
+                'button', name='Previous', exact=True).bounding_box()
+            title = header.locator('h2').bounding_box()
+            self.assertAlmostEqual(title['x'] + title['width'] / 2,
+                (previous['x'] + previous['width'] + left['x']) / 2, delta=1)
+            right = control.bounding_box()
+            label = empty.evaluate("""element => {
+                const range = document.createRange();
+                range.selectNodeContents(element);
+                const rect = range.getBoundingClientRect();
+                return rect.left + rect.width / 2;
+            }""")
+            self.assertAlmostEqual(label,
+                (left['x'] + left['width'] + right['x']) / 2, delta=1)
         header.get_by_role('button', name='Previous', exact=True).click()
+        expect(card).to_contain_text('Next week')
+        expect(empty).to_be_hidden()
+        for mode, view in [('Day', 'day'), ('Today', 'day'),
+                ('Month', 'month'), ('Week', 'week')]:
+            action = header.get_by_role('button', name=mode, exact=True)
+            expect(action).to_be_hidden()
+            menu.click()
+            self.assertEqual(action.evaluate(
+                'item => getComputedStyle(item).borderTopWidth'), '0px')
+            action.click()
+            if mode == 'Today':
+                expect(page.locator('[data-calendar-day][aria-current="date"]')).to_be_visible()
+            expect(header.locator('details[open]')).to_have_count(0)
+            grid = page.locator(f'.vs-calendar-{view} > .vs-calendar-grid')
+            expect(grid).to_be_visible()
+            box = grid.bounding_box()
+            self.assertGreaterEqual(box['x'], 0)
+            self.assertLessEqual(box['x'] + box['width'], 360)
+            self.assertLessEqual(grid.evaluate(
+                'grid => grid.scrollWidth - grid.clientWidth'), 1)
         expect(card).to_contain_text('Appointment')
+        page.set_viewport_size(desktop)
+        expect(day_button).to_be_visible()
         day = page.locator('[data-calendar-day]').nth(2)
         with page.expect_response('**/new'):
             day.locator('.vs-calendar-hour').nth(12).click()
