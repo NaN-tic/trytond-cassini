@@ -440,6 +440,27 @@ class TestPartyEmbeddedEditing(WebTestCase):
         with Transaction().start(self.database, 1):
             self.assertEqual(Contact(contact_id).value, 'popup@example.test')
 
+        # A new party already has one address. It must be editable before
+        # saving the parent, just like an address added explicitly.
+        page.get_by_role(
+            'button', name='Cassini Party Embedded Editing', exact=True).click()
+        page.locator('.vs-record-controls').get_by_role(
+            'button', name='New', exact=True).click()
+        name = page.locator('.vs-screen [data-field="name"] input').first
+        expect(name).to_have_value('')
+        with page.expect_response(lambda r: '/field/name' in r.url):
+            name.fill('Party with initial address')
+            name.blur()
+        with page.expect_response('**/field/party_name'):
+            address_name.fill('Initial address')
+            address_name.blur()
+        with page.expect_response('**/records/save'):
+            page.get_by_role('button', name='Save', exact=True).click()
+        with Transaction().start(self.database, 1):
+            address, = Address.search([('party_name', '=', 'Initial address')])
+            self.assertTrue(address.active)
+            self.assertEqual(address.party.name, 'Party with initial address')
+
     @browser()
     def test_new_contact_focus(self, page: Page):
         with Transaction().start(self.database, 1) as transaction:

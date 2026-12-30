@@ -3395,6 +3395,25 @@ class CassiniEngine:
                     # Discard the display name of a previous relation.
                     values.pop(name + '.', None)
                 values[name] = value
+            # A parent can request an empty child (e.g. the first party
+            # address). Initialize it like a row added with the New button.
+            for name in field_names:
+                field = Model._fields[name]
+                rows = values.get(name)
+                if field._type != 'one2many' or not rows or {} not in rows:
+                    continue
+                stored = {'new': True, 'values': values}
+                renderer = WidgetRenderer(tab, stored, view)
+                node = renderer.root.find(f".//field[@name='{name}']")
+                if node is None:
+                    continue
+                definition = view['fields'][name]
+                mode = node.get('mode', 'tree,form').split(',')[0].strip()
+                relation_view = renderer.x2many_view(definition, node.attrib, mode)
+                values[name] = [
+                    self.new_relation_values(
+                        tab, stored, renderer, definition, field, relation_view)
+                    if row == {} else row for row in rows]
             record_values = self._record_values(Model, values)
             parent_field, parent_record = self._relation_draft_parent(tab)
             if parent_field and parent_record:
