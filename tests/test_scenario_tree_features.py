@@ -31,7 +31,7 @@ class TestTreeFeatures(WebTestCase):
             parent, _sibling = Node.create([
                     {
                         'name': 'Tree Parent',
-                        'image_url': '/cassini-icons/tryton-open.svg?a=1&w=5#icon',
+                        'image_url': 'cassini-icons/tryton-open.svg?a=1&w=5#icon',
                         'sequence': 10,
                         'amount': Decimal('5'),
                         },
@@ -265,6 +265,8 @@ class TestTreeFeatures(WebTestCase):
         flat_rows = page.locator(
             '.vs-active-panel > .vs-screen .vs-row')
         expect(flat_rows).to_have_count(2)
+        expect(flat_rows.locator('img[src*="tryton-open.svg"]')).to_have_attribute(
+            'src', '/cassini-icons/tryton-open.svg?a=1&w=20#icon')
         expect(flat_rows.first.locator('td').filter(
             has_text='Tree Sibling')).to_have_text('Tree Sibling')
         panel = page.locator('.vs-active-panel')
