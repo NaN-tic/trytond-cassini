@@ -1740,13 +1740,12 @@ class CassiniEngine:
         self.save()
         return tab
 
-    @staticmethod
-    def _deferred_fields(Model, root, view, tab):
+    def _deferred_fields(self, Model, root, view, tab):
         hidden = set()
         if root.tag == 'tree':
             if root.get('editable') or view.get('field_childs'):
                 return set()
-            visibility = tab.get('column_visibility', {})
+            visibility = self.interface.column_visibility(view, tab)
             for node, key, _occurrence in tree_column_keys(root):
                 name = node.get('name')
                 field = Model._fields.get(name)
@@ -1804,8 +1803,7 @@ class CassiniEngine:
                 context['active_test'] = False
             screen_width = self.interface.data.get('screen_width')
             if screen_width:
-                context.update(screen_size=(int(screen_width), 0),
-                    view_tree_width=True)
+                context['screen_size'] = (int(screen_width), 0)
             with Transaction().set_context(context):
                 row, = Model.read([record['id']], pending)
             del record['deferred_fields']
@@ -2029,10 +2027,7 @@ class CassiniEngine:
             context['active_test'] = False
         screen_width = self.interface.data.get('screen_width')
         if screen_width:
-            context.update({
-                    'screen_size': (int(screen_width), 0),
-                    'view_tree_width': True,
-                    })
+            context['screen_size'] = (int(screen_width), 0)
         with Transaction().set_context(context):
             view = decode_value(tab.get('view', {})) if append else None
             read_fields = tab.get('read_fields') if append else None
@@ -2728,10 +2723,7 @@ class CassiniEngine:
                 context['active_test'] = False
             screen_width = self.interface.data.get('screen_width')
             if screen_width:
-                context.update({
-                        'screen_size': (int(screen_width), 0),
-                        'view_tree_width': True,
-                        })
+                context['screen_size'] = (int(screen_width), 0)
             with Transaction().set_context(context):
                 view = decode_value(tab.get('view', {}))
                 domain = self._update_window_counts(
@@ -2836,6 +2828,27 @@ class CassiniEngine:
         state['order'] = encode_value(order)
         return order
 
+    def set_column_visibility(self, view, key, visible):
+        root = ElementTree.fromstring(view['arch'])
+        name = key.split(':', 1)[0]
+        columns = [column for node, column, _ in tree_column_keys(root)
+            if node.get('name') == name and node.get('optional')]
+        if key not in columns:
+            raise ValueError(_('Unknown optional column'))
+        if view.get('view_id'):
+            Optional = self.pool.get('ir.ui.view_tree_optional')
+            # Only optional occurrences consume a flag. Keep earlier choices
+            # when changing a later occurrence in a cached view.
+            hidden = Optional.get_optional(view['view_id'])[name]
+            index = columns.index(key)
+            if len(hidden) <= index:
+                hidden.extend([None] * (index + 1 - len(hidden)))
+            hidden[index] = not visible
+            Optional.set_optional(view['view_id'], {name: hidden})
+        preferences = self.interface.component('column_visibility')
+        preferences.setdefault(str(view.get('view_id') or view['model']), {})[
+            key] = bool(visible)
+
     def toggle_column(self, tab_id, key, visible):
         tab = self._tab(tab_id, kind='window')
         view = decode_value(tab.get('view', {}))
@@ -2857,15 +2870,14 @@ class CassiniEngine:
                     context['active_test'] = False
                 width = self.interface.data.get('screen_width')
                 if width:
-                    context.update(screen_size=(int(width), 0),
-                        view_tree_width=True)
+                    context['screen_size'] = (int(width), 0)
                 with Transaction().set_context(context):
                     for row in Model.read(list(missing), [field_name]):
                         record = missing[row['id']]
                         value = encode_value(row[field_name])
                         record['values'][field_name] = value
                         record['baseline'][field_name] = value
-        tab.setdefault('column_visibility', {})[key] = bool(visible)
+        self.set_column_visibility(view, key, visible)
         self.save()
         return tab
 
@@ -3245,7 +3257,7 @@ class CassiniEngine:
                 context['active_test'] = False
             width = self.interface.data.get('screen_width')
             if width:
-                context.update(screen_size=(int(width), 0), view_tree_width=True)
+                context['screen_size'] = (int(width), 0)
             with Transaction().set_context(context):
                 domain = self._update_window_counts(
                     tab, Model, decode_value(tab['view']), exact=True,

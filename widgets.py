@@ -1633,10 +1633,7 @@ class WidgetRenderer:
         context.update(self.relation_context(definition))
         screen_width = self.tab.get('screen_width')
         if screen_width:
-            context.update({
-                    'screen_size': (int(screen_width), 0),
-                    'view_tree_width': True,
-                    })
+            context['screen_size'] = (int(screen_width), 0)
         with Transaction().set_context(context):
             if view_id and modes[0] == view_type:
                 return Relation.fields_view_get(view_id=view_id)

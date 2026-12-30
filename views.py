@@ -1902,6 +1902,7 @@ class ViewRenderer:
         # Index the original XML nodes, including hidden fields, repeated
         # fields and buttons. Never change the occurrence used for widths.
         nodes = [node for node in root if node.tag in {'field', 'button'}]
+        visibility = tab.get('column_visibility', {})
         if view is not None:
             signature = [tab['model'], view.get('view_id'),
                 [(node.tag, node.get('name')) for node in nodes]]
@@ -1910,8 +1911,12 @@ class ViewRenderer:
             context = Transaction().context.get('voyager_context')
             engine = getattr(context, 'cassini_engine', None)
             interface = self.interface or (engine and engine.interface)
-            orders = (interface.data['components'].get('column_orders', {})
-                if interface else {})
+            orders = {}
+            if interface:
+                visibility = interface.column_visibility(view, tab)
+                orders = interface.data['components'].get('column_orders', {})
+                if layout is not None:
+                    layout['screen_width'] = interface.data.get('screen_width')
             order = orders.get(key, ())
             if len(order) != len(nodes):
                 order = list(range(len(nodes)))
@@ -1963,7 +1968,6 @@ class ViewRenderer:
                 and node.get('name') in excluded)
             and visible_in_tree(node)
             ]
-        visibility = tab.get('column_visibility', {})
         keys = {node: key for node, key, _ in tree_column_keys(root)}
         columns = []
         for node in all_columns:
@@ -2218,10 +2222,11 @@ class ViewRenderer:
                 node for node in all_columns
                 if node.tag == 'field' and node.attrib.get('optional')]
             stored_widths = {}
-            if fixed_rows is None and tab.get('screen_width'):
+            screen_width = layout.get('screen_width') or tab.get('screen_width')
+            if fixed_rows is None and screen_width:
                 ViewTreeWidth = self.pool.get('ir.ui.view_tree_width')
                 stored_widths = ViewTreeWidth.get_width(
-                    tab['model'], int(tab['screen_width']))
+                    tab['model'], int(screen_width))
             with table(
                     cls='vs-table%s%s%s' % (
                         ' vs-resizable-table' if fixed_rows is None else '',
@@ -2243,7 +2248,7 @@ class ViewRenderer:
                     if fixed_rows is None else None)) as tree_table:
                 fixed_widths = bool(columns)
                 weights = {}
-                if expand := any(int(node.get('expand', 0)) > 0 for node in columns):
+                if any(int(node.get('expand', 0)) > 0 for node in columns):
                     # Normalise Sao's column weights so that CSS overrides
                     # (e.g. the log dialog) can still use percentage widths.
                     for node in columns:
@@ -2295,10 +2300,9 @@ class ViewRenderer:
                             data_column_default_width=(
                                 default if str(default).isdigit() else None),
                             data_column_occurrence=occurrence)
-                # Widths are stored per model and screen breakpoint. A list
-                # opened from another view may have more room than the one
-                # that saved them. Let expandable columns use that space.
-                if fixed_widths and not expand:
+                # Once resized, even expandable columns must keep their
+                # pixel widths when the table is narrower than its container.
+                if fixed_widths:
                     tree_table['style'] = 'width:0px'
                 with thead():
                     with tr():

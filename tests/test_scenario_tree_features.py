@@ -304,6 +304,30 @@ class TestTreeFeatures(WebTestCase):
         page.reload()
         expect(panel.locator('col[data-column-occurrence="2"]')).to_have_count(1)
         expect(panel.locator('col[data-column-occurrence="1"]')).to_have_count(1)
+        extra_header = headers.filter(has_text='Extra sequence')
+        resizer = extra_header.locator('[data-column-resizer]')
+        old_width = extra_header.bounding_box()['width']
+        with page.expect_response('**/tree/columns/width') as saved:
+            resizer.press('ArrowLeft')
+        self.assertEqual(saved.value.status, 204)
+        width = extra_header.bounding_box()['width']
+        self.assertLess(width, old_width - 10)
+        page.reload()
+        self.assertAlmostEqual(extra_header.bounding_box()['width'], width, delta=2)
+        page.locator('.vs-tab-active .vs-tab-close').click()
+        expect(panel).not_to_contain_text('Extra sequence')
+        global_search.fill('Cassini Sequence List')
+        page.locator(
+            '[data-global-search-result]',
+            has_text='Cassini Sequence List').click()
+        expect(headers).to_have_count(2)
+        expect(extra_header).to_have_count(1)
+        panel.locator('[aria-label="Columns"]').click()
+        expect(main).not_to_be_checked()
+        expect(extra).to_be_checked()
+        panel.locator('[aria-label="Columns"]').click()
+        self.assertAlmostEqual(
+            extra_header.bounding_box()['width'], width, delta=2)
         flat_sibling = flat_rows.filter(has_text='Tree Sibling')
         flat_parent = flat_rows.filter(has_text='Tree Parent')
         flat_parent_box = flat_parent.bounding_box()
