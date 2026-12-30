@@ -36,8 +36,8 @@ from .search import (
 from .state import decode_value
 from .markdown_view import markdown_div
 from .widgets import (
-    HierarchyWidget, WidgetRenderer, dom_id, image_url, list_layout_picker, stringify,
-    temporal_input, tree_column_keys)
+    HierarchyWidget, TreeHierarchy, WidgetRenderer, dom_id, image_url,
+    list_layout_picker, stringify, temporal_input, tree_column_keys)
 
 
 def search_placeholder(assistant_available):
@@ -737,9 +737,12 @@ class ViewRenderer:
             record_position < len(record_order)
             or (tab['view_type'] == 'form'
                 and offset + record_position < tab.get('tree_end_offset', 0)))
-        record_status = str(
-            offset + record_position
-            if record_position else '_')
+        record_status = str(offset + record_position) if record_position else '_'
+        if tab['view_type'] == 'tree' and record_position:
+            child_field = (view or tab['view']).get('field_childs')
+            if child_field:
+                hierarchy = TreeHierarchy(record_order, tab['records'], child_field)
+                record_status = hierarchy.position(current, offset)
         if selected_count > 1:
             record_status += '#%s' % selected_count
         if page_count < total_count:
@@ -2706,6 +2709,9 @@ class ViewRenderer:
                                 data_relation_search_row=(
                                     'true'
                                     if relation_search_origin else None),
+                                data_tree_position=(
+                                    tab['_hierarchy'].position(key)
+                                    if tab.get('_hierarchy') else None),
                                 data_tree_depth=(
                                     depth if reorderable else None),
                                 data_row_selection_kind=(
@@ -3007,26 +3013,8 @@ class ViewRenderer:
         order = tab.get('record_order', [])
         if not child_field:
             return [(key, 0, False) for key in order]
-        children = {}
-        branches = set()
-        child_keys = set()
-        positions = {
-            key: index for index, key in enumerate(order)}
-        for key in order:
-            children_ids = decode_value(
-                tab['records'][key].get('values', {}).get(child_field)) or []
-            if children_ids:
-                branches.add(key)
-            keys = sorted([
-                str(record_id)
-                for record_id in children_ids
-                if str(record_id) in tab['records']
-                ], key=lambda child: positions.get(child, len(order)))
-            children[key] = keys
-            child_keys.update(keys)
-        roots = [key for key in order if key not in child_keys]
-        if not roots:
-            roots = list(order)
+        hierarchy = tab.get('_hierarchy') or TreeHierarchy(
+            order, tab['records'], child_field)
         expanded = set(tab.get('expanded', []))
         rows = []
         visited = set()
@@ -3035,14 +3023,14 @@ class ViewRenderer:
             if key in visited:
                 return
             visited.add(key)
-            child_records = children.get(key, [])
+            child_records = hierarchy.children.get(key, [])
             # Collapsed descendants need not be loaded to show an arrow.
-            rows.append((key, depth, key in branches))
+            rows.append((key, depth, key in hierarchy.branches))
             if key in expanded:
                 for child in child_records:
                     add(child, depth + 1)
 
-        for key in roots:
+        for key in hierarchy.roots:
             add(key, 0)
         return rows
 
