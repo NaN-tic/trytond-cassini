@@ -64,6 +64,7 @@ def javascript_translations():
         'Global shortcuts': _('Global shortcuts'),
         'Keyboard shortcuts': _('Keyboard shortcuts'),
         'Listening to the microphone': _('Listening to the microphone'),
+        'Moving tab…': _('Moving tab…'),
         'New': _('New'),
         'Next': _('Next'),
         'Next tab': _('Next tab'),

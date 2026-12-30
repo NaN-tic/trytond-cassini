@@ -1764,7 +1764,10 @@
         listen(document, "dragover", event => {
             if (!drag) return;
             point(event.target, event.clientX);
-            if (drag.target) event.preventDefault();
+            if (drag.target) {
+                event.preventDefault();
+                event.dataTransfer.dropEffect = "move";
+            }
         });
         listen(document, "drop", event => {
             if (!drag) return;
@@ -1803,11 +1806,160 @@
     horizontalReorder("#workspace-tabs .vs-tab-title", ".vs-tab", "#workspace-tabs .vs-tab-list",
         (source, target) => {
             const tabs = source.closest("#workspace-tabs");
+            const done = showTabMove();
             window.htmx.ajax("POST", tabs.dataset.moveUrl, {
                 source: tabs, target: tabs, swap: "outerHTML",
                 values: {source: source.dataset.tabId, target: target.dataset.tabId},
-            });
+            }).finally(done);
         });
+
+    const tabType = "application/x-cassini-tab";
+    const detachHash = /^#detach-tab-([a-f0-9]{32})$/;
+    let draggedTab;
+    let tabChannel;
+    let finishTabMove;
+
+    function showTabMove(timeout) {
+        finishTabMove?.();
+        // Keep the status visible while the shell is hidden or swapped.
+        const notice = document.createElement("div");
+        notice.className = "vs-notice vs-tab-progress";
+        notice.setAttribute("role", "status");
+        notice.textContent = tr("Moving tab…");
+        document.body.append(notice);
+        const done = () => {
+            window.clearTimeout(timer);
+            notice.remove();
+            if (finishTabMove === done) finishTabMove = null;
+        };
+        const timer = timeout && window.setTimeout(done, timeout);
+        finishTabMove = done;
+        return done;
+    }
+    listen(lifetime.signal, "abort", () => finishTabMove?.());
+
+    function receiveTab(source, before = "") {
+        const panel = document.getElementById("workspace");
+        const destination = panel.dataset.workspace;
+        if (source?.database !== cassiniDatabasePrefix() ||
+                source.user !== document.getElementById("cassini").dataset.busUser ||
+                source.workspace === destination) return;
+        const strip = document.getElementById("workspace-tabs");
+        const move = () => {
+            const done = showTabMove();
+            tabChannel?.postMessage({moving: true, workspace: source.workspace, tab: source.tab});
+            window.htmx.ajax("POST", strip.dataset.transferUrl, {
+                source: panel, target: panel, swap: "outerHTML",
+                values: {workspace: source.workspace, tab: source.tab, destination, before},
+            }).finally(() => {
+                done();
+                tabChannel?.postMessage({moving: false, workspace: source.workspace, tab: source.tab});
+            });
+        };
+        if (waitForDraft(panel, move)) showTabMove(10000);
+        else move();
+    }
+
+    function refreshMovedTab({workspace, tab}) {
+        const panel = document.getElementById("workspace");
+        if (panel?.dataset.workspace !== String(workspace) ||
+                !document.querySelector('#workspace-tabs [data-tab-id="' + CSS.escape(tab) + '"]') ||
+                panel.dataset.refreshingTabs) return;
+        const refresh = () => {
+            panel.dataset.refreshingTabs = "true";
+            const done = showTabMove();
+            window.htmx.ajax("POST", panel.dataset.interfaceUrl, {
+                source: panel, target: panel, swap: "outerHTML",
+            }).finally(() => {
+                delete panel.dataset.refreshingTabs;
+                done();
+            });
+        };
+        if (!waitForDraft(panel, refresh)) refresh();
+    }
+
+    listen(document, "dragstart", event => {
+        const title = event.target.closest("#workspace-tabs .vs-tab-title");
+        if (!title || !event.dataTransfer) return;
+        const panel = document.getElementById("workspace");
+        const app = document.getElementById("cassini");
+        const source = {
+            database: cassiniDatabasePrefix(),
+            user: app.dataset.busUser,
+            workspace: panel.dataset.workspace,
+            tab: title.closest(".vs-tab").dataset.tabId,
+        };
+        event.dataTransfer.setData(tabType, JSON.stringify(source));
+        // Browser tab strips accept links. Expose only a short-lived handle
+        // in the fragment, never the tab ID, record or draft.
+        if (window.BroadcastChannel) {
+            const token = Array.from(crypto.getRandomValues(new Uint8Array(16)),
+                byte => byte.toString(16).padStart(2, "0")).join("");
+            const url = new URL(app.dataset.shellUrl, location.href);
+            url.hash = "detach-tab-" + token;
+            draggedTab = {token, source, expires: Date.now() + 60000};
+            event.dataTransfer.effectAllowed = "all";
+            event.dataTransfer.setData("text/uri-list", url.href);
+        }
+        waitForDraft(panel, () => {});
+    });
+
+    function clearTabDrop() {
+        const strip = document.querySelector("#workspace-tabs.vs-tab-drop");
+        if (!strip) return;
+        strip.classList.remove("vs-tab-drop");
+        strip.querySelector(".vs-insert-left, .vs-insert-right")
+            ?.classList.remove("vs-insert-left", "vs-insert-right");
+    }
+
+    listen(document, "dragleave", event => {
+        if (!event.relatedTarget?.closest?.("#cassini")) clearTabDrop();
+    });
+    listen(document, "dragend", clearTabDrop);
+
+    for (const type of ["dragover", "drop"]) {
+        listen(document, type, event => {
+            if (!event.dataTransfer?.types.includes(tabType)) return;
+            if (type === "drop") draggedTab = null;
+            if (document.querySelector("#workspace-tabs .vs-moving")) {
+                event.preventDefault();
+                return;
+            }
+            clearTabDrop();
+            if (!event.target.closest("#cassini") ||
+                    document.querySelector(".vs-modal-backdrop")) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = "move";
+            const strip = document.getElementById("workspace-tabs");
+            const list = strip.querySelector(".vs-tab-list");
+            // Use the same insertion boundary for the preview and the POST,
+            // including gaps between tabs. Dropping on the workspace appends.
+            let next;
+            if (event.target.closest(".vs-tab-list") === list) {
+                const bounds = list.getBoundingClientRect();
+                if (type === "dragover") {
+                    if (event.clientX < bounds.left + 28) list.scrollLeft -= 24;
+                    if (event.clientX > bounds.right - 28) list.scrollLeft += 24;
+                }
+                next = Array.from(list.children).find(tab => {
+                    const rect = tab.getBoundingClientRect();
+                    return event.clientX < rect.left + rect.width / 2;
+                });
+            } else if (type === "dragover") {
+                list.scrollLeft = list.scrollWidth;
+            }
+            if (type === "dragover") {
+                strip.classList.add("vs-tab-drop");
+                if (next) next.classList.add("vs-insert-left");
+                else list.lastElementChild?.classList.add("vs-insert-right");
+                return;
+            }
+            let source;
+            try { source = JSON.parse(event.dataTransfer.getData(tabType)); }
+            catch { return; }
+            receiveTab(source, next?.dataset.tabId);
+        });
+    }
 
     const columnHeader = "th[data-column-index]";
     horizontalReorder(columnHeader, columnHeader, ".vs-table-wrap", (source, target) => {
@@ -2620,7 +2772,9 @@
                 if (recovered && channel) assistant?.notify(false);
                 if (!event.message) continue;
                 lastMessage = event.message.message_id;
-                if (event.channel === "user:" + watch.user && event.message.type === "cassini-draft") {
+                if (event.channel === "user:" + watch.user && event.message.type === "cassini-tab-moved") {
+                    refreshMovedTab(event.message);
+                } else if (event.channel === "user:" + watch.user && event.message.type === "cassini-draft") {
                     refreshDraft(event.message.workspace, event.message.revision);
                 } else if (event.channel === notifications && event.message.type === "user-notification") {
                     updateNotifications(event.message);
@@ -8023,6 +8177,46 @@
     listen(window, "online", () => probeVersion());
 
     function initializeClient() {
+        const app = document.getElementById("cassini");
+        if (app && window.BroadcastChannel) {
+            // Notify sibling windows even when the server bus is unavailable.
+            tabChannel = new BroadcastChannel("cassini.tabs:" +
+                cassiniDatabasePrefix() + ":" + app.dataset.busUser);
+            let requested = detachHash.exec(location.hash)?.[1];
+            listen(tabChannel, "message", ({data}) => {
+                if (data.moving !== undefined) {
+                    const panel = document.getElementById("workspace");
+                    if (panel?.dataset.workspace !== data.workspace) return;
+                    if (data.moving) showTabMove(60000);
+                    else if (!panel.dataset.refreshingTabs) finishTabMove?.();
+                } else if (data.request) {
+                    if (draggedTab?.token !== data.request || draggedTab.expires < Date.now()) return;
+                    const {token, source} = draggedTab;
+                    draggedTab = null;
+                    const offer = () => tabChannel.postMessage({token, source});
+                    if (!waitForDraft(document.getElementById("workspace"), offer)) offer();
+                } else if (data.token) {
+                    if (data.token !== requested) return;
+                    requested = null;
+                    receiveTab(data.source);
+                } else {
+                    if (draggedTab?.source.tab === data.tab) draggedTab = null;
+                    refreshMovedTab(data);
+                }
+            });
+            if (requested) {
+                history.replaceState(history.state, "", location.pathname + location.search);
+                tabChannel.postMessage({request: requested});
+            }
+            listen(lifetime.signal, "abort", () => {
+                tabChannel.close();
+                tabChannel = null;
+            });
+            listen(document, "cassini-tab-moved", event => {
+                const {workspace, tab} = event.detail;
+                tabChannel.postMessage({workspace, tab});
+            });
+        }
         listen(document, "voyager-download", function (event) {
             startDownloads(event.detail && (
                 event.detail.value || event.detail));
@@ -8072,6 +8266,7 @@
     async function claimWindow() {
         const app = document.getElementById("cassini");
         if (!app) return initializeClient();
+        if (detachHash.test(location.hash)) showTabMove(15000);
         const shell = app.dataset.shellUrl;
         const key = "cassini.window:" + cassiniDatabasePrefix() + ":" + app.dataset.busUser;
         const owner = key + ":" + shell;
@@ -8087,7 +8282,8 @@
             if (requested?.getAttribute("aria-selected") === "false") requested.click();
         }
         async function separate() {
-            const copy = previous === shell || location.pathname.includes("/tab/");
+            const copy = !detachHash.test(location.hash) &&
+                (previous === shell || location.pathname.includes("/tab/"));
             const endpoint = new URL(shell.replace(/app$/, "shell/" +
                 (copy ? "fork" : "blank")), location.href);
             if (requested) endpoint.searchParams.set("active", requested.closest("li").dataset.tabId);
@@ -8099,6 +8295,7 @@
                     return location.replace(path + location.hash);
                 }
             } catch {}
+            finishTabMove?.();
             // Never enable the source workspace when creating a copy failed.
             const retry = document.createElement("button");
             retry.className = "vs-button";
