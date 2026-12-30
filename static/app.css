@@ -1,3 +1,9 @@
+:root,
+.vs-calendar-event[data-custom-background] {
+    --vs-ink: #16322d;
+    --vs-primary: #337ab7;
+}
+
 :root {
     color-scheme: light;
     --vs-bg: #ffffff;
@@ -6,10 +12,8 @@
     --vs-active-tab: #dfdfdf;
     --vs-gray: #dcdcdc;
     --vs-gray-secondary: #d1d1d1;
-    --vs-ink: #16322d;
     --vs-muted: #61736f;
     --vs-line: #ddd;
-    --vs-primary: #337ab7;
     --vs-primary-dark: #245580;
     --vs-icon-color: var(--vs-primary-dark);
     --vs-primary-contrast: #ffffff;
@@ -5771,6 +5775,19 @@ td > .vs-tree-content {
     padding: .42rem;
     background: var(--vs-primary-soft);
     font-size: .78rem;
+}
+
+.vs-calendar-event[data-custom-background] {
+    color: var(--vs-ink);
+}
+
+.vs-calendar-event > .vs-link-button {
+    color: inherit;
+}
+
+.vs-calendar-event[data-custom-background] > .vs-link-button:is(:hover, :focus-visible) {
+    background: transparent;
+    text-decoration: underline;
 }
 
 .vs-calendar-move {

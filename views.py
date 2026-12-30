@@ -4339,6 +4339,7 @@ class ViewRenderer:
                                     ])) or None
                             with article(
                                     cls='vs-calendar-event',
+                                    data_custom_background='true' if background else None,
                                     data_drop_url=move_event(key, 'drop') if can_move else None,
                                     data_resize_url=move_event(key, 'resize') if can_resize else None,
                                     style=style):
