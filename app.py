@@ -6646,7 +6646,7 @@ class Translations(CassiniEndpoint):
                 or not field or field._type not in {'char', 'text'}
                 or not getattr(field, 'translate', False)):
             raise ValueError(_('Unknown field %s') % self.field)
-        if popup:
+        if popup and not embedded:
             _parent, source, relation, _items = engine._relation_draft_source(tab)
             item = key
         if embedded or popup:
