@@ -498,13 +498,27 @@ class WidgetRenderer:
                         else 'center' if yalign >= .25
                         else 'start'))
             style = ';'.join(rules) or None
-        if not compact and str(attributes.get('xexpand', '1')).lower() in {
-                '0', 'false', 'no'}:
-            # A percentage-width input contributes no intrinsic width to
-            # a min-content grid track. Reserve room for short identifiers.
-            if widget in self.numeric_widgets:
-                style = (style or '') + ';min-inline-size:12ch'
-            elif widget == 'char' and not attributes.get('width'):
+        if not compact:
+            width = None
+            if widget == 'integer':
+                width = attributes.get('width')
+                width = int(width) if str(width).isdecimal() and int(width) else 8
+            elif widget in {'float', 'numeric'}:
+                factor = self.evaluate(attributes.get('factor'), 1) or 1
+                whole, places = self.numeric_digits(definition, attributes, factor)
+                attributes['_numeric_digits'] = (whole, places)
+                width = ((16 if whole is None else whole)
+                    + (2 if places is None else places))
+            elif widget in self.text_widgets:
+                size = self.evaluate(definition.get('size'))
+                if type(size) is int and size > 0:
+                    width = size
+            if width is not None:
+                style = (style or '') + f';width:{width + 5}ch;max-width:100%'
+            elif (widget == 'char' and not attributes.get('width')
+                    and str(attributes.get('xexpand', '1')).lower() in {
+                        '0', 'false', 'no'}):
+                # Reserve room for short identifiers on min-content tracks.
                 width = min(22, max(12, len(stringify(value)) + 2))
                 style = (style or '') + f';min-inline-size:{width}ch'
         help_text = attributes.get('help') or definition.get('help')
@@ -683,15 +697,7 @@ class WidgetRenderer:
         return self.localized_number(*self.numeric_display(
             value, widget, definition, attributes))
 
-    def numeric_display(self, value, widget, definition, attributes):
-        factor = self.evaluate(attributes.get('factor'), 1) or 1
-        if factor != 1 and value not in (None, ''):
-            value = (
-                value * Decimal(str(factor))
-                if isinstance(value, Decimal)
-                else value * factor)
-        grouping = str(attributes.get('grouping', '1')).lower() not in {
-            '0', 'false', 'no'}
+    def numeric_digits(self, definition, attributes, factor):
         digits = self.evaluate(
             attributes.get('digits', definition.get('digits')))
         if isinstance(digits, str):
@@ -711,13 +717,32 @@ class WidgetRenderer:
                     except AccessError:
                         self.render_cache[key] = None
                 digits = self.render_cache[key]
-        if isinstance(digits, (list, tuple)) and len(digits) > 1:
-            digits = digits[1]
-        else:
-            digits = 0 if widget == 'integer' else None
-        if digits is not None and factor != 1:
+        if not isinstance(digits, (list, tuple)) or len(digits) < 2:
+            return None, None
+        whole, places = digits[:2]
+        if factor != 1:
             shift = math.floor(math.log10(abs(factor)) + .5)
-            digits = max(0, digits - shift)
+            if whole is not None:
+                whole += shift
+            if places is not None:
+                places -= shift
+        return whole, places
+
+    def numeric_display(self, value, widget, definition, attributes):
+        factor = self.evaluate(attributes.get('factor'), 1) or 1
+        if factor != 1 and value not in (None, ''):
+            value = (
+                value * Decimal(str(factor))
+                if isinstance(value, Decimal)
+                else value * factor)
+        grouping = str(attributes.get('grouping', '1')).lower() not in {
+            '0', 'false', 'no'}
+        _, digits = (attributes.get('_numeric_digits')
+            or self.numeric_digits(definition, attributes, factor))
+        if digits is None and widget == 'integer':
+            digits = 0
+        if digits is not None:
+            digits = max(0, digits)
         if digits == 0 and isinstance(value, float) and value.is_integer():
             value = int(value)  # Keep the unformatted editor free of trailing .0 too.
         return value, digits, grouping

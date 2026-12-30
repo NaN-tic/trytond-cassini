@@ -2485,6 +2485,21 @@ img:is(.vs-icon, .vs-search-result-icon, .vs-global-search-assistant-tip-icon) {
     min-inline-size: min(12rem, 100%);
 }
 
+.vs-form .vs-field:not(.vs-field-compact):is(
+        [data-widget="char"], [data-widget="password"], [data-widget="color"],
+        [data-widget="integer"], [data-widget="float"], [data-widget="numeric"],
+        [data-widget="timedelta"], [data-widget="selection"], [data-widget="multiselection"],
+        [data-widget="url"], [data-widget="email"], [data-widget="callto"],
+        [data-widget="sip"], [data-widget="pyson"]) {
+    min-inline-size: min(8ch, 100%);
+}
+
+.vs-form .vs-field:not(.vs-field-compact):is(
+        [data-widget="many2one"], [data-widget="one2one"],
+        [data-widget="reference"], [data-widget="binary"]) {
+    min-inline-size: min(12ch, 100%);
+}
+
 .vs-field:has(> .vs-translate), .vs-translation {
     display: flex;
     align-items: center;
@@ -2641,6 +2656,20 @@ input.vs-input[type="checkbox"] {
     display: flex;
     min-width: 0;
     align-items: stretch;
+}
+
+/* Allow for the entry padding and the picker beside Sao's text widths. */
+.vs-field:not(.vs-field-compact) > .vs-temporal-widget {
+    width: calc(19ch + .7rem + 1.9rem);
+    max-width: 100%;
+}
+
+.vs-field:not(.vs-field-compact)[data-widget="date"] > .vs-temporal-widget {
+    width: calc(10ch + .7rem + 1.9rem);
+}
+
+.vs-field:not(.vs-field-compact)[data-widget="time"] > .vs-temporal-widget {
+    width: calc(8ch + .7rem + 1.9rem);
 }
 
 .vs-temporal-entry {
