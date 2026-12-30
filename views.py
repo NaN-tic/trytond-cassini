@@ -4241,9 +4241,22 @@ class ViewRenderer:
                         hx_post=navigate('next'),
                         hx_target=target,
                         hx_swap='outerHTML')
-                with nav(
-                        cls='vs-calendar-modes',
-                        aria_label=_('Calendar mode')):
+                if not tab.get('record_order'):
+                    p(_('No events'), cls='vs-empty')
+                compact = self.interface.data['components'].get(
+                    'shell', {}).get('compact')
+                if compact:
+                    with details(cls='vs-popup'):
+                        with summary(
+                                cls='vs-button', aria_label=_('Calendar mode')):
+                            calendar_mode_icon(mode)
+                            span('▾', aria_hidden='true')
+                        modes = nav(cls='vs-popup-menu', aria_label=_('Calendar mode'))
+                    item_class = 'vs-popup-item vs-popup-item-icon'
+                else:
+                    modes = nav(cls='vs-calendar-modes', aria_label=_('Calendar mode'))
+                    item_class = 'vs-button'
+                with modes:
                     for candidate, title in (
                             ('day', _('Day')),
                             ('week', _('Week')),
@@ -4251,19 +4264,18 @@ class ViewRenderer:
                         button(
                             calendar_mode_icon(candidate), title,
                             type='button',
-                            cls='vs-button%s' % (
-                                ' vs-button-active'
-                                if candidate == mode else ''),
+                            cls=('vs-button vs-button-active'
+                                if not compact and candidate == mode else item_class),
                             aria_pressed=str(
                                 candidate == mode).lower(),
                             hx_post=navigate(candidate),
                             hx_target=target,
                             hx_swap='outerHTML')
-                button(
-                    icon('date'), _('Today'), type='button', cls='vs-button',
-                    hx_post=navigate('today'),
-                    hx_target=target,
-                    hx_swap='outerHTML')
+                    button(
+                        icon('date'), _('Today'), type='button', cls=item_class,
+                        hx_post=navigate('today'),
+                        hx_target=target,
+                        hx_swap='outerHTML')
             with div(cls='vs-calendar-grid'):
                 if mode == 'month':
                     for day in days[:7]:
@@ -4317,7 +4329,8 @@ class ViewRenderer:
                                 height = max(30, bottom - top)
                                 lanes[lane:lane + 1] = [top + height]
                                 placement = (f'top:calc(2.5rem + {top}px);height:{height}px;'
-                                    f'left:calc(2.3rem + {lane * 12}px);z-index:{lane + 1}')
+                                    f'--vs-lane-offset:{lane * 12}px;'
+                                    f'z-index:{lane + 1}')
                             foreground = css_color(values.get(
                                 root.attrib.get('color')))
                             background = css_color(values.get(
@@ -4387,8 +4400,6 @@ class ViewRenderer:
                                                     'detail')):
                                             renderer.display(
                                                 name, node.attrib)
-            if not tab.get('record_order'):
-                p(_('No events'), cls='vs-empty')
         return calendar
 
     def wizard(self, tab):
