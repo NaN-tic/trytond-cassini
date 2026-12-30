@@ -23,6 +23,7 @@ from dominate.tags import (
 from dominate.util import raw
 from lxml import etree, html
 from sql.conditionals import Coalesce, NullIf
+from trytond.bus import Bus
 from trytond.exceptions import (
     LoginException, RateLimitException, TrytonException, UserError, UserWarning)
 from trytond.model import ModelStorage, fields
@@ -2422,6 +2423,58 @@ class ShellControl(CassiniEndpoint):
                 orders[key] = order
             self.engine.save()
             return Response(status=204)
+        if self.action == 'transfer-tab':
+            request = current_request()
+            if request.method != 'POST':
+                return Response(status=405)
+            Workspace = Pool().get('cassini.workspace')
+            user = Transaction().user
+            destination = Workspace.get(self.session, self.session.system_user)
+            source_id = request.form.get('workspace', type=int)
+            if (not source_id or source_id == destination.id
+                    or request.form.get('destination', type=int) != destination.id):
+                return Response(status=400)
+            sources = Workspace.search([
+                    ('id', '=', source_id),
+                    ('user', '=', user),
+                    ('session.system_user', '=', user),
+                    ('session.site', '=', self.session.site.id),
+                    ])
+            if not sources:
+                return Response(status=403)
+            source, = sources
+            # Lock both workspaces before reading either state. Two windows
+            # can receive a drop at the same time.
+            Workspace.lock(sorted([source, destination], key=int))
+            engine = self.engine
+            if source.company_context != destination.company_context:
+                return Response(status=409)
+            original = source.interface()
+            tab_id = request.form.get('tab')
+            tab = next((t for t in original.tabs if t['id'] == tab_id), None)
+            if (not tab or not engine.can_copy_tab(tab)
+                    or any(t.get('return_tab') == tab_id for t in original.tabs)):
+                return Response(status=409)
+            original.close(tab_id)
+            tab.pop('unlocked', None)
+            tab.pop('chat_window', None)
+            # A duplicated browser window starts with the same tab IDs,
+            # but its drafts may have diverged since then.
+            if engine.interface.get_tab(tab_id):
+                tab['id'] = uuid.uuid4().hex
+            tabs = engine.interface.tabs
+            before = request.form.get('before')
+            index = next((i for i, t in enumerate(tabs) if t['id'] == before),
+                len(tabs))
+            tabs.insert(index, tab)
+            engine.activate_tab(tab['id'])
+            source.store(original)
+            moved = {'workspace': source.id, 'tab': tab_id}
+            Bus.publish(f'user:{user}', dict(moved, type='cassini-tab-moved'))
+            return workspace_response(engine, {
+                    'HX-Push-Url': active_workspace_url(engine),
+                    'HX-Trigger': json.dumps({'cassini-tab-moved': moved}),
+                    })
         if self.action == 'move-tab':
             request = current_request()
             if request.method != 'POST':

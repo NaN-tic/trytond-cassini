@@ -3588,6 +3588,10 @@ msgid "Cards"
 msgstr "Targetes"
 
 msgctxt "xgettext:x:"
+msgid "Moving tab…"
+msgstr "S’està movent la pestanya…"
+
+msgctxt "xgettext:x:"
 msgid "Trying to reconnect to the server…"
 msgstr "Intentant reconnectar amb el servidor…"
 

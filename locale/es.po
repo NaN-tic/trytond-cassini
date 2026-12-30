@@ -3595,6 +3595,10 @@ msgid "Cards"
 msgstr "Tarjetas"
 
 msgctxt "xgettext:x:"
+msgid "Moving tab…"
+msgstr "Moviendo pestaña…"
+
+msgctxt "xgettext:x:"
 msgid "Trying to reconnect to the server…"
 msgstr "Intentando reconectar con el servidor…"
 
