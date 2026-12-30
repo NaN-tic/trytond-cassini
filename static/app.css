@@ -6,6 +6,7 @@
 
 :root {
     color-scheme: light;
+    --vs-dialog-margin: 2rem;
     --vs-bg: #ffffff;
     --vs-panel: #ffffff;
     --vs-panel-soft: #f8f8f8;
@@ -1885,14 +1886,17 @@ button.vs-menu-group:focus-visible {
     }
 }
 
+.vs-toolbar > .vs-search-toolbar {
+    flex: 0 0 calc(100% + 2rem);
+    order: 20;
+}
+
 .vs-search-toolbar {
     display: flex;
     margin: 0 -3rem -.7rem -1rem;
     min-width: calc(100% + 2rem);
     width: calc(100% + 2rem);
-    flex: 0 0 calc(100% + 2rem);
     flex-wrap: nowrap;
-    order: 20;
     gap: .45rem;
     align-items: center;
     padding: .65rem 1rem .7rem;
@@ -3001,8 +3005,19 @@ textarea.vs-input {
     color: var(--vs-primary);
 }
 
-.vs-relation-search-dialog {
-    width: min(76rem, 100%);
+.vs-relation-search-dialog,
+.vs-relation-selection-form {
+    display: flex;
+    flex-direction: column;
+}
+
+.vs-relation-search-dialog > h2 {
+    margin: 0;
+}
+
+.vs-relation-selection-form {
+    flex: 1;
+    min-height: 0;
 }
 
 .vs-relation-search-dialog .vs-list-layout {
@@ -3011,6 +3026,7 @@ textarea.vs-input {
 
 .vs-relation-search-dialog .vs-search-toolbar {
     position: relative;
+    flex: none;
     width: 100%;
     min-width: 0;
     margin: 0;
@@ -3043,7 +3059,8 @@ textarea.vs-input {
 }
 
 .vs-relation-selection-form .vs-table-wrap {
-    max-height: min(55vh, 30rem);
+    flex: 1;
+    min-height: 3rem;
     overflow: auto;
     border: 1px solid var(--vs-line);
     border-radius: .55rem;
@@ -4120,9 +4137,7 @@ td > .vs-tree-content {
 .vs-tree-relation-dialog[open] {
     display: grid;
     gap: 1rem;
-    width: min(32rem, 92vw);
-    max-height: 85dvh;
-    margin: 2rem auto 0;
+    grid-template-rows: auto minmax(0, 1fr) auto;
     border: 0;
     color: var(--vs-ink);
 }
@@ -6093,12 +6108,6 @@ td > .vs-tree-content {
     inset: 0;
 }
 
-.vs-modal.vs-version-changes-dialog {
-    width: min(90vw, 45rem);
-    max-height: calc(100vh - 4rem);
-    overflow: hidden;
-}
-
 .vs-version-changes-dialog h2 {
     margin-top: 0;
 }
@@ -6112,12 +6121,6 @@ td > .vs-tree-content {
 .vs-version-changes-content img {
     max-width: 100%;
     height: auto;
-}
-
-@media (min-width: 1440px) {
-    .vs-modal.vs-version-changes-dialog {
-        width: min(90vw, 61.25rem);
-    }
 }
 
 .vs-nested-modal-host:not(:empty) {
@@ -6134,16 +6137,76 @@ td > .vs-tree-content {
 
 .vs-modal-backdrop {
     display: grid;
-    min-height: 100%;
-    padding: 2rem;
-    place-items: center;
+    height: 100%;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    padding: var(--vs-dialog-margin);
+    place-items: start;
     background: rgb(0 0 0 / 55%);
 }
 
-.vs-modal {
-    width: min(58rem, 100%);
-    max-height: calc(100vh - 4rem);
+.vs-modal:not(.vs-resizable-dialog) {
+    place-self: center;
+    width: fit-content;
+    max-width: min(100%, 34rem);
+    max-height: 100%;
     overflow: auto;
+    overflow-wrap: anywhere;
+}
+
+.vs-modal.vs-unsaved-dialog {
+    max-width: min(100%, 38rem);
+}
+
+.vs-modal.vs-shortcut-dialog,
+.vs-modal.vs-version-changes-dialog {
+    max-width: min(100%, 48rem);
+}
+
+.vs-modal-backdrop > .vs-resizable-dialog {
+    position: relative;
+    --vs-dialog-gap: 0px;
+}
+
+.vs-resizable-dialog {
+    --vs-dialog-width: calc(100vw - 2 * var(--vs-dialog-margin));
+    --vs-dialog-height: calc(var(--vs-viewport-height, 100dvh) - 2 * var(--vs-dialog-margin));
+    --vs-dialog-gap: var(--vs-dialog-margin);
+    --vs-grip-offset: none;
+    --vs-dialog-x: 0px;
+    --vs-dialog-y: 0px;
+    --vs-dialog-min-width: min(700px, var(--vs-dialog-width));
+    --vs-dialog-min-height: min(300px, var(--vs-dialog-height));
+    --vs-dialog-left: clamp(0px, var(--vs-dialog-x), var(--vs-dialog-width) - var(--vs-dialog-min-width));
+    --vs-dialog-top: clamp(0px, var(--vs-dialog-y), var(--vs-dialog-height) - var(--vs-dialog-min-height));
+    margin: var(--vs-dialog-gap);
+    margin-left: calc(var(--vs-dialog-gap) + var(--vs-dialog-left));
+    margin-top: calc(var(--vs-dialog-gap) + var(--vs-dialog-top));
+    width: 100%;
+    height: 100%;
+    min-width: var(--vs-dialog-min-width);
+    min-height: var(--vs-dialog-min-height);
+    max-width: calc(var(--vs-dialog-width) - var(--vs-dialog-left));
+    max-height: calc(var(--vs-dialog-height) - var(--vs-dialog-top));
+    overflow: auto;
+    resize: both;
+}
+
+.vs-resizable-dialog::before {
+    content: "";
+    position: absolute;
+    z-index: 4;
+    top: 0;
+    left: 0;
+    width: 18px;
+    height: 18px;
+    translate: var(--vs-grip-offset);
+    background: repeating-linear-gradient(135deg, var(--vs-muted) 0 1px, transparent 1px 3px);
+    clip-path: polygon(0 0, 100% 0, 0 100%);
+    cursor: nwse-resize;
+    touch-action: none;
+}
+
+.vs-modal {
     padding: 1.25rem;
     border-radius: .85rem;
     background: var(--vs-panel);
@@ -6156,11 +6219,7 @@ td > .vs-tree-content {
 }
 
 .vs-modal.vs-company-dialog {
-    width: min(42rem, 100%);
-    min-width: 0;
-    display: grid;
     gap: 1rem;
-    grid-template-columns: minmax(0, 1fr);
 }
 
 .vs-company-dialog .vs-table :is(th, td) {
@@ -6201,19 +6260,13 @@ td > .vs-tree-content {
 }
 
 @media (max-width: 600px) {
-    .vs-modal-backdrop:has(> .vs-company-dialog) {
-        padding-inline: .5rem;
-    }
-
     .vs-modal.vs-company-dialog {
         padding: .75rem;
     }
 }
 
 .vs-modal.vs-sessions-dialog {
-    display: grid;
     gap: .85rem;
-    width: min(36rem, 100%);
 }
 
 .vs-sessions-dialog form {
@@ -6235,15 +6288,10 @@ td > .vs-tree-content {
     margin-left: auto;
 }
 
-.vs-modal.vs-csv-dialog {
-    width: min(76rem, calc(100vw - 4rem));
-    overflow: hidden;
-}
-
 .vs-csv-dialog > form {
     display: grid;
-    max-height: calc(100vh - 6.5rem);
-    grid-template-rows: auto minmax(15rem, 1fr) auto auto auto auto;
+    min-height: 100%;
+    grid-template-rows: auto 1fr;
     gap: .85rem;
 }
 
@@ -6269,8 +6317,9 @@ td > .vs-tree-content {
 
 .vs-csv-fields-panel {
     display: grid;
+    contain: size;
     min-width: 0;
-    min-height: 0;
+    min-height: 8rem;
     grid-template-rows: auto minmax(0, 1fr);
     overflow: hidden;
     border: 1px solid var(--vs-line);
@@ -6477,10 +6526,6 @@ td > .vs-tree-content {
 }
 
 @media (max-width: 760px) {
-    .vs-modal.vs-csv-dialog {
-        width: 100%;
-    }
-
     .vs-csv-fields-layout {
         grid-template-columns: minmax(0, 1fr);
     }
@@ -6488,28 +6533,6 @@ td > .vs-tree-content {
     .vs-csv-field-actions {
         grid-template-columns: repeat(3, minmax(0, 1fr));
     }
-}
-
-.vs-wizard-dialog {
-    width: min(58rem, calc(100vw - 4rem));
-}
-
-.vs-wizard-dialog-wide {
-    width: calc(100vw - 4rem);
-}
-
-.vs-relation-record-dialog {
-    width: min(max(72rem, 85vw), calc(100vw - 4rem));
-}
-
-/* Keep headers stationary as records, results or wizard steps change height. */
-.vs-relation-record-dialog,
-.vs-relation-search-dialog,
-.vs-preferences-dialog,
-.vs-wizard-dialog,
-.vs-translation-dialog,
-.vs-dict-picker {
-    align-self: start;
 }
 
 .vs-o2m-dialog .vs-relation-dialog-header {
@@ -6544,6 +6567,9 @@ td > .vs-tree-content {
 
 .vs-relation-record-dialog > .vs-screen {
     display: grid;
+    grid-template-rows: auto 1fr auto;
+    align-items: start;
+    min-height: 100%;
     gap: 1rem;
 }
 
@@ -6554,13 +6580,14 @@ td > .vs-tree-content {
 .vs-log-dialog {
     display: flex;
     flex-direction: column;
-    width: calc(100vw - 4rem);
 }
 
 /* Keep the notebook's form grid spans out of the dialog layout. */
 .vs-log-dialog > .vs-screen {
     display: flex;
     flex-direction: column;
+    align-items: stretch;
+    flex: 1;
     min-height: 0;
     min-width: 0;
 }
@@ -6571,7 +6598,7 @@ td > .vs-tree-content {
 }
 
 .vs-log-dialog .vs-relation-dialog-actions {
-    margin-top: 0;
+    margin-top: auto;
 }
 
 .vs-log-dialog .vs-log-details,
@@ -6611,23 +6638,11 @@ td > .vs-tree-content {
 }
 
 @media (max-width: 991px) {
-    .vs-modal-backdrop:has(> .vs-log-dialog) {
-        padding-inline: .5rem;
-        grid-template-columns: minmax(0, 1fr);
-    }
-
-    /* Give the history a definite height inside the visual viewport.
-       The general mobile modal scrolls as a whole, including its footer. */
     .vs-modal-backdrop > .vs-modal.vs-log-dialog {
-        width: 100%;
-        height: 100%;
-        min-height: 0;
-        overflow: hidden;
         padding: .65rem;
     }
 
     .vs-log-dialog > .vs-screen {
-        flex: 1;
         gap: .5rem;
     }
 
@@ -6718,10 +6733,6 @@ td > .vs-tree-content {
     border-top: 1px solid var(--vs-line);
 }
 
-.vs-preferences-dialog {
-    width: min(68rem, calc(100vw - 4rem));
-}
-
 .vs-preferences-dialog > h2 {
     margin-top: 0;
 }
@@ -6732,14 +6743,6 @@ td > .vs-tree-content {
 
 .vs-relation-record-dialog .vs-active-panel {
     padding: 0;
-}
-
-.vs-confirm-dialog {
-    width: min(34rem, 100%);
-}
-
-.vs-shortcut-dialog {
-    width: min(48rem, 100%);
 }
 
 .vs-shortcut-columns {
@@ -6815,6 +6818,11 @@ td > .vs-tree-content {
     overflow-wrap: anywhere;
 }
 
+.vs-wizard-dialog > .vs-wizard {
+    min-height: 100%;
+    grid-template-rows: auto 1fr auto;
+}
+
 .vs-wizard > .vs-wizard-header,
 .vs-wizard > .vs-wizard-content,
 .vs-wizard > .vs-dialog-actions {
@@ -6884,7 +6892,6 @@ td > .vs-tree-content {
 }
 
 .vs-unsaved-dialog {
-    width: min(38rem, 100%);
     padding: 0;
     border: 1px solid var(--vs-line);
 }
@@ -6991,10 +6998,6 @@ td > .vs-tree-content {
     height: 1rem;
 }
 
-.vs-cobrowsing-modal {
-    width: min(34rem, 100%);
-}
-
 .vs-cobrowsing-modal h2 {
     margin-top: 0;
 }
@@ -7007,6 +7010,40 @@ td > .vs-tree-content {
     grid-column: 1 / -1;
     justify-content: flex-end;
     margin-top: .8rem;
+}
+
+/* Keep dialog actions at the bottom without affecting inline filter forms. */
+.vs-modal:has(> .vs-dialog-actions),
+.vs-bookmark-dialog,
+.vs-bookmark-dialog > form,
+.vs-push-offer[open] {
+    display: flex;
+    flex-direction: column;
+}
+
+.vs-bookmark-dialog > form {
+    flex: 1 0 auto;
+}
+
+.vs-modal > .vs-dialog-actions,
+.vs-bookmark-dialog > form > .vs-dialog-actions,
+.vs-push-offer > .vs-dialog-actions {
+    margin-top: auto;
+}
+
+.vs-modal:has(> .vs-dialog-actions, > :is(form, .vs-screen) > .vs-dialog-actions),
+dialog.vs-push-offer[open] {
+    padding-bottom: 0;
+}
+
+:is(.vs-modal, .vs-modal > form, .vs-modal > .vs-screen, .vs-push-offer) > .vs-dialog-actions {
+    position: sticky;
+    bottom: 0;
+    left: 0;
+    z-index: 5;
+    flex: none;
+    padding-block: .8rem 1.25rem;
+    background: var(--vs-panel);
 }
 
 .vs-save-error {
@@ -7155,21 +7192,20 @@ td > .vs-tree-content {
         height: var(--vs-viewport-height, 100dvh);
     }
 
-    .vs-tree-relation-dialog[open] {
-        margin-top: max(.5rem, env(safe-area-inset-top));
+    :root {
+        --vs-dialog-margin: max(.5rem, env(safe-area-inset-top),
+            env(safe-area-inset-bottom), env(safe-area-inset-left), env(safe-area-inset-right));
     }
 
-    .vs-modal-backdrop {
-        height: 100%;
-        grid-template-rows: minmax(0, 1fr);
-        padding-block: max(.5rem, env(safe-area-inset-top))
-            max(.5rem, env(safe-area-inset-bottom));
-    }
-
-    .vs-modal-backdrop > .vs-modal {
-        max-height: 100%;
-        overflow-y: auto;
+    .vs-resizable-dialog {
+        --vs-dialog-min-width: var(--vs-dialog-width);
+        --vs-dialog-min-height: var(--vs-dialog-height);
+        resize: none;
         overscroll-behavior-y: contain;
+    }
+
+    .vs-resizable-dialog::before {
+        content: none;
     }
 }
 
@@ -7613,19 +7649,12 @@ td > .vs-tree-content {
         margin-inline: -.35rem;
     }
 
-    .vs-modal-backdrop:has(> .vs-wizard-dialog),
-    .vs-modal-backdrop:has(> .vs-preferences-dialog) {
-        grid-template-columns: minmax(0, 1fr);
-        padding-inline: .5rem;
-    }
-
     .vs-button-group > .vs-record-button {
         flex-basis: max-content;
     }
 
     .vs-wizard-dialog,
     .vs-preferences-dialog {
-        width: 100%;
         padding: .75rem;
     }
 
@@ -7640,6 +7669,10 @@ td > .vs-tree-content {
         min-width: 0;
         grid-column: 1 / -1;
         grid-row: auto;
+    }
+
+    .vs-wizard-dialog > .vs-wizard-help-open {
+        grid-template-rows: auto auto 1fr auto;
     }
 
     .vs-wizard > .vs-wizard-help {
@@ -8089,10 +8122,6 @@ td > .vs-tree-content {
     }
 
     .vs-attachment-dialog {
-        width: min(52rem, 96vw);
-        max-width: none;
-        max-height: 94dvh;
-        margin: auto;
         padding: 0;
         border: 0;
         border-radius: .85rem;
@@ -8107,7 +8136,7 @@ td > .vs-tree-content {
     .vs-attachment-dialog > .vs-attachment-preview {
         width: 100% !important;
         max-width: none;
-        max-height: 94dvh;
+        height: 100%;
         border: 0;
         direction: ltr;
         resize: none;
@@ -8368,12 +8397,10 @@ td > .vs-tree-content {
 }
 
 .vs-push-offer[open] {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: .75rem;
     margin: auto;
     max-width: min(95vw, 30rem);
+    max-height: calc(100dvh - 2 * var(--vs-dialog-margin));
+    gap: .75rem;
     padding: 1.25rem;
     border: 1px solid var(--vs-line);
     border-radius: .6rem;

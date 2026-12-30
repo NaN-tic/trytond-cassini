@@ -4604,29 +4604,6 @@ class WorkspaceRenderer:
         self.interface = interface
         self.pool = Pool()
 
-    @staticmethod
-    def wizard_dialog_class(tab):
-        view = decode_value(tab.get('view', {}))
-        root = ElementTree.fromstring(view.get('arch') or '<form/>')
-        expanded_widgets = {
-            'chart', 'code', 'dict', 'document', 'html',
-            'many2many', 'multiselection',
-            'one2many', 'richtext', 'text',
-            }
-        expanded = root.tag != 'form' or tab.get('wizard_help_open')
-        if not expanded:
-            fields = view.get('fields', {})
-            for node in root.iter('field'):
-                definition = fields.get(node.attrib.get('name'), {})
-                widget = (
-                    node.attrib.get('widget')
-                    or definition.get('type', 'char'))
-                if widget in expanded_widgets:
-                    expanded = True
-                    break
-        return 'vs-modal vs-wizard-dialog%s' % (
-            ' vs-wizard-dialog-wide' if expanded else '')
-
     def render(self, include_tabs=False):
         view_renderer = ViewRenderer(self.interface)
         change = self.interface.data.get('assistant_change', {})
@@ -4687,8 +4664,7 @@ class WorkspaceRenderer:
                                 aria_labelledby=(
                                     'wizard-title-'
                                     + modal_wizard['id']),
-                                cls=self.wizard_dialog_class(
-                                    modal_wizard)):
+                                cls='vs-modal vs-resizable-dialog vs-wizard-dialog'):
                             view_renderer.wizard(modal_wizard)
             elif modal_relation:
                 self.relation_dialog(modal_relation)
@@ -4704,7 +4680,7 @@ class WorkspaceRenderer:
                 with section(
                         role='dialog', aria_modal='true',
                         aria_label=tab['title'],
-                        cls='vs-modal vs-relation-record-dialog' + (
+                        cls='vs-modal vs-resizable-dialog vs-relation-record-dialog' + (
                             ' vs-log-dialog' if tab.get('log_info') else
                             ' vs-o2m-dialog' if tab.get('relation_draft') else '')):
                     ViewRenderer(self.interface).screen(tab)

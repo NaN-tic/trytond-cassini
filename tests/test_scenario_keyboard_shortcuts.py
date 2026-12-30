@@ -129,7 +129,19 @@ class TestKeyboardShortcuts(WebTestCase):
             'dialog', name='Keyboard shortcuts')
         expect(dialog).to_be_visible()
         expect(dialog.get_by_text('Alt+S', exact=True)).to_be_visible()
-        dialog.get_by_role('button', name='Close').click()
+        desktop = page.viewport_size
+        page.set_viewport_size({'width': desktop['width'], 'height': 350})
+        expect(dialog).to_have_css('resize', 'none')
+        dialog.evaluate('el => Promise.all(el.getAnimations().map(a => a.finished))')
+        close = dialog.get_by_role('button', name='Close')
+        expect(close).to_be_in_viewport(ratio=1)
+        dialog.evaluate('el => el.scrollTop = 0')
+        before = close.bounding_box()
+        dialog.evaluate('el => el.scrollTop = el.scrollHeight')
+        self.assertGreater(dialog.evaluate('el => el.scrollTop'), 0)
+        self.assertAlmostEqual(close.bounding_box()['y'], before['y'], delta=1)
+        close.click()
+        page.set_viewport_size(desktop)
         # Shortcuts stay disabled during the backdrop's closing animation.
         expect(page.locator('.vs-modal-backdrop')).to_have_count(0)
 
