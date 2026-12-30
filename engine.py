@@ -2281,6 +2281,14 @@ class CassiniEngine:
                     'new': False,
                     'deleted': False,
                     }
+                if old and old.get('x2many') and tab['view_type'] == 'form':
+                    # Keep navigation for this parent, never discarded edits
+                    # or cached rows. The renderer checks keys against fresh rows.
+                    records[key]['x2many'] = {
+                        name: {k: state[k] for k in (
+                                'view', 'current', 'selected', 'expanded', 'tree_state')
+                            if k in state}
+                        for name, state in old['x2many'].items()}
                 if pending:
                     records[key]['deferred_fields'] = pending
             if key not in ordered:
