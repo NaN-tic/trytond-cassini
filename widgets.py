@@ -124,6 +124,45 @@ def list_layout_picker(tab, view, field=None):
             option(_('Cards'), value='cards')
 
 
+class TreeHierarchy:
+    """Group loaded rows in the same sibling order for display and counters."""
+
+    def __init__(self, order, records, child_field):
+        self.children = {}
+        self.branches = set()
+        self.parents = {}
+        positions = {
+            key: index for index, key in enumerate(order)}
+        for key in order:
+            children_ids = decode_value(
+                records[key].get('values', {}).get(child_field)) or []
+            if children_ids:
+                self.branches.add(key)
+            keys = sorted([
+                str(record_id)
+                for record_id in children_ids
+                if str(record_id) in records
+                ], key=lambda child: positions.get(child, len(order)))
+            self.children[key] = keys
+            for index, child in enumerate(keys):
+                self.parents.setdefault(child, (key, index))
+        self.roots = [key for key in order if key not in self.parents]
+        if not self.roots:
+            self.roots = list(order)
+        self.root_indexes = {key: i for i, key in enumerate(self.roots)}
+
+    def position(self, key, offset=0):
+        """Number each level from one, applying pagination only to roots."""
+        path = []
+        while key not in self.root_indexes:
+            if key not in self.parents or len(path) >= len(self.parents):
+                return '_'
+            key, index = self.parents[key]
+            path.append(index + 1)
+        path.append(offset + self.root_indexes[key] + 1)
+        return ','.join(map(str, reversed(path)))
+
+
 def tree_column_keys(root):
     """Number occurrences before filtering hidden or optional columns."""
     occurrences = {}
@@ -2123,6 +2162,12 @@ class WidgetRenderer:
             selected = [current] if stored_selection is None and current else []
         state['selected'] = selected
         position = row_keys.index(current) + 1 if current else 0
+        hierarchy = None
+        badge = '%s / %s' % (position or '_', len(rows))
+        if view_type == 'tree' and relation_view.get('field_childs'):
+            hierarchy = TreeHierarchy(row_keys, {row['key']: row for row in rows},
+                relation_view['field_childs'])
+            badge = '%s / %s' % (hierarchy.position(current), len(hierarchy.roots))
         current_row = next(
             (row for row in rows if row['key'] == current), None)
         can_create = (
@@ -2277,11 +2322,8 @@ class WidgetRenderer:
                             icon('add')
                     if widget == 'many2many':
                         span(
-                            '%s / %s' % (
-                                position if position else '_', len(rows)),
-                            cls='vs-x2many-badge',
-                            title='%s / %s' % (
-                                position if position else '_', len(rows)))
+                            badge, cls='vs-x2many-badge', title=badge,
+                            data_tree_size=len(hierarchy.roots) if hierarchy else None)
                     else:
                         action_button(
                             'switch', 'switch', _('Switch'),
@@ -2290,11 +2332,8 @@ class WidgetRenderer:
                             'previous', 'back', _('Previous'),
                             disabled=position <= 1)
                         span(
-                            '%s / %s' % (
-                                position if position else '_', len(rows)),
-                            cls='vs-x2many-badge',
-                            title='%s / %s' % (
-                                position if position else '_', len(rows)))
+                            badge, cls='vs-x2many-badge', title=badge,
+                            data_tree_size=len(hierarchy.roots) if hierarchy else None)
                         action_button(
                             'next', 'forward', _('Next'),
                             disabled=not position or position >= len(rows))
@@ -2447,6 +2486,7 @@ class WidgetRenderer:
                             definition, self.Model._fields.get(name)),
                         'records': records,
                         'record_order': row_keys,
+                        '_hierarchy': hierarchy,
                         'order': order,
                         'current_record': current,
                         'selected': selected,

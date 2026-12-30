@@ -5084,7 +5084,9 @@
             const badge = toolbar?.querySelector(".vs-x2many-badge");
             const position = rows.indexOf(current) + 1;
             if (badge) {
-                badge.textContent = badge.title = (position || "_") + " / " + rows.length;
+                const index = current?.dataset.treePosition ?? (position || "_");
+                const size = badge.dataset.treeSize ?? rows.length;
+                badge.textContent = badge.title = index + " / " + size;
             }
             const previous = toolbar?.querySelector("[data-x2many-action='previous']");
             const next = toolbar?.querySelector("[data-x2many-action='next']");
