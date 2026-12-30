@@ -80,7 +80,7 @@ class TestDocumentWidget(WebTestCase):
         expect(number).to_have_value('Comandes web')
         html_document = page.locator('[data-field="document_value"]')
         html_frame = html_document.locator('iframe.vs-document-content')
-        expect(html_frame).to_have_attribute('sandbox', '')
+        expect(html_frame).to_have_attribute('sandbox', 'allow-same-origin')
         expect(html_document.locator('.vs-binary-widget')).to_have_count(0)
         expect(page.frame_locator(
             '[data-field="document_value"] iframe').get_by_text(

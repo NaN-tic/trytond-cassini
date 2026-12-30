@@ -7122,6 +7122,14 @@
         next.dataset.loadingPreview = "true";
         next.addEventListener("load", () => {
             if (!next.isConnected) return;
+            // Use the latest position, including scrolling during the download.
+            const previous = current.contentDocument?.scrollingElement;
+            const replacement = next.contentDocument?.scrollingElement;
+            if (previous && replacement) {
+                replacement.scrollTo({
+                    left: previous.scrollLeft, top: previous.scrollTop, behavior: "instant",
+                });
+            }
             delete next.dataset.loadingPreview;
             current.remove();
         }, {once: true});
