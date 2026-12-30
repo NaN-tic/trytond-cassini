@@ -18,7 +18,7 @@ class TestRelationModes(WebTestCase):
             Widget = pool.get('cassini.test.widget')
             View = pool.get('ir.ui.view')
             today = pool.get('ir.date').today()
-            start = datetime.combine(today, time(10))
+            start = datetime.combine(today - timedelta(days=today.weekday()), time(10))
             record, = Widget.create([{'char_value': 'Schedule',
                         'one2many_value': [('create', [
                                     {'name': 'Morning', 'start': start},
@@ -28,7 +28,7 @@ class TestRelationModes(WebTestCase):
                 'list-form': ('<form><field name="name"/><field name="start"/>'
                     '<button name="review" string="Review"/>'
                     '<button name="rename_line" string="Rename" type="instance"/></form>'),
-                'calendar': '<calendar dtstart="start" mode="day"><field name="name"/></calendar>',
+                'calendar': '<calendar dtstart="start" mode="week"><field name="name"/></calendar>',
                 'graph': '<graph><x><field name="name"/></x><y><field name="#"/></y></graph>',
                 'form': ('<form><field name="name"/><field name="start"/>'
                     '<button name="rename_line" string="Rename in dialog" type="instance"/></form>'),
@@ -78,11 +78,18 @@ class TestRelationModes(WebTestCase):
         switch.click()
         card = lines.locator('.vs-calendar-event', has_text='Breakfast!')
         expect(card).to_be_visible()
-        card.get_by_role('button', name='Move event next').click()
-        expect(card).to_have_count(0)
-        lines.locator('.vs-calendar-header').get_by_role('button', name='Next').click()
-        expect(card).to_be_visible()
-        card.locator('.vs-link-button').click()
+        card.hover(position={'x': 10, 'y': 8})
+        box = card.bounding_box()
+        days = lines.locator('[data-calendar-day]')
+        width = days.first.bounding_box()['width']
+        page.mouse.down()
+        page.mouse.move(box['x'] + width + 10, box['y'] + 8, steps=6)
+        with page.expect_response(lambda response: 'mode=drop' in response.url):
+            page.mouse.up()
+        expect(days.nth(1).locator('.vs-calendar-event')).to_contain_text('Breakfast!')
+        expect(page.locator('.htmx-settling')).to_have_count(0)
+        expect(page.locator('.vs-relation-record-dialog')).to_have_count(0)
+        card.locator('.vs-link-button').click(position={'x': 6, 'y': 6})
         dialog = page.locator('.vs-relation-record-dialog')
         expect(dialog.locator('[data-field="name"] input')).to_have_value('Breakfast!')
         dialog.get_by_role('button', name='Rename in dialog', exact=True).click()
@@ -142,3 +149,23 @@ class TestRelationModes(WebTestCase):
             reviewed = {line.name for line in Widget(record.id).one2many_value
                 if line.reviewed}
             self.assertEqual(reviewed, {'Evening'})
+
+        # A double tap on an empty time slot starts a related draft.
+        page.get_by_role('tab', name='Schedule modes', exact=True).click()
+        expect(lines.locator('.vs-x2many-row')).to_have_count(2)
+        switch.click()
+        expect(lines.locator('.vs-list-form')).to_be_visible()
+        switch.click()
+        slot = days.nth(2).locator('.vs-calendar-hour').nth(12)
+        slot.scroll_into_view_if_needed()
+        slot.evaluate("""hour => {
+            const rect = hour.getBoundingClientRect();
+            for (let i = 0; i < 2; i++) {
+                const tap = new Event('touchend', {bubbles: true, cancelable: true});
+                tap.touches = [];
+                tap.changedTouches = [{clientX: rect.left + 2, clientY: rect.top + 2}];
+                hour.dispatchEvent(tap);
+            }
+        }""")
+        expect(dialog.locator('[data-field="start"] input[data-temporal-input]')).to_have_attribute(
+            'data-temporal-value', (start + timedelta(days=2, hours=2)).isoformat())
