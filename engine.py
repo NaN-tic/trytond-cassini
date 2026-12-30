@@ -4024,14 +4024,8 @@ class CassiniEngine:
                     linked = {str(item.get('id') if isinstance(item, dict) else item)
                         for item in values.get(name) or []}
                     for key in linked.intersection(rows):
-                        changes = {}
-                        for field, languages in rows[key].items():
-                            for language, value in languages.items():
-                                changes.setdefault(language, {})[field] = value
-                        for language, updates in changes.items():
-                            with Transaction().set_context(language=language,
-                                    fuzzy_translation=False), check_access():
-                                Target.write([Target(int(key))], updates)
+                        with check_access():
+                            self._write_translations(Target(int(key)), rows[key])
                 if by_company:
                     # Use the model's setters, not the backing SQL table:
                     # some fields share rows or have extra matching keys.
@@ -4179,14 +4173,33 @@ class CassiniEngine:
 
     def _restore_relation_draft(self, tab, key):
         """Overlay inline edits when opening or revisiting a saved child."""
-        _, _, _, items = self._relation_draft_source(tab)
+        _, source, relation, items = self._relation_draft_source(tab)
         stored = tab['records'][key]
+        pending = source.get('relation_translations', {}).get(relation, {}).get(key, {})
+        for name, rows in pending.items():
+            if self.pool.get(tab['model'])._fields[name]._type == 'one2many':
+                stored.setdefault('relation_translations', {})[name] = deepcopy(rows)
         for item in items:
             if isinstance(item, dict) and item.get('id') == stored['id']:
                 for name, value in item.get('values', {}).items():
                     stored['values'][name] = encode_value(value)
                     stored['values'].pop(name + '.', None)
                 break
+
+    def _write_translations(self, record, fields):
+        """Only follow rows still linked after applying the parent's edits."""
+        changes = {}
+        for name, updates in fields.items():
+            if record._fields[name]._type == 'one2many':
+                for child in getattr(record, name):
+                    if str(child.id) in updates:
+                        self._write_translations(child, updates[str(child.id)])
+            else:
+                for language, value in updates.items():
+                    changes.setdefault(language, {})[name] = value
+        for language, updates in changes.items():
+            with Transaction().set_context(language=language, fuzzy_translation=False):
+                type(record).write([record], updates)
 
     @staticmethod
     def stage_relation_translations(tab, source, name, key, updates):
@@ -4258,9 +4271,10 @@ class CassiniEngine:
                 source.setdefault('x2many', {}).setdefault(name, {}).pop('sorted_ids', None)
             origin.pop('fresh_key', None)
 
-        if stored.get('translations'):
-            self.stage_relation_translations(
-                parent, source, name, key, stored.pop('translations'))
+        translations = stored.pop('translations', {})
+        translations.update(stored.pop('relation_translations', {}))
+        if translations:
+            self.stage_relation_translations(parent, source, name, key, translations)
             if not changes:
                 stored['dirty'] = []
                 tab['dirty'] = False

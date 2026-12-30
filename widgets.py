@@ -524,7 +524,7 @@ class WidgetRenderer:
         # A child translation needs a saved parent to own the draft.
         return (self.tab.get('kind') == 'window'
             and self.tab['relation_origin']['record'].isdigit()
-            and not (self.endpoint == 'x2many' and self.tab.get('relation_draft')))
+            and self.tab['relation_origin'].get('can_translate', True))
 
     def get_symbol(self, value, definition, attributes):
         """Return the symbol and position defined for a numeric field."""
@@ -2570,6 +2570,7 @@ class WidgetRenderer:
                     'parent_eval': self.parent_eval(name, definition),
                     'type': definition['type'],
                     'record': parent_key,
+                    'can_translate': self.can_translate(),
                     'field': name,
                     'target': '#' + dom_id(
                         'field', self.tab['id'], dom_key, name),

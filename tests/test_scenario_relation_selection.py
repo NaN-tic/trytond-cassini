@@ -74,18 +74,31 @@ class TestRelationSelection(WebTestCase):
                 order=[('name', 'ASC')])
             User = pool.get('res.user')
             User.write([User(1)], {'groups': [('add', [first.id, second.id])]})
+            Lang = pool.get('ir.lang')
+            ca, = Lang.search([('code', '=', 'ca')])
+            Lang.write([ca], {'translatable': True})
             root, = Menu.create([{'name': 'Parent', 'childs': [('create', [
-                            {'name': 'Line', 'groups': [('add', [first.id])]}])]}])
+                            {'name': 'Line', 'groups': [('add', [first.id])],
+                                'childs': [('create', [{'name': 'Detail'}])]}])]}])
             line = root.childs[0].id
+            detail = root.childs[0].childs[0].id
             View = pool.get('ir.ui.view')
             tree, = View.create([{
                         'model': Menu.__name__, 'type': 'tree',
                         'data': '<tree editable="1"><field name="name"/>'
                             '<field name="groups"/></tree>'}])
+            detail_form, = View.create([{
+                        'model': Menu.__name__, 'type': 'form',
+                        'data': '<form><field name="name"/></form>'}])
+            line_form, = View.create([{
+                        'model': Menu.__name__, 'type': 'form',
+                        'data': '<form><field name="name"/>'
+                            '<field name="childs" mode="form" view_ids="%s"/>'
+                            '</form>' % detail_form.id}])
             form, = View.create([{
                         'model': Menu.__name__, 'type': 'form',
-                        'data': '<form><field name="childs" view_ids="%s"/>'
-                            '</form>' % tree.id}])
+                        'data': '<form><field name="childs" view_ids="%s,%s"/>'
+                            '</form>' % (tree.id, line_form.id)}])
             action, = pool.get('ir.action.act_window').create([{
                         'name': 'Line groups', 'res_model': Menu.__name__,
                         'domain': '[["id","=",%s]]' % root.id, 'context': '{}',
@@ -154,6 +167,43 @@ class TestRelationSelection(WebTestCase):
         with Transaction().start(self.database, 1):
             self.assertEqual(Menu(line).name, 'Edited line')
             self.assertEqual([g.id for g in Menu(line).groups], [second.id])
+
+        # Translate the detail embedded in the line dialog. Closing the
+        # line must keep the translation pending until the parent is saved.
+        opener = page.locator('[data-x2many="childs"] [data-x2many-action="open"]').first
+        popup = page.locator('.vs-relation-record-dialog')
+        translate = popup.locator('.vs-x2many-form [data-field="name"] .vs-translate')
+        translations = page.get_by_role('dialog', name='Translate', exact=True)
+        key = f'translation-{ca.id}'
+        entry = translations.locator(f'input#{key}')
+        for value in ('Discarded', 'Detall'):
+            opener.click()
+            translate.click()
+            expect(entry).not_to_have_value('Discarded')
+            translations.locator(f'[data-edit-translation="{key}"]').check()
+            entry.fill(value)
+            translations.get_by_role('button', name='OK').click()
+            expect(translations).to_be_hidden()
+            popup.get_by_role('button', name='Close', exact=True).click()
+            expect(popup).to_be_hidden()
+            with Transaction().start(self.database, 1, context={'language': 'ca'}):
+                self.assertEqual(Menu(detail).name, 'Detail')
+            if value == 'Discarded':
+                page.get_by_role('button', name='Discard changes', exact=True).click()
+                page.get_by_role('button', name='Discard', exact=True).click()
+                expect(page.get_by_role('button', name='Save', exact=True)).to_be_disabled()
+        opener.click()
+        translate.click()
+        expect(entry).to_have_value('Detall')
+        translations.get_by_role('button', name='Cancel').click()
+        popup.get_by_role('button', name='Close', exact=True).click()
+        expect(popup).to_be_hidden()
+        with page.expect_response('**/save'):
+            page.get_by_role('button', name='Save', exact=True).click()
+        expect(page.get_by_role('button', name='Save', exact=True)).to_be_disabled()
+        with Transaction().start(self.database, 1, context={'language': 'ca'}):
+            self.assertEqual(Menu(detail).name, 'Detall')
+            self.assertEqual(Menu(line).name, 'Edited line')
 
     @browser()
     def test_embedded_line_dialog(self, page: Page):
