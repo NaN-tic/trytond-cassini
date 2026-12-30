@@ -4845,6 +4845,8 @@ class WorkspaceRenderer:
                 id='workspace-tabs',
                 data_move_url=self.pool.get('cassini.shell.control').url(
                     action='move-tab'),
+                data_transfer_url=self.pool.get('cassini.shell.control').url(
+                    action='transfer-tab'),
                 cls='vs-tabs vs-tab-strip',
                 aria_label=_('Open tabs')) as tabs:
             with button(

@@ -148,6 +148,13 @@ class TestPersistentSession(WebTestCase):
             self.login(device, username='other-cassini-user')
             expect(device.locator('#workspace')).to_be_attached()
             expect(device.locator('.vs-tab')).to_have_count(0)
+            response = device.request.post(
+                f'{self.base_url}/{self.database}/cassini/shell/transfer-tab', form={
+                    'workspace': page.locator('#workspace').get_attribute('data-workspace'),
+                    'destination': device.locator('#workspace').get_attribute('data-workspace'),
+                    'tab': page.locator('.vs-tab').get_attribute('data-tab-id'),
+                    })
+            self.assertEqual(response.status, 403)
             device.get_by_role('button', name='User menu').click()
             device.get_by_role('menuitem', name='Sessions').click()
             expect(dialog).to_contain_text(
@@ -172,6 +179,86 @@ class TestPersistentSession(WebTestCase):
         expect(duplicate_name).to_have_value('Separate draft')
         page.reload()
         expect(name).to_have_value('Unsaved group')
+        # Playwright cannot drag across pages. Carry the browser drag data
+        # between the two documents and exercise both real event handlers.
+        payload = duplicate.locator('.vs-tab-title').evaluate("""title => {
+            const dataTransfer = new DataTransfer();
+            title.dispatchEvent(new DragEvent('dragstart', {bubbles: true, dataTransfer}));
+            return dataTransfer.getData('application/x-cassini-tab');
+        }""")
+        self.assertTrue(payload)
+        target = page.locator('#workspace-tabs .vs-tab')
+        drag = """(tab, [payload, type, side]) => {
+            const dataTransfer = new DataTransfer();
+            dataTransfer.setData('application/x-cassini-tab', payload);
+            const rect = tab.getBoundingClientRect();
+            tab.dispatchEvent(new DragEvent(type, {
+                clientX: rect.left + rect.width * side,
+                bubbles: true, cancelable: true, dataTransfer}));
+        }"""
+        target.evaluate(drag, [payload, 'dragover', .75])
+        expect(page.locator('.vs-tab.vs-insert-right')).to_be_visible()
+        target.evaluate(drag, [payload, 'dragleave', .75])
+        expect(page.locator('.vs-tab.vs-insert-right')).to_have_count(0)
+        target.evaluate(drag, [payload, 'dragover', .25])
+        expect(page.locator('.vs-tab.vs-insert-left')).to_be_visible()
+        pending = []
+        page.route('**/shell/transfer-tab', pending.append, times=1)
+        with page.expect_request('**/shell/transfer-tab'):
+            target.evaluate(drag, [payload, 'drop', .25])
+        progress = page.get_by_role('status').filter(has_text='Moving tab…')
+        sending = duplicate.get_by_role('status').filter(has_text='Moving tab…')
+        expect(progress).to_be_visible()
+        expect(sending).to_be_visible()
+        pending.pop().fulfill(status=409)
+        expect(progress).to_have_count(0)
+        expect(sending).to_have_count(0)
+        expect(duplicate_name).to_have_value('Separate draft')
+        with page.expect_response('**/shell/transfer-tab') as moved:
+            target.evaluate(drag, [payload, 'drop', .25])
+        self.assertEqual(moved.value.status, 200)
+        expect(duplicate.locator('.vs-tab')).to_have_count(0)
+        expect(page.locator('.vs-tab')).to_have_count(2)
+        expect(target.first.locator('.vs-tab-title')).to_have_attribute(
+            'aria-selected', 'true')
+        expect(page.locator('.vs-tab-drop')).to_have_count(0)
+        expect(progress).to_have_count(0)
+        expect(sending).to_have_count(0)
+        expect(name).to_have_value('Separate draft')
+        duplicate.reload()
+        expect(duplicate.locator('.vs-tab')).to_have_count(0)
+        page.reload()
+        expect(name).to_have_value('Separate draft')
+        # The browser tab bar opens the URI advertised by dragstart.
+        # Follow it in a fresh page without an opener or session storage.
+        link = page.locator('.vs-tab-active .vs-tab-title').evaluate("""title => {
+            const dataTransfer = new DataTransfer();
+            title.dispatchEvent(new DragEvent('dragstart', {bubbles: true, dataTransfer}));
+            title.dispatchEvent(new DragEvent('dragend', {bubbles: true, dataTransfer}));
+            return dataTransfer.getData('text/uri-list');
+        }""")
+        self.assertRegex(link, r'/cassini/app#detach-tab-[0-9a-f]{32}$')
+        detached = page.context.new_page()
+        detached.route('**/shell/blank', pending.append, times=1)
+        with detached.expect_request('**/shell/blank'):
+            detached.goto(link)
+        opening = detached.get_by_role('status').filter(has_text='Moving tab…')
+        expect(opening).to_be_visible()
+        with detached.expect_response('**/shell/transfer-tab') as transfer:
+            pending.pop().continue_()
+        self.assertEqual(transfer.value.status, 200)
+        expect(detached.locator('.vs-tab')).to_have_count(1)
+        expect(opening).to_have_count(0)
+        detached_name = detached.locator('[data-field="name"] input')
+        expect(detached_name).to_have_value('Separate draft')
+        expect(page.locator('.vs-tab')).to_have_count(1)
+        expect(name).to_have_value('Unsaved group')
+        detached.reload()
+        expect(detached_name).to_have_value('Separate draft')
+        detached.locator('.vs-tab-close').click()
+        detached.get_by_role('button', name='Close without saving', exact=True).click()
+        expect(detached.locator('.vs-tab')).to_have_count(0)
+        detached.close()
         duplicate.close()
 
         cookie = next(
