@@ -82,7 +82,6 @@ def register():
         app.CloseTab,
         app.ResolveUnsavedChanges,
         app.SwitchView,
-        app.Library,
         app.SwitchDomain,
         app.SwitchPage,
         app.NotebookPage,
