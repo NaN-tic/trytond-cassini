@@ -7484,8 +7484,9 @@
         }
         if (log.matches("[data-relation-remove], [data-restore-selection], " +
                 ".vs-one2many-panel .vs-tree-multiple-button")) {
+            // An embedded form can contain its own, unrelated line selection.
             const table = log.closest(".vs-x2many-panel").querySelector(
-                ".vs-x2many-table");
+                ":scope > .vs-x2many-content > .vs-table-wrap > .vs-x2many-table");
             if (table) {
                 // A row click may still be waiting for the double-click delay.
                 window.clearTimeout(rowClickTimer);
