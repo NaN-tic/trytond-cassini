@@ -31,7 +31,7 @@ class TestRelationModes(WebTestCase):
                 'calendar': '<calendar dtstart="start" mode="week"><field name="name"/></calendar>',
                 'graph': '<graph><x><field name="name"/></x><y><field name="#"/></y></graph>',
                 'form': ('<form><field name="name"/><field name="start"/>'
-                    '<button name="rename_line" string="Rename in dialog" type="instance"/></form>'),
+                    '<button name="rename_line" icon="tryton-edit" type="instance"/></form>'),
                 'tree': ('<tree><field name="name"/>'
                     '<button name="review" string="Review"/>'
                     '<button name="reopen" string="Reopen" multiple="1"/>'
@@ -92,7 +92,10 @@ class TestRelationModes(WebTestCase):
         card.locator('.vs-link-button').click(position={'x': 6, 'y': 6})
         dialog = page.locator('.vs-relation-record-dialog')
         expect(dialog.locator('[data-field="name"] input')).to_have_value('Breakfast!')
-        dialog.get_by_role('button', name='Rename in dialog', exact=True).click()
+        rename = dialog.locator('.vs-record-button')
+        expect(rename).to_have_text('')
+        expect(rename.locator('.vs-icon')).to_be_visible()
+        rename.click()
         expect(dialog.locator('[data-field="name"] input')).to_have_value('Breakfast!!')
         dialog.get_by_role('button', name='Close', exact=True).click()
         expect(dialog).to_have_count(0)
