@@ -3,6 +3,7 @@ import os
 from unittest.mock import patch
 
 from playwright.sync_api import Page, expect
+from trytond.exceptions import UserError, UserWarning
 from trytond.pool import Pool
 from trytond.transaction import Transaction
 
@@ -132,14 +133,44 @@ class TestReport(WebTestCase):
         expect(print_menu.get_by_role(
                 'menuitem', name='Graph', exact=True)).to_be_visible()
 
+        downloads = []
+        page.on('download', downloads.append)
         with patch.object(self.ModelGraph, 'execute',
-                return_value=('png', content, True, 'Graph')):
+                side_effect=UserError('Cannot export order', 'Check the supplier.')):
+            graph.click()
+            page.get_by_role('button', name='Print', exact=True).click()
+            error = page.get_by_role('alertdialog', name='Error')
+            expect(error).to_contain_text('Cannot export order')
+            expect(error).to_contain_text('Check the supplier.')
+            error.get_by_role('button', name='Close').click()
+        self.assertEqual(downloads, [])
+
+        # A successful HTTP response can still be a login or error page.
+        page.route('**/report/*', lambda route: route.fulfill(
+                content_type='text/html', body='<p>Sign in</p>'), times=1)
+        print_menu.locator('summary').click()
+        graph.click()
+        page.get_by_role('button', name='Print', exact=True).click()
+        expect(error).to_contain_text('The server could not complete this action.')
+        error.get_by_role('button', name='Close').click()
+        self.assertEqual(downloads, [])
+
+        print_menu.locator('summary').click()
+        with patch.object(self.ModelGraph, 'execute', side_effect=[
+                UserWarning('graph', 'Print this graph?'),
+                ('png', content, True, 'Graph')]):
             print_menu.get_by_role(
                 'menuitem', name='Graph', exact=True).click()
             expect(page.get_by_role(
                 'dialog', name='Graph')).to_be_visible()
             page.get_by_role('button', name='Print', exact=True).click()
+            warning = page.get_by_role('alertdialog')
+            expect(warning).to_contain_text('Print this graph?')
+            with page.expect_request('**/report/*') as retry:
+                warning.get_by_role('button', name='Continue').click()
+            self.assertEqual(retry.value.headers['x-cassini-warnings'], 'graph')
             page.wait_for_function('window.cassiniQZPrint !== undefined')
+        self.assertEqual(downloads, [])
         qz_print = page.evaluate('window.cassiniQZPrint')
         self.assertEqual(qz_print['configuration']['printer'], 'Graph')
         self.assertEqual(qz_print['data'][0]['type'], 'pixel')

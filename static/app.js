@@ -3854,13 +3854,26 @@
         button.form.querySelector("button[data-modal-cancel]").click();
     });
 
-    async function downloadOrPrint(url) {
-        const response = await actionFetch(url, {credentials: "same-origin"});
-        if (!response.ok) {
-            throw new Error(await response.text());
+    async function downloadOrPrint(url, accepted = []) {
+        const response = await actionFetch(url, {
+            credentials: "same-origin",
+            headers: accepted.length ? {"X-Cassini-Warnings": accepted.join(",")} : {},
+        });
+        if (response.headers.has("X-Cassini-Warning")) {
+            const warning = await response.json();
+            const message = [warning.message, warning.description].filter(Boolean).join("\n\n");
+            const choice = await requestConfirmation(message, {warning: true});
+            if (!choice) return;
+            const prefix = choice === "always" ? "always:" : "";
+            return downloadOrPrint(url, [...accepted, prefix + encodeURIComponent(warning.name)]);
         }
-        const reportType = response.headers.get(
-            "X-Cassini-Report-Type") || "bin";
+        const reportType = response.headers.get("X-Cassini-Report-Type");
+        if (!response.ok || response.redirected || !reportType) {
+            const plain = response.headers.get("Content-Type")?.startsWith("text/plain");
+            const message = response.status === 400 && plain && !response.redirected
+                ? await response.text() : tr("The server could not complete this action.");
+            return requestConfirmation(message, {error: true});
+        }
         const filename = responseFilename(
             response, "report." + reportType);
         const blob = await response.blob();
