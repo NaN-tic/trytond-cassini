@@ -2797,7 +2797,7 @@ input.vs-input[type="checkbox"] {
     position: relative;
 }
 
-iframe.vs-document-content {
+iframe.vs-document-content:not([data-inherit-theme="1"]) {
     color-scheme: only light;
 }
 
