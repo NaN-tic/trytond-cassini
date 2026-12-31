@@ -8039,15 +8039,28 @@
         }
     }
 
-    async function stageAssets(urls, staged) {
-        // Load only Cassini's own assets. Keep the existing styles active
-        // until every replacement has loaded successfully.
-        const assets = document.head.querySelectorAll(
-            'link[rel="stylesheet"][href^="/cassini-static/"], script[src^="/cassini-static/app.js?"]');
-        await Promise.all(Array.from(assets, old => new Promise((resolve, reject) => {
+    function changedAssets(urls) {
+        // Earlier clients wrote absolute stylesheet URLs during an upgrade.
+        // Match resolved paths, without touching third-party assets.
+        const changes = [];
+        for (const old of document.head.querySelectorAll(
+                'link[rel="stylesheet"][href], script[src]')) {
             const current = new URL(old.src || old.href);
-            const url = urls[current.pathname.split("/").pop()];
-            if (!url || current.href === new URL(url, document.baseURI).href) return resolve();
+            if (current.origin !== location.origin) continue;
+            const name = current.pathname.split("/").pop();
+            if (current.pathname !== "/cassini-static/" + name ||
+                    (old.tagName === "SCRIPT" && name !== "app.js")) continue;
+            const url = urls[name];
+            if (url && current.href !== new URL(url, document.baseURI).href) {
+                changes.push({old, url});
+            }
+        }
+        return changes;
+    }
+
+    async function stageAssets(urls, staged) {
+        // Keep the existing styles active until every replacement has loaded.
+        await Promise.all(changedAssets(urls).map(({old, url}) => new Promise((resolve, reject) => {
             const node = document.createElement(old.localName);
             if (node.tagName === "SCRIPT") {
                 node.dataset.cassiniStaged = "true";
@@ -8079,9 +8092,7 @@
             const version = meta?.content;
             const loaded = Number(page.querySelector('meta[name="cassini-loaded"]')?.content);
             if (!shell || !version || !loaded || loaded < pageLoaded) return;
-            if (version !== clientVersion) {
-                await stageAssets(JSON.parse(meta.dataset.assets), staged);
-            }
+            await stageAssets(JSON.parse(meta.dataset.assets), staged);
             if (!app.isConnected || snapshot !== interaction || document.hidden ||
                     busyScreen() || app.querySelector("[data-draft-pending]")) return;
 
@@ -8367,6 +8378,12 @@
         }
         initializeShell();
         syncAutoLockLayout();
+        // The previous client may have upgraded this script and the
+        // version meta tag while skipping an absolute stylesheet URL.
+        if (resuming && changedAssets(JSON.parse(versionMeta.dataset.assets)).length) {
+            upgradePending = true;
+            window.setTimeout(refreshWhenReady, 0);
+        }
         if (!resuming && document.documentElement.dataset.timezoneChanged) {
             refreshShell();
         }

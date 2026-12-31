@@ -289,15 +289,26 @@ class TestFormSwitchLoading(WebTestCase):
             name.fill('Edited while offline')
         with patch.object(state, 'SERVER_STARTED', time_ns() // 1_000_000):
             # Simulate a deployment with a new client asset version too.
-            page.evaluate('''window.originalStyle = document.querySelector(
-                'link[href*="/cassini-static/app.css"]')''')
+            # A previous in-place upgrade left absolute stylesheet URLs.
+            page.evaluate('''() => {
+                window.originalStyle = document.querySelector(
+                    'link[href*="/cassini-static/tailwind-output.css"]');
+                for (const link of document.querySelectorAll(
+                        'link[rel="stylesheet"][href^="/cassini-static/"]')) {
+                    link.href = link.href;
+                }
+            }''')
 
             def new_client(route):
                 response = route.fetch()
                 route.fulfill(response=response, body=response.text().replace(
                     state.CLIENT_VERSION, 'test-upgrade').replace(
-                        state.ASSET_VERSIONS['app.js'], 'test-script'))
+                        state.ASSET_VERSIONS['app.js'], 'test-script').replace(
+                        state.ASSET_VERSIONS['app.css'], 'test-style'))
 
+            page.route('**/app.css?v=test-style', lambda route: route.fulfill(
+                    content_type='text/css', body=state.ASSETS['app.css']
+                    + b'\n#cassini { outline-offset: 7px; }'))
             page.route('**/cassini/app', new_client, times=1)
             with page.expect_response('**/app.js?v=test-script'):
                 page.evaluate('window.dispatchEvent(new Event("online"))')
@@ -305,6 +316,9 @@ class TestFormSwitchLoading(WebTestCase):
                 'content', 'test-upgrade')
             self.assertTrue(page.evaluate('window.originalDocument === document'))
             self.assertTrue(page.evaluate('window.originalStyle.isConnected'))
+            expect(page.locator('#cassini')).to_have_css('outline-offset', '7px')
+            expect(page.locator(
+                    'link[href*="/cassini-static/app.css"]')).to_have_count(1)
             expect(page.locator('#vs-icon-blue')).to_have_count(1)
             expect(name).to_have_value('Edited while offline')
             expect(name).to_be_focused()
