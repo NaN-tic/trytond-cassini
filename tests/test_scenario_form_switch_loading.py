@@ -67,7 +67,26 @@ class TestFormSwitchLoading(WebTestCase):
             response_markup)
         print_menu = page.locator(
             'details.vs-action-popup[data-action-category="print"]')
-        print_menu.locator('summary').click()
+        for category in ('action', 'relate', 'print'):
+            control = page.locator(
+                f'.vs-toolbar-secondary [data-action-category="{category}"] > summary')
+            control.hover()
+            expect(control).to_have_css('border-left-width', '1px')
+            self.assertTrue(control.evaluate('''button => {
+                const style = getComputedStyle(button);
+                const rect = button.getBoundingClientRect();
+                return style.borderLeftColor === style.borderRightColor &&
+                    [rect.left + .5, rect.right - .5].every(x =>
+                        button.contains(document.elementFromPoint(
+                            x, rect.top + rect.height / 2)));
+            }'''))
+        print_button = print_menu.locator('summary')
+        hover_color = print_button.evaluate('el => getComputedStyle(el).borderLeftColor')
+        print_button.press('Shift+Tab')
+        related = page.locator('[data-action-category="relate"] > summary')
+        expect(related).to_be_focused()
+        expect(related).to_have_css('border-left-color', hover_color)
+        print_button.click()
         expect(print_menu.get_by_role(
                 'menuitem', name='Cassini Toolbar Export')).to_be_visible()
         window_menu = page.locator('details.vs-window-menu')
