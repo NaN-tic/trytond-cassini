@@ -2206,9 +2206,16 @@ button.vs-menu-group:focus-visible {
     margin-inline-end: .45rem;
 }
 
-.vs-toolbar-secondary > .vs-popup:not(:first-child, [data-action-category="action"]) > summary,
-.vs-toolbar-secondary > .vs-icon-button:not(:first-child) {
-    border-left: 0;
+/* Share the separator, letting the active control paint both edges. */
+.vs-toolbar-secondary > :not(:first-child, [data-action-category="action"]) {
+    margin-left: -1px;
+}
+
+.vs-toolbar-secondary > .vs-popup > summary:is(:hover, :focus-visible),
+.vs-toolbar-secondary > .vs-icon-button:is(:hover, :focus-visible):not(:disabled) {
+    position: relative;
+    z-index: 1;
+    border-color: var(--vs-primary);
 }
 
 .vs-visually-hidden {
