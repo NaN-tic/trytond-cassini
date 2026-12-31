@@ -213,6 +213,7 @@ class TestRelationSelection(WebTestCase):
             root, = Node.create([{'name': 'Root', 'children': [('create', [
                             {'name': 'Embedded', 'children': [('create', [
                                         {'name': 'Original'}])]}])]}])
+            embedded = root.children[0].id
             line = root.children[0].children[0].id
             inner, outer, _tree = pool.get('ir.ui.view').create([
                     {'model': Node.__name__, 'type': kind, 'data': data}
@@ -265,6 +266,24 @@ class TestRelationSelection(WebTestCase):
         with Transaction().start(self.database, 1):
             self.assertCountEqual([child.name for child in Node(line).parent.children],
                 ['Edited', 'Added'])
+
+        # The outer form owns the action even with a line selected inside it.
+        panel.get_by_text('Edited', exact=True).click()
+        expect(panel.locator('.vs-row-selected')).to_contain_text(['Edited'])
+        outer_menu = page.locator(
+            '[data-x2many="children"] > .vs-x2many-menu').first
+        outer_form = page.locator('.vs-x2many-form').first
+        outer_menu.get_by_role('button', name='Delete', exact=True).click()
+        expect(outer_form).to_have_attribute('data-pending-relation', 'delete')
+        outer_menu.get_by_role('button', name='Undelete', exact=True).click()
+        expect(outer_form).not_to_have_attribute('data-pending-relation', 'delete')
+        expect(panel.locator('.vs-row')).to_have_count(2)
+        outer_menu.get_by_role('button', name='Delete', exact=True).click()
+        expect(outer_form).to_have_attribute('data-pending-relation', 'delete')
+        with page.expect_response('**/save'):
+            page.get_by_role('button', name='Save', exact=True).click()
+        with Transaction().start(self.database, 1):
+            self.assertFalse(Node.search([('id', '=', embedded)]))
 
     @browser()
     def test(self, page: Page):

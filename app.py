@@ -8137,6 +8137,10 @@ class X2ManyAction(CassiniEndpoint):
                 current = (
                     remaining_keys[min(first_index, len(remaining_keys) - 1)]
                     if remaining_keys else None)
+                # With no active rows the form displays the first deleted
+                # record. Keep it selected so the user can undo the deletion.
+                if not remaining_keys and deleted and state['view'] == 'form':
+                    current = WidgetRenderer.x2many_item_key(deleted[0], 0)
                 update_value = True
         elif self.action == 'undelete':
             if field._type == 'one2many':
