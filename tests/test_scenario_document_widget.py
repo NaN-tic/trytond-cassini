@@ -9,7 +9,7 @@ from trytond.modules.voyager.tests.tools import browser
 
 
 class TestDocumentWidget(WebTestCase):
-    modules = ['cassini']
+    modules = ['cassini', 'widgets']
     timeout = 10000
 
     @classmethod
@@ -28,7 +28,10 @@ class TestDocumentWidget(WebTestCase):
                         'binary_filename': 'preview.pdf',
                         'char_value': 'Comandes web',
                         'document_value': (
-                            b'<html><body>Cassini document preview</body>'
+                            b'<html><style>body { color: black; }'
+                            b'@media (prefers-color-scheme: dark) {'
+                            b'body { color: white; }}</style>'
+                            b'<body>Cassini document preview</body>'
                             b'</html>'),
                         'document_filename': 'preview.html',
                         }])
@@ -43,6 +46,9 @@ class TestDocumentWidget(WebTestCase):
                             '<field name="document_value" '
                             'widget="document" '
                             'filename="document_filename" height="320"/>'
+                            '<field name="document_value" widget="document" '
+                            'inherit_theme="1" filename="document_filename" '
+                            'height="120"/>'
                             '<field name="document_filename" invisible="1"/>'
                             '<field name="binary_value" '
                             'widget="document" '
@@ -79,12 +85,24 @@ class TestDocumentWidget(WebTestCase):
         number = page.locator('[data-field="char_value"] input')
         expect(number).to_have_value('Comandes web')
         html_document = page.locator('[data-field="document_value"]')
-        html_frame = html_document.locator('iframe.vs-document-content')
+        html_frame = html_document.first.locator('iframe.vs-document-content')
         expect(html_frame).to_have_attribute('sandbox', 'allow-same-origin')
         expect(html_document.locator('.vs-binary-widget')).to_have_count(0)
         expect(page.frame_locator(
-            '[data-field="document_value"] iframe').get_by_text(
+            '[data-field="document_value"] iframe').first.get_by_text(
                 'Cassini document preview')).to_be_visible()
+
+        frames = page.frame_locator('[data-field="document_value"] iframe')
+        for theme in ('dark', 'light'):
+            page.get_by_role('button', name='User menu').click()
+            page.get_by_role(
+                'menuitem', name='Switch light/dark mode').click()
+            expect(page.locator('html')).to_have_attribute('data-theme', theme)
+            expect(frames.first.locator('body')).to_have_css(
+                'color', 'rgb(0, 0, 0)')
+            expect(frames.last.locator('body')).to_have_css(
+                'color', 'rgb(255, 255, 255)' if theme == 'dark'
+                else 'rgb(0, 0, 0)')
 
         html_url = urljoin(page.url, html_frame.get_attribute('src'))
         html_response = page.context.request.get(html_url)
