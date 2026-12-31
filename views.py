@@ -836,12 +836,8 @@ class ViewRenderer:
                     readonly = True
                 if invisible:
                     continue
-                title = (
-                    attributes.get('string')
-                    or attributes.get('name')
-                    or _('Action'))
                 items.append({
-                        'title': title,
+                        'title': attributes.get('string') or '',
                         'icon': attributes.get('icon'),
                         'disabled': readonly,
                         'confirm': attributes.get('confirm'),
@@ -2470,7 +2466,7 @@ class ViewRenderer:
                                 if is_field else {})
                             column_label = (
                                 node.get('string') or definition.get('string')
-                                or (name if is_field else _('Action')))
+                                or (name if is_field else ''))
                             sortable = (
                                 is_field and not relation_search_origin
                                 and not sequence_field
@@ -3988,9 +3984,8 @@ class ViewRenderer:
                 hx_swap='outerHTML') as control:
             if icon_name:
                 icon(icon_name.removeprefix('tryton-'))
-            span(
-                attributes.get('string')
-                or attributes.get('name', _('Action')))
+            if attributes.get('string'):
+                span(attributes['string'])
             if attributes.get('rule') == '1' and record.get('id'):
                 clicks = self.pool.get('ir.model.button.click').get_click(
                     tab['model'], name, record['id'])
