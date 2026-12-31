@@ -1481,6 +1481,9 @@ class WidgetRenderer:
                     else:
                         iframe(
                             src=href or None,
+                            data_inherit_theme=(
+                                '1' if attributes.get('inherit_theme') == '1'
+                                else None),
                             sandbox=('allow-same-origin'
                                 if mimetype in {'text/html', 'text/plain'}
                                 else ''),
