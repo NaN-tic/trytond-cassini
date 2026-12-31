@@ -1363,6 +1363,10 @@ def handle_endpoint_errors(method):
             Transaction().rollback()
             message = getattr(exception, 'message', str(exception))
             description = getattr(exception, 'description', '')
+            if isinstance(self, ReportDownload):
+                # Report downloads use fetch, which cannot swap an HTMX notice.
+                return Response('\n\n'.join(filter(None, (message, description))),
+                    status=400, mimetype='text/plain')
             if wizard or saving:
                 return Response(json.dumps({
                             'tab': getattr(self, 'tab', None),
