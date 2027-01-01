@@ -1710,7 +1710,6 @@ button.vs-menu-group:focus-visible {
 
 .vs-resource-badge {
     position: absolute;
-    z-index: 1;
     top: -.32rem;
     right: -.32rem;
     display: inline-grid;
@@ -2216,6 +2215,13 @@ button.vs-menu-group:focus-visible {
     position: relative;
     z-index: 1;
     border-color: var(--vs-primary);
+}
+
+/* Keep the badge above the adjacent active button, even when its own
+   summary has keyboard focus and creates a stacking context. */
+.vs-resource-badge,
+.vs-toolbar-secondary > .vs-resource-popup > summary:is(:hover, :focus-visible) {
+    z-index: 2;
 }
 
 .vs-visually-hidden {
