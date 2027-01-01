@@ -27,7 +27,7 @@ class TestURLWidget(WebTestCase):
                         'email_value': 'url@example.test',
                         'sip_value': 'url@example.test',
                         }])
-            view, = View.create([{
+            view, tree = View.create([{
                         'model': 'cassini.test.widget',
                         'type': 'form',
                         'data': (
@@ -39,6 +39,14 @@ class TestURLWidget(WebTestCase):
                             '<field name="sip_value" widget="sip"/>'
                             '<field name="readonly_url_value" widget="url"/>'
                             '</form>'),
+                        }, {
+                        'model': 'cassini.test.widget',
+                        'type': 'tree',
+                        'data': (
+                            '<tree>'
+                            '<field name="url_value" widget="url"/>'
+                            '<field name="readonly_url_value" widget="url"/>'
+                            '</tree>'),
                         }])
             action, = ActionWindow.create([{
                         'name': 'Cassini URL Widget',
@@ -50,6 +58,10 @@ class TestURLWidget(WebTestCase):
             ActionWindowView.create([{
                         'sequence': 1,
                         'view': view.id,
+                        'act_window': action.id,
+                        }, {
+                        'sequence': 2,
+                        'view': tree.id,
                         'act_window': action.id,
                         }])
             Menu.create([{
@@ -113,8 +125,23 @@ class TestURLWidget(WebTestCase):
         expect(readonly_url_open).to_have_attribute(
             'href', 'https://readonly.example.test')
 
-        page.get_by_role('button', name='Save', exact=True).click()
+        save = page.get_by_role('button', name='Save', exact=True)
+        with page.expect_response(
+                lambda response: response.url.endswith('/save')):
+            save.click()
+        expect(save).to_be_disabled()
         page.reload(wait_until='domcontentloaded')
         expect(url_input).to_have_value('https://example.test/updated')
         expect(url_open).to_have_attribute(
             'href', 'https://example.test/updated')
+
+        page.get_by_label('Switch view').click()
+        cells = page.locator('.vs-tree-content')
+        for href, text in [
+                ('https://example.test/updated', 'https://example.test/updated'),
+                ('https://readonly.example.test', ''),
+                ]:
+            link = page.locator('a[href="%s"]' % href)
+            cell = cells.filter(has=link)
+            expect(cell.locator('a')).to_be_visible()
+            expect(cell).to_have_text(text)
