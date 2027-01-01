@@ -3945,11 +3945,11 @@ msgstr "Canvia l’alçada de la fila"
 
 msgctxt "xgettext:x:"
 msgid "Expand rows"
-msgstr "Desplega les files"
+msgstr "Expandeix les files"
 
 msgctxt "xgettext:x:"
 msgid "Collapse rows"
-msgstr "Plega les files"
+msgstr "Contrau les files"
 
 msgctxt "field:cassini.expanded.tree,user:"
 msgid "User"
