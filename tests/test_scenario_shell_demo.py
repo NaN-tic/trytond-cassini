@@ -452,8 +452,26 @@ class TestShellDemo(WebTestCase):
             'Bookmark Name').fill('Only beta')
         bookmark_dialog.get_by_role(
             'button', name='Save', exact=True).click()
-        expect(page.get_by_role(
-                'button', name='Remove this bookmark')).to_be_visible()
+        star = page.get_by_role('button', name='Remove this bookmark')
+        expect(star).to_be_visible()
+        bookmarks_button = toolbar.locator('.vs-bookmark-popup > summary')
+        for control in (toolbar.locator('.vs-search-form button[type="submit"]'),
+                star, bookmarks_button):
+            control.hover()
+            expect(control).to_have_css('border-left-width', '1px')
+            self.assertTrue(control.evaluate('''button => {
+                const style = getComputedStyle(button);
+                const rect = button.getBoundingClientRect();
+                return style.borderLeftColor === style.borderRightColor &&
+                    [rect.left + .5, rect.right - .5].every(x =>
+                        button.contains(document.elementFromPoint(
+                            x, rect.top + rect.height / 2)));
+            }'''))
+        hover_color = bookmarks_button.evaluate(
+            'el => getComputedStyle(el).borderLeftColor')
+        bookmarks_button.press('Shift+Tab')
+        expect(star).to_be_focused()
+        expect(star).to_have_css('border-left-color', hover_color)
 
         search = toolbar.get_by_placeholder('Search', exact=True)
         with page.expect_response(

@@ -166,10 +166,6 @@ a {
     background: var(--vs-active-tab);
 }
 
-.vs-shell-controls .vs-panel-option + .vs-panel-option {
-    border-left: 0;
-}
-
 .vs-shell-controls .vs-panel-option:first-child {
     border-radius: .5rem 0 0 .5rem;
 }
@@ -1985,7 +1981,6 @@ button.vs-menu-group:focus-visible {
 
 .vs-search-query-group > .vs-icon-button,
 .vs-search-query-group > .vs-popup > summary {
-    border-left: 0;
     border-radius: 0;
 }
 
@@ -2206,12 +2201,22 @@ button.vs-menu-group:focus-visible {
 }
 
 /* Share the separator, letting the active control paint both edges. */
-.vs-toolbar-secondary > :not(:first-child, [data-action-category="action"]) {
+.vs-toolbar-secondary > :not(:first-child, [data-action-category="action"]),
+.vs-search-query-group > :is(.vs-icon-button, .vs-popup),
+:is(.vs-shell-controls, .vs-binary-actions, .vs-relation-dialog-resource-actions)
+        > .vs-icon-button + .vs-icon-button,
+:is(.vs-help-heading-group, .vs-wizard-help-actions)
+        > .vs-help-heading-button + .vs-help-heading-button {
     margin-left: -1px;
 }
 
-.vs-toolbar-secondary > .vs-popup > summary:is(:hover, :focus-visible),
-.vs-toolbar-secondary > .vs-icon-button:is(:hover, :focus-visible):not(:disabled) {
+:is(.vs-toolbar-secondary, .vs-search-query-group) > .vs-popup > summary:is(:hover, :focus-visible),
+:is(.vs-toolbar-secondary, .vs-search-query-group, .vs-search-form,
+    .vs-shell-controls, .vs-binary-actions, .vs-relation-dialog-resource-actions)
+        > .vs-icon-button:is(:hover, :focus-visible):not(:disabled),
+.vs-binary-actions > .vs-file-select:has(:focus-visible),
+:is(.vs-help-heading-group, .vs-wizard-help-actions)
+        > .vs-help-heading-button:is(:hover, :focus-visible):not(:disabled) {
     position: relative;
     z-index: 1;
     border-color: var(--vs-primary);
@@ -4493,11 +4498,6 @@ td > .vs-tree-content {
     border-bottom-left-radius: 0;
 }
 
-.vs-help-heading-group > .vs-help-heading-button
-        + .vs-help-heading-button {
-    border-left: 0;
-}
-
 .vs-help-heading-group > .vs-help-heading-button:not(:last-child) {
     border-top-right-radius: 0;
     border-bottom-right-radius: 0;
@@ -6010,10 +6010,6 @@ td > .vs-tree-content {
     border-radius: 0;
 }
 
-.vs-binary-actions .vs-icon-button + .vs-icon-button {
-    border-left: 0;
-}
-
 .vs-binary-actions .vs-icon-button:last-child {
     border-radius: 0 .5rem .5rem 0;
 }
@@ -6760,10 +6756,6 @@ td > .vs-tree-content {
     border-radius: 0;
 }
 
-.vs-relation-dialog-resource-actions .vs-icon-button + .vs-icon-button {
-    border-left: 0;
-}
-
 .vs-relation-dialog-resource-actions .vs-icon-button:first-child {
     border-radius: .5rem 0 0 .5rem;
 }
@@ -6928,11 +6920,6 @@ td > .vs-tree-content {
 
 .vs-wizard-help-actions .vs-help-heading-button {
     border: 1px solid var(--vs-line);
-}
-
-.vs-wizard-help-actions .vs-help-heading-button +
-.vs-help-heading-button {
-    border-left: 0;
 }
 
 .vs-unsaved-dialog {
@@ -8020,6 +8007,7 @@ dialog.vs-push-offer[open] {
         align-items: stretch;
     }
 
+    :where(.vs-app) .vs-help-heading-actions .vs-help-heading-group > .vs-help-heading-button,
     :where(.vs-app) .vs-help-heading-actions .vs-help-heading-separated {
         margin-left: 0;
     }
