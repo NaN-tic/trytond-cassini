@@ -870,6 +870,13 @@ class WidgetRenderer:
 
     def common_attributes(
             self, name, field_id, widget, readonly, required):
+        if readonly and self.root.tag == 'tree' and widget in self.textarea_widgets:
+            # Disabled textareas swallow clicks before they reach the row.
+            return {
+                'id': field_id + '-input',
+                'cls': 'vs-input',
+                'readonly': 'readonly',
+                }
         values = {
             'id': field_id + '-input',
             'name': (
