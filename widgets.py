@@ -1992,7 +1992,8 @@ class WidgetRenderer:
             affixes('prefix')
             if expanded and widget in self.textarea_widgets | self.x2many_widgets:
                 self.render(name, node.attrib, compact=True, occurrence=occurrence)
-            elif widget == 'url':
+            elif widget == 'url' and self.states(definition, node.attrib)[0]:
+                # Sao shows only the link icon for read-only URLs.
                 pass
             elif editable and widget not in self.x2many_widgets:
                 attributes = dict(node.attrib)
