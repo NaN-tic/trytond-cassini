@@ -301,14 +301,13 @@ class TestShellDemo(WebTestCase):
         expect(menu_panel).to_have_attribute('aria-pressed', 'false')
         page.set_viewport_size(desktop)
         menu_panel.click()
+        expect(child).to_be_visible()
 
         page.reload(wait_until='domcontentloaded')
-        expect(page.get_by_role(
-                'button', name='Shell Groups', exact=True)).to_be_visible()
+        expect(child).to_be_visible()
         with page.expect_response(
                 lambda response: '/open/menu/' in response.url) as opened:
-            page.get_by_role(
-                'button', name='Shell Groups', exact=True).click()
+            child.click()
         self.assertTrue(opened.value.ok)
         tabs = page.locator('#workspace-tabs .vs-tab')
         expect(tabs).to_have_count(1)
@@ -453,8 +452,26 @@ class TestShellDemo(WebTestCase):
             'Bookmark Name').fill('Only beta')
         bookmark_dialog.get_by_role(
             'button', name='Save', exact=True).click()
-        expect(page.get_by_role(
-                'button', name='Remove this bookmark')).to_be_visible()
+        star = page.get_by_role('button', name='Remove this bookmark')
+        expect(star).to_be_visible()
+        bookmarks_button = toolbar.locator('.vs-bookmark-popup > summary')
+        for control in (toolbar.locator('.vs-search-form button[type="submit"]'),
+                star, bookmarks_button):
+            control.hover()
+            expect(control).to_have_css('border-left-width', '1px')
+            self.assertTrue(control.evaluate('''button => {
+                const style = getComputedStyle(button);
+                const rect = button.getBoundingClientRect();
+                return style.borderLeftColor === style.borderRightColor &&
+                    [rect.left + .5, rect.right - .5].every(x =>
+                        button.contains(document.elementFromPoint(
+                            x, rect.top + rect.height / 2)));
+            }'''))
+        hover_color = bookmarks_button.evaluate(
+            'el => getComputedStyle(el).borderLeftColor')
+        bookmarks_button.press('Shift+Tab')
+        expect(star).to_be_focused()
+        expect(star).to_have_css('border-left-color', hover_color)
 
         search = toolbar.get_by_placeholder('Search', exact=True)
         with page.expect_response(
