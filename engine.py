@@ -3945,7 +3945,7 @@ class CassiniEngine:
                         operations.append((
                                 'write', [item['id']], self._savable_values(
                                     Target, item_values, item.get('baseline', {}),
-                                    item_values.keys())))
+                                    item_values.keys(), x2many=item.get('x2many'))))
                 value = operations
             result[name] = value
         return result
@@ -4212,6 +4212,9 @@ class CassiniEngine:
                 stored.setdefault('relation_translations', {})[name] = deepcopy(rows)
         for item in items:
             if isinstance(item, dict) and item.get('id') == stored['id']:
+                for name, relation_state in item.get('x2many', {}).items():
+                    stored.setdefault('x2many', {}).setdefault(name, {}).update(
+                        deepcopy(relation_state))
                 for name, value in item.get('values', {}).items():
                     stored['values'][name] = encode_value(value)
                     stored['values'].pop(name + '.', None)
@@ -4285,9 +4288,21 @@ class CassiniEngine:
                 if draft and baseline.get('_timestamp') is not None:
                     replacement.setdefault('baseline', {}).setdefault(
                         '_timestamp', baseline['_timestamp'])
-                if draft and stored.get('relation_baseline'):
-                    replacement.setdefault('baseline', {}).update(
-                        stored['relation_baseline'])
+                # Recursive writes need the original links to distinguish
+                # additions, deletions and edits when the parent is saved.
+                for field in changes:
+                    if Model._fields[field]._type not in {'one2many', 'many2many'}:
+                        continue
+                    previous = [row['id'] if isinstance(row, dict) else row
+                        for row in baseline.get(field) or []
+                        if not isinstance(row, dict) or row.get('id')]
+                    replacement.setdefault('baseline', {}).setdefault(field, previous)
+                    detached = stored.get('x2many', {}).get(field, {}).get('detached')
+                    if detached:
+                        replacement.setdefault('x2many', {})[field] = {
+                            'detached': list(detached)}
+                    else:
+                        replacement.get('x2many', {}).pop(field, None)
             items[index] = replacement
             break
         else:
@@ -4342,15 +4357,10 @@ class CassiniEngine:
         changes = self._record_changes(record, before)
         changes[name] = items
         baseline = decode_value(source.get('baseline') or values)
-        # Existing children are already linked. Only write the edits.
-        previous = [item['id'] if isinstance(item, dict) else item
-            for item in baseline.get(name) or [] if not isinstance(item, dict)
-            or item.get('id')]
         origin = dict(parent['relation_origin'], tab=parent['id'], item=source['key'])
         self._apply_relation_draft(dict(parent, relation_origin=origin),
             dict(source, values=encode_value(dict(values, **changes)),
-                dirty=list(changes), baseline=encode_value(baseline),
-                relation_baseline={name: previous}))
+                dirty=list(changes), baseline=encode_value(baseline)))
 
     def save_relation_draft(self, tab_id):
         tab = self._tab(tab_id, kind='window')
